@@ -1,0 +1,13 @@
+# Builds: build-termux (native, Termux), build-ci (the cloud), build-fedora.
+build-*/
+# maestro's state when run from this folder (its menu's last choice).
+/.maestro.yaml
+/.maestro.yaml.new
+# py/'s uv environments, one per side (.venv-termux, .venv-linux).
+.venv*/
+__pycache__/
+# clangd's index.
+.cache/
+# Emacs: a buffer's lock link and its autosave.
+.#*
+\#*#

@@ -1,0 +1,5 @@
+# maestro.yml's Ubuntu packages (.github/apt-install.sh).
+ninja-build ccache
+# clang 22 from apt.llvm.org (.github/llvm-apt.sh adds it), as the phone's
+# ~/llvm-22.
+clang-22

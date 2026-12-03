@@ -1,0 +1,171 @@
+name: maestro
+
+# maestro/ (OwlView's buildApk.py in C++, with a menu for the arrow keys and
+# touch) built and tested in the cloud, set up as codeindex.yml: clang 22 from
+# apt.llvm.org, as the phone's ~/llvm-22; vcpkg at the phone's commit; the
+# Catch2 tests and tests/cli_drift.py (the option table against
+# buildapk/cli.py) through ctest, 4 jobs. On the phone: cd maestro && cmake
+# --preset termux && cmake --build --preset termux && ctest --preset termux,
+# through `native`.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, maestro]
+    paths:
+      - 'maestro/**'
+      - 'buildapk/cli.py'  # cli_drift reads its parser.
+      - '.github/workflows/maestro.yml'
+      - '.github/apt/maestro.txt'
+      - '.github/llvm-apt.sh'
+      - '.github/vcpkg-commit'
+
+concurrency:
+  group: maestro-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write  # Pruning the old caches.
+
+jobs:
+  maestro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/vcpkg-archives,readwrite'
+      VCPKG_DISABLE_METRICS: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The runner's image
+        id: image
+        run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: LLVM's apt repository (clang 22)
+        run: .github/llvm-apt.sh 22
+
+      - name: Ubuntu packages' cache
+        id: apt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/apt-debs
+          key: apt-maestro-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
+
+      - name: Ubuntu packages (.github/apt/maestro.txt)
+        run: |
+          .github/apt-install.sh .github/apt/maestro.txt "$RUNNER_TEMP/apt-debs"
+          du -sh "$RUNNER_TEMP/apt-debs"
+
+      # Saved right away, as tests.yml does: actions/cache's post step only
+      # runs when the whole job passes.
+      - name: Save the Ubuntu packages' cache
+        if: ${{ !cancelled() && steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/apt-debs
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+
+      # <print> needs libstdc++ 14: the GCC whose library clang picked.
+      - name: The compiler and its C++ library
+        run: clang++-22 -v -x c++ -fsyntax-only /dev/null 2>&1 | grep -E 'clang version|Selected GCC'
+
+      - name: ccache's settings
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=1"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime"
+            echo "CCACHE_MAXSIZE=1G"
+          } >> "$GITHUB_ENV"
+
+      - name: ccache's cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-maestro-x64-linux-clang22-${{ github.run_id }}
+          restore-keys: ccache-maestro-x64-linux-clang22-
+
+      # At the phone's commit (.github/vcpkg-commit), which is also
+      # maestro/vcpkg.json's builtin-baseline.
+      - name: vcpkg
+        run: |
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(cat .github/vcpkg-commit)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          mkdir -p vcpkg-archives
+          # Downloads GitHub refuses the runners (.github/vcpkg-downloads/README.md).
+          mkdir -p "$RUNNER_TEMP/vcpkg/downloads"
+          cp .github/vcpkg-downloads/*.patch "$RUNNER_TEMP/vcpkg/downloads/"
+
+      - name: vcpkg's binary cache
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-archives
+          key: vcpkg-maestro-x64-linux-clang22-newest
+          restore-keys: vcpkg-maestro-x64-linux-clang22-
+
+      - name: Configure
+        id: configure
+        working-directory: maestro
+        run: cmake --preset ci
+
+      # The libraries this run installed, by their ABI hashes (as tests.yml
+      # does). Also after a failed configure: vcpkg installs at project(),
+      # before find_package(), so its libraries are kept even then.
+      - name: The libraries' ABI hashes
+        id: abi
+        if: ${{ !cancelled() }}
+        run: |
+          status=maestro/build-ci/vcpkg_installed/vcpkg/status
+          [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
+          abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
+          test -n "$abis"
+          find vcpkg-archives -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
+            grep -qxF "$(basename "$zip" .zip)" <<< "$abis" || rm -- "$zip"
+          done
+          du -sh vcpkg-archives
+          echo "key=vcpkg-maestro-x64-linux-clang22-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Save vcpkg's binary cache
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-archives
+          key: ${{ steps.abi.outputs.key }}
+
+      - name: Prune the old vcpkg-maestro-x64-linux-clang22-*
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/prune-caches.sh vcpkg-maestro-x64-linux-clang22- "${{ steps.abi.outputs.key }}"
+
+      - name: Build
+        id: build
+        timeout-minutes: 25
+        working-directory: maestro
+        run: |
+          ccache --zero-stats
+          cmake --build --preset ci
+          ccache --show-stats
+
+      # Also after a failed build: what compiled is kept.
+      - name: Save ccache's cache
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-maestro-x64-linux-clang22-${{ github.run_id }}
+
+      - name: Prune the old ccache-maestro-x64-linux-clang22-*
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/prune-caches.sh ccache-maestro-x64-linux-clang22- "ccache-maestro-x64-linux-clang22-${{ github.run_id }}"
+
+      - name: Tests
+        timeout-minutes: 10
+        working-directory: maestro
+        run: ctest --preset ci

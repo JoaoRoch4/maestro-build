@@ -1,0 +1,29 @@
+{
+  "$comment": "maestro's libraries: the menu (ftxui), its settings in YAML (reflect-cpp, the user's request), the tests (Catch2, as codeindex/), a prettier output (the user, 2026-12-01: termcolor, fmt and utfcpp: colors, styled text, and the commands' output read as UTF-8 with the bad bytes replaced) and animation in the terminal (indicators: progress bars and spinners for the steps). The baseline is the phone's ~/vcpkg commit (.github/vcpkg-commit).",
+  "name": "maestro",
+  "version": "0.1.0",
+  "description": "OwlView's buildApk.py in C++, with a menu for the arrow keys and touch",
+  "builtin-baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
+  "dependencies": [
+    "catch2",
+    "fmt",
+    "ftxui",
+    {
+      "name": "reflectcpp",
+      "features": [
+        "yaml"
+      ]
+    },
+    "termcolor",
+    "utfcpp",
+    "indicators"
+  ],
+  "features": {
+    "adb": {
+      "description": "Its own adb client over TLS (wireless debugging), for the native build; no preset turns it on until that client exists",
+      "dependencies": [
+        "boringssl"
+      ]
+    }
+  }
+}

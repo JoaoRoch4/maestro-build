@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+// The menu's choices between runs (reflect-cpp, the user's request), in
+// .maestro.yaml at the app's root (ignored by git), which both
+// sides read.
+
+#ifndef MAESTRO_SETTINGS_H
+#define MAESTRO_SETTINGS_H
+
+#include <expected>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace maestro {
+
+inline constexpr std::string_view kSettingsFile = ".maestro.yaml";
+
+struct Settings {
+  /**
+   * The last build in this project as the words of its command line ("max",
+   * "jobs", "2"), from the menu or typed: read back through parse_args(), as
+   * a command line is. The menu starts from it, and `maestro again` runs it
+   * again.
+   */
+  std::vector<std::string> args;
+  /** The wireless debugging port that worked last; empty for none. */
+  std::string adb_port;
+
+  bool operator==(const Settings&) const = default;
+};
+
+/**
+ * The settings in file: the defaults when there is none, an error when it
+ * can't be read (a field missing takes its default).
+ */
+std::expected<Settings, std::string> load_settings(
+    const std::filesystem::path& file);
+
+/**
+ * Writes them whole (a new file renamed over the old one); the error, if
+ * any.
+ */
+std::optional<std::string> save_settings(const std::filesystem::path& file,
+                                         const Settings& settings);
+
+/**
+ * What maestro keeps outside any project (config_file(): the user's config
+ * folder), so it runs from anywhere.
+ */
+struct LastBuild {
+  std::string project;           /**< Where it ran. */
+  std::vector<std::string> args; /**< Its words, as Settings::args. */
+
+  bool operator==(const LastBuild&) const = default;
+};
+
+struct Config {
+  /** The project it builds: the last one, changed by change proj -C. */
+  std::string project;
+  /** The last build, in whichever project: what `maestro again -L` runs. */
+  LastBuild last;
+
+  bool operator==(const Config&) const = default;
+};
+
+/** The config in file, as load_settings() reads settings. */
+std::expected<Config, std::string> load_config(
+    const std::filesystem::path& file);
+
+/** Writes it whole, creating its folder; the error, if any. */
+std::optional<std::string> save_config(const std::filesystem::path& file,
+                                       const Config& config);
+
+}  // namespace maestro
+
+#endif  // MAESTRO_SETTINGS_H

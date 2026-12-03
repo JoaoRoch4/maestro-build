@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include <unistd.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "commands.h"
+#include "process.h"
+#include "project.h"
+#include "settings.h"
+
+namespace fs = std::filesystem;
+using maestro::Build;
+using maestro::ChangeProject;
+using maestro::Command;
+using maestro::Config;
+using maestro::config_file;
+using maestro::find_project;
+using maestro::load_config;
+using maestro::parse_line;
+using maestro::Repeat;
+using maestro::RepeatBuild;
+using maestro::resolve_project;
+using maestro::run_foreground;
+using maestro::save_config;
+
+namespace {
+
+// A folder of its own under the temp dir, removed with it.
+class Scratch {
+ public:
+  explicit Scratch(std::string_view name)
+      : root_(fs::temp_directory_path() /
+              std::format("maestro-test-{}-{}", name, ::getpid())) {
+    fs::remove_all(root_);
+    fs::create_directories(root_);
+  }
+  ~Scratch() {
+    std::error_code error;
+    fs::remove_all(root_, error);
+  }
+  Scratch(const Scratch&) = delete;
+  Scratch& operator=(const Scratch&) = delete;
+
+  const fs::path& root() const { return root_; }
+
+  // A project as find_project() knows one: presets and a .git.
+  fs::path project(std::string_view name) const {
+    const fs::path folder = root_ / name;
+    fs::create_directories(folder / ".git");
+    std::ofstream(folder / "CMakePresets.json") << "{}\n";
+    return fs::canonical(folder);
+  }
+
+ private:
+  fs::path root_;
+};
+
+std::vector<Command> line(std::vector<std::string> args) {
+  auto result = parse_line(args);
+  INFO((result ? std::string() : result.error()));
+  REQUIRE(result.has_value());
+  return *result;
+}
+
+std::string line_error(std::vector<std::string> args) {
+  auto result = parse_line(args);
+  REQUIRE_FALSE(result.has_value());
+  return result.error();
+}
+
+}  // namespace
+
+TEST_CASE("the config file: XDG_CONFIG_HOME, else ~/.config", "[project]") {
+  CHECK(config_file("/x", "/h") == fs::path("/x/maestro/maestro.yaml"));
+  CHECK(config_file("", "/h") == fs::path("/h/.config/maestro/maestro.yaml"));
+  CHECK(config_file(nullptr, "/h") ==
+        fs::path("/h/.config/maestro/maestro.yaml"));
+}
+
+TEST_CASE("the project: the first folder up with presets and a .git",
+          "[project]") {
+  Scratch scratch("find");
+  const fs::path app = scratch.project("app");
+  // maestro/ has presets of its own but no .git: the app's root is found.
+  fs::create_directories(app / "maestro" / "src");
+  std::ofstream(app / "maestro" / "CMakePresets.json") << "{}\n";
+  CHECK(find_project(app) == app);
+  CHECK(find_project(app / "maestro" / "src") == app);
+  // A worktree's .git is a file.
+  const fs::path tree = scratch.root() / "tree";
+  fs::create_directories(tree);
+  std::ofstream(tree / ".git") << "gitdir: elsewhere\n";
+  std::ofstream(tree / "CMakePresets.json") << "{}\n";
+  CHECK(find_project(tree) == fs::canonical(tree));
+
+  const fs::path loose = scratch.root() / "loose";
+  fs::create_directories(loose);
+  REQUIRE_FALSE(find_project(loose).has_value());
+  CHECK(find_project(loose).error().contains("is not in a project"));
+  CHECK(find_project(scratch.root() / "none")
+            .error()
+            .contains("is not a folder"));
+}
+
+TEST_CASE("change proj -C: a path, ~, or a folder beside the project",
+          "[project]") {
+  Scratch scratch("resolve");
+  const fs::path app = scratch.project("app");
+  const fs::path other = scratch.project("other");
+  const fs::path root = fs::canonical(scratch.root());
+  // A path, relative to where maestro started, or absolute.
+  CHECK(resolve_project("other", root, "/h", fs::path()) == other);
+  CHECK(resolve_project(other.string(), "/", "/h", app) == other);
+  // ~ is home.
+  CHECK(resolve_project("~/app", "/", root.string(), fs::path()) == app);
+  // A bare name not found here: the folder of that name beside the project.
+  CHECK(resolve_project("other", "/", "/h", app) == other);
+  // Not a folder, or not a project.
+  CHECK(resolve_project("nothing", root, "/h", app)
+            .error()
+            .starts_with("no folder"));
+  CHECK_FALSE(resolve_project("", root, "/h", app).has_value());
+}
+
+TEST_CASE("the config: the project and the last build, read back whole",
+          "[project]") {
+  Scratch scratch("config");
+  // Its folder is created on the first save.
+  const fs::path file = scratch.root() / "config" / "maestro" / "maestro.yaml";
+  REQUIRE(load_config(file) == Config{});
+  const Config config{.project = "/p",
+                      .last = {.project = "/q", .args = {"max", "log"}}};
+  REQUIRE_FALSE(save_config(file, config).has_value());
+  CHECK(load_config(file) == config);
+}
+
+TEST_CASE("one line, several commands, each with its own letters",
+          "[commands]") {
+  using Commands = std::vector<Command>;
+  // The build's options alone, as before.
+  CHECK(line({"max", "log"}) == Commands{Build{{"max", "log"}}});
+  CHECK(line({"-xb"}) == Commands{Build{{"-xb"}}});
+  // build and B are the same.
+  CHECK(line({"build"}) == Commands{Build{}});
+  CHECK(line({"B", "-x"}) == Commands{Build{{"-x"}}});
+  CHECK(line({"build", "max"}) == line({"B", "max"}));
+  // change proj, its -C a folder.
+  CHECK(line({"change", "proj", "-C", "x"}) == Commands{ChangeProject{"x"}});
+  CHECK(line({"change", "project", "-Cx"}) == Commands{ChangeProject{"x"}});
+  CHECK(line({"change", "proj", "--directory=x"}) ==
+        Commands{ChangeProject{"x"}});
+  CHECK(line({"change", "proj", "x"}) == Commands{ChangeProject{"x"}});
+  CHECK(line({"change", "proj"}) == Commands{ChangeProject{}});
+  // again: -C (the default) this project's, -L the last anywhere.
+  CHECK(line({"again"}) == Commands{RepeatBuild{}});
+  CHECK(line({"again", "-C"}) == Commands{RepeatBuild{Repeat::kCurrent}});
+  CHECK(line({"again", "last"}) == Commands{RepeatBuild{Repeat::kLast}});
+  CHECK(line({"again", "-L"}) == Commands{RepeatBuild{Repeat::kLast}});
+  // Several on one line, in order; a build's -C is --check.
+  CHECK(line({"change", "proj", "-C", "x", "again", "-L"}) ==
+        Commands{ChangeProject{"x"}, RepeatBuild{Repeat::kLast}});
+  CHECK(line({"max", "change", "proj", "x", "B", "-C"}) ==
+        Commands{Build{{"max"}}, ChangeProject{"x"}, Build{{"-C"}}});
+  // An option waiting for its value takes a command word as it.
+  CHECK(line({"only", "B", "again"}) ==
+        Commands{Build{{"only", "B"}}, RepeatBuild{}});
+  CHECK(line({"-xo", "again"}) == Commands{Build{{"-xo", "again"}}});
+}
+
+TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
+  CHECK(line_error({"change"}).starts_with("change what?"));
+  CHECK(line_error({"change", "proj", "-x"})
+            .starts_with("-x is not change proj's"));
+  CHECK(line_error({"change", "proj", "-C"}).starts_with("no folder"));
+  CHECK(line_error({"again", "-x"}).starts_with("-x is not again's"));
+  // After another command, a build starts with its word.
+  CHECK(line_error({"again", "-L", "max"})
+            .starts_with("max: after another command"));
+}
+
+TEST_CASE("a program in the foreground: its exit code", "[process]") {
+  using Args = std::vector<std::string>;
+  CHECK(run_foreground(Args{"true"}) == 0);
+  CHECK(run_foreground(Args{"sh", "-c", "exit 3"}) == 3);
+  CHECK(run_foreground(Args{"sh", "-c", "kill -TERM $$"}) == 128 + 15);
+  CHECK_FALSE(run_foreground(Args{"maestro-no-such-program"}).has_value());
+  CHECK_FALSE(run_foreground(Args{}).has_value());
+}

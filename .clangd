@@ -1,0 +1,4 @@
+# maestro builds natively (preset termux); the container's clangd reads that
+# build's database, whose /data/data/com.termux/... paths resolve here too.
+CompileFlags:
+  CompilationDatabase: build-termux

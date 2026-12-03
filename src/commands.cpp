@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "commands.h"
+
+#include <format>
+#include <string_view>
+
+#include "options.h"
+
+namespace maestro {
+
+namespace {
+
+constexpr std::string_view kChange = "change";
+constexpr std::string_view kRepeat = "again";
+// B is build (the user: "B e build é a mesma coisa").
+constexpr std::string_view kBuild = "build";
+constexpr std::string_view kBuildShort = "B";
+
+constexpr std::string_view kChangeUsage =
+    "change proj -C <folder> (a path, or the name of a folder beside the "
+    "current project); alone, it shows the project";
+constexpr std::string_view kRepeatUsage =
+    "again [-C|current] (this project's last build) or again [-L|last] "
+    "(the last build anywhere)";
+
+bool is_command(std::string_view arg) {
+  return arg == kChange || arg == kRepeat || arg == kBuild ||
+         arg == kBuildShort;
+}
+
+// Whether arg leaves its option waiting for a value in the next argument:
+// -j, -xj, --jobs, jobs (the build's own words), but not -j2 or --jobs=2.
+bool waits_for_value(std::string_view arg) {
+  if (arg.starts_with("--")) {
+    if (arg.contains('=')) return false;
+    const OptionSpec* spec = find_option(arg.substr(2));
+    return spec != nullptr && spec->takes_value;
+  }
+  if (arg.starts_with('-') && arg.size() > 1) {
+    // Letters combine; one with a value takes the rest, so only the last
+    // letter can wait.
+    for (std::size_t i = 1; i < arg.size(); ++i) {
+      for (const OptionSpec& spec : option_table()) {
+        if (spec.letter != arg[i]) continue;
+        if (spec.takes_value) return i + 1 == arg.size();
+      }
+    }
+    return false;
+  }
+  if (arg.contains('=')) return false;
+  const OptionSpec* spec = find_option(arg);
+  return spec != nullptr && spec->takes_value;
+}
+
+class LineParser {
+ public:
+  explicit LineParser(std::span<const std::string> args) : args_(args) {}
+
+  std::expected<std::vector<Command>, std::string> run() {
+    // The build's options first need no word ("maestro max log"); after
+    // another command, each starts with its own.
+    if (more() && !is_command(next())) build();
+    while (more()) {
+      const std::string& word = args_[index_++];
+      std::optional<std::string> error;
+      if (word == kChange) {
+        error = change();
+      } else if (word == kRepeat) {
+        error = repeat();
+      } else if (word == kBuild || word == kBuildShort) {
+        build();
+      } else {
+        error = std::format(
+            "{}: after another command, a build starts with its word "
+            "(build {} or B {})",
+            word, word, word);
+      }
+      if (error) return std::unexpected(*error);
+    }
+    return commands_;
+  }
+
+ private:
+  bool more() const { return index_ < args_.size(); }
+  const std::string& next() const { return args_[index_]; }
+
+  std::optional<std::string> change() {
+    if (!more() || (next() != "proj" && next() != "project")) {
+      return std::format("change what? maestro {}", kChangeUsage);
+    }
+    ++index_;
+    ChangeProject command;
+    if (more() && (next() == "-C" || next() == "--directory")) {
+      ++index_;
+      if (!more()) return std::format("no folder: maestro {}", kChangeUsage);
+      command.folder = args_[index_++];
+    } else if (more() && next().starts_with("-C") && next().size() > 2) {
+      command.folder = args_[index_++].substr(2);
+    } else if (more() && next().starts_with("--directory=")) {
+      constexpr auto kPrefix = std::string_view("--directory=").size();
+      command.folder = args_[index_++].substr(kPrefix);
+    } else if (more() && !next().starts_with('-') && !is_command(next())) {
+      command.folder = args_[index_++];
+    } else if (more() && !is_command(next())) {
+      return std::format("{} is not change proj's: maestro {}", next(),
+                         kChangeUsage);
+    }
+    commands_.emplace_back(command);
+    return std::nullopt;
+  }
+
+  std::optional<std::string> repeat() {
+    RepeatBuild command;
+    if (more() && !is_command(next())) {
+      const std::string& word = next();
+      if (word == "-C" || word == "current" || word == "--current") {
+        ++index_;
+      } else if (word == "-L" || word == "last" || word == "--last") {
+        command.which = Repeat::kLast;
+        ++index_;
+      } else {
+        return std::format("{} is not again's: maestro {}", word, kRepeatUsage);
+      }
+    }
+    commands_.emplace_back(command);
+    return std::nullopt;
+  }
+
+  void build() {
+    Build command;
+    while (more() && !is_command(next())) {
+      const std::string& arg = args_[index_++];
+      command.args.push_back(arg);
+      if (waits_for_value(arg) && more()) {
+        command.args.push_back(args_[index_++]);
+      }
+    }
+    commands_.emplace_back(std::move(command));
+  }
+
+  std::span<const std::string> args_;
+  std::size_t index_ = 0;
+  std::vector<Command> commands_;
+};
+
+}  // namespace
+
+std::expected<std::vector<Command>, std::string> parse_line(
+    std::span<const std::string> args) {
+  return LineParser(args).run();
+}
+
+}  // namespace maestro

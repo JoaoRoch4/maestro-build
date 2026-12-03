@@ -34,13 +34,11 @@ from steps.targets import (
     CLOUD_RELDEBUG, PC_APK, PC_APK_DEBUG, PC_APK_MAX, TERMUX, artifact,
     expand, for_here,
 )
-from steps.variant import Variant
+from steps.variant import APP_PACKAGE, CLASS_PACKAGE, Variant
+from tests.project import project_root
 
-# The root of the project maestro builds, whose files these tests read:
-# $MAESTRO_PROJECT, the variable maestro itself takes, or else OwlView beside
-# this repository (~/projects/OwlView); and py/, where `steps` imports from.
-ROOT = Path(os.environ.get("MAESTRO_PROJECT")
-            or Path(__file__).resolve().parents[3] / "OwlView").expanduser()
+# py/, where `steps` imports from. The project maestro builds, whose files
+# some tests read, is project_root() (tests/project.py).
 STEPS_HOME = Path(__file__).resolve().parents[1]
 
 
@@ -224,7 +222,7 @@ class VariantTest(unittest.TestCase):
 
     def test_its_preset_is_a_debug_build(self) -> None:
         cwd = os.getcwd()
-        os.chdir(ROOT)
+        os.chdir(project_root())
         try:
             cache = APK_DEBUG.configure_preset()["cacheVariables"]
         finally:
@@ -251,7 +249,7 @@ class VariantTest(unittest.TestCase):
                          "MediaPlayerApp-reldebug-signed.apk")
         self.assertIn("/debug/", str(target.unsigned_apk))
         cwd = os.getcwd()
-        os.chdir(ROOT)
+        os.chdir(project_root())
         try:
             cache = APK_RELDEBUG.configure_preset()["cacheVariables"]
         finally:
@@ -322,7 +320,7 @@ class AllTest(unittest.TestCase):
         self.assertEqual(len({t.build_dir for t in
                               (CLOUD, CLOUD_DEBUG, CLOUD_RELDEBUG)}), 3)
         cwd = os.getcwd()
-        os.chdir(ROOT)
+        os.chdir(project_root())
         try:
             debug = CLOUD_DEBUG.configure_preset()["cacheVariables"]
             reldbg = CLOUD_RELDEBUG.configure_preset()["cacheVariables"]
@@ -355,7 +353,7 @@ class AllTest(unittest.TestCase):
         for args in (["-O"], ["-AOg"], ["-AOx"]):
             with mock.patch("sys.argv", ["buildApk.py", *args]), \
                     mock.patch("sys.stderr"), self.assertRaises(SystemExit):
-                runner.main(ROOT)
+                runner.main(Path.cwd())
 
     def test_the_cloud_runs_told_apart_by_their_title(self) -> None:
         runs = [{"databaseId": 1, "displayTitle": "Fix the rail",
@@ -374,7 +372,7 @@ class AllTest(unittest.TestCase):
                          ["-f", "variant=relDbg"])
 
     def test_the_workflow_knows_each_variant(self) -> None:
-        root = ROOT
+        root = project_root()
         workflow = (root / ".github/workflows/build-apk.yml").read_text()
         self.assertIn("options: [release, debug, relDbg]", workflow)
         self.assertIn("format('Build APK ({0})', inputs.variant)", workflow)
@@ -383,23 +381,28 @@ class AllTest(unittest.TestCase):
             self.assertIn(f"'{target.preset}'", workflow)
 
     def test_cmake_names_the_reldbg_package_for_gradle(self) -> None:
-        root = ROOT
+        root = project_root()
         cmake = (root / "CMakeLists.txt").read_text()
         gradle = (root / "android/build.gradle.kts").read_text()
         self.assertIn('set(debug_suffix ".reldebug")', cmake)
         self.assertIn("qtmediaplayer.properties", cmake)
         self.assertIn('flavour.getProperty("debugSuffix", ".debug")', gradle)
         # The installed id, never the classes' namespace (QT_ANDROID_PACKAGE_
-        # NAME), which the JNI names and the manifest's classes follow.
-        self.assertIn('flavour.getProperty("appId", "com.rocha.owlview")',
+        # NAME), which the JNI names and the manifest's classes follow. Since
+        # 2026-12-03 the namespace is OWL_JAVA_PACKAGE of the project's
+        # src/core/addresses.h (cmake/addresses.cmake reads it): the step's
+        # CLASS_PACKAGE has to be that.
+        self.assertIn(f'flavour.getProperty("appId", "{APP_PACKAGE}")',
                       gradle)
-        self.assertIn('QT_ANDROID_PACKAGE_NAME "com.example.qtmediaplayer"',
-                      cmake)
+        self.assertIn('QT_ANDROID_PACKAGE_NAME "${OWL_JAVA_PACKAGE}"', cmake)
+        addresses = (root / "src/core/addresses.h").read_text()
+        self.assertIn(f'#define OWL_JAVA_PACKAGE "{CLASS_PACKAGE}"',
+                      addresses)
 
     def test_the_java_step_reads_the_kotlin_gradle_file(self) -> None:
         """The step java lists the Maven libraries of build.gradle.kts, whose
         configurations are strings ("implementation"("g:a:v"))."""
-        root = ROOT
+        root = project_root()
         found = MAVEN_LINE.findall((root / GRADLE_FILE).read_text())
         self.assertIn(("classpath", "com.android.tools.build:gradle:9.4.1"),
                       found)
@@ -425,7 +428,7 @@ class TermuxTest(unittest.TestCase):
         self.assertEqual(self.target("-tX"), targets.TERMUX_RELDEBUG)
         self.assertEqual(self.target("-tx"), targets.TERMUX_MAX)
         cwd = os.getcwd()
-        os.chdir(ROOT)
+        os.chdir(project_root())
         try:
             for target, kind in ((targets.TERMUX_DEBUG, "Debug"),
                                  (targets.TERMUX_RELDEBUG, "RelWithDebInfo")):
@@ -463,7 +466,7 @@ class TermuxTest(unittest.TestCase):
         self.assertEqual(self.target("-Xg"), CLOUD_RELDEBUG)
 
     def test_the_workflow_knows_each_variant(self) -> None:
-        root = ROOT
+        root = project_root()
         workflow = (root / ".github/workflows/build-termux.yml").read_text()
         self.assertIn("options: [release, debug, max, relDbg]", workflow)
         self.assertIn("MediaPlayerApp-termux-${{ env.VARIANT }}", workflow)
@@ -592,8 +595,15 @@ class PcTest(unittest.TestCase):
         self.assertEqual(for_here(APK_MAX), PC_APK_MAX)
         self.assertEqual(for_here(APK_DEBUG), PC_APK_DEBUG)
         self.assertEqual(for_here(CLOUD), CLOUD)
-        for target in (PC_APK, PC_APK_MAX, PC_APK_DEBUG):
-            self.assertTrue(target.configure_preset()["cacheVariables"])
+        # The presets are the project's (configure_preset() reads them from
+        # the cwd, as maestro runs the steps from the project's root).
+        cwd = os.getcwd()
+        os.chdir(project_root())
+        try:
+            for target in (PC_APK, PC_APK_MAX, PC_APK_DEBUG):
+                self.assertTrue(target.configure_preset()["cacheVariables"])
+        finally:
+            os.chdir(cwd)
 
     def test_the_keys_are_the_pcs_own(self) -> None:
         home = str(Path.home())

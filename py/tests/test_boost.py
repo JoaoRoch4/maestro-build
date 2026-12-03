@@ -16,10 +16,6 @@ from steps import runner
 from steps.boost import Boost
 from steps.cli import make_parser
 
-# The root of the project maestro builds: $MAESTRO_PROJECT, the variable
-# maestro itself takes, or else OwlView beside this repository.
-ROOT = Path(os.environ.get("MAESTRO_PROJECT")
-            or Path(__file__).resolve().parents[3] / "OwlView").expanduser()
 
 
 
@@ -113,7 +109,7 @@ class BrowsersOnOptionTest(unittest.TestCase):
         for extra in (["-b"], ["-g"]):
             with mock.patch("sys.argv", ["buildApk.py", "-w", *extra]), \
                     mock.patch("sys.stderr"), self.assertRaises(SystemExit):
-                runner.main(ROOT)
+                runner.main(Path.cwd())
 
 
 if __name__ == "__main__":

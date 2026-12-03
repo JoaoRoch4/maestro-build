@@ -1,8 +1,7 @@
 """The boost's choice of apps to freeze, and --browsers-on (stdlib unittest).
 
-Run from the project's root, with the others:
-  uv run --project maestro/py python -m unittest discover -s tests -t .
-  (in maestro/py)
+Run in py/, with the others:
+  uv run python -m unittest discover -s tests -t .
 """
 
 from __future__ import annotations
@@ -17,8 +16,10 @@ from steps import runner
 from steps.boost import Boost
 from steps.cli import make_parser
 
-# The project's root (maestro/py/tests/ is three folders under it).
-ROOT = Path(__file__).resolve().parents[3]
+# The root of the project maestro builds: $MAESTRO_PROJECT, the variable
+# maestro itself takes, or else OwlView beside this repository.
+ROOT = Path(os.environ.get("MAESTRO_PROJECT")
+            or Path(__file__).resolve().parents[3] / "OwlView").expanduser()
 
 
 

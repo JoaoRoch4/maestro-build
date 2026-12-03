@@ -4,7 +4,8 @@
 # touch (docs/design.md). A repository of its own since 2026-12-03
 # (JoaoRoch4/maestro-build; before, maestro/ in OwlView's): built natively on
 # Termux (preset termux, the LLVM 22 of ~/llvm-22: the binary that builds the
-# app; ./compile_maestro.py) and in the cloud (preset ci,
+# app; native sh -c 'cmake --preset termux && cmake --build --preset termux')
+# and in the cloud (preset ci,
 # .github/workflows/maestro.yml: clang 22 from apt.llvm.org).
 cmake_minimum_required(VERSION 3.28)
 project(maestro VERSION 0.1.0 LANGUAGES CXX)

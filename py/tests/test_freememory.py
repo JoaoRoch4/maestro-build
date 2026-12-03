@@ -1,9 +1,8 @@
 """-M (--free-memory): FreeMemory.py's arguments and the option's rules
 (stdlib unittest).
 
-Run from the project's root, with the others:
-  uv run --project maestro/py python -m unittest discover -s tests -t .
-  (in maestro/py)
+Run in py/, with the others:
+  uv run python -m unittest discover -s tests -t .
 """
 
 from __future__ import annotations

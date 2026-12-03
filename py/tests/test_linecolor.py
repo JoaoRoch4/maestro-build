@@ -1,8 +1,7 @@
 """The screen's colors for a run log's lines (stdlib unittest).
 
-Run from the project's root, on either side:
-  uv run --project maestro/py python -m unittest discover -s tests -t .
-  (in maestro/py)
+Run in py/, on either side:
+  uv run python -m unittest discover -s tests -t .
 """
 
 from __future__ import annotations

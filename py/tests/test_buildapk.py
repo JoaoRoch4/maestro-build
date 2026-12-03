@@ -1,8 +1,7 @@
 """maestro's steps' own tests (stdlib unittest), copied from buildapk's.
 
-Run from the project's root, on either side:
-  uv run --project maestro/py python -m unittest discover -s tests -t .
-  (in maestro/py)
+Run in py/, on either side:
+  uv run python -m unittest discover -s tests -t .
 """
 
 from __future__ import annotations
@@ -37,9 +36,11 @@ from steps.targets import (
 )
 from steps.variant import Variant
 
-# The project's root (maestro/py/tests/ is three folders under it), and
-# maestro/py, where `steps` imports from.
-ROOT = Path(__file__).resolve().parents[3]
+# The root of the project maestro builds, whose files these tests read:
+# $MAESTRO_PROJECT, the variable maestro itself takes, or else OwlView beside
+# this repository (~/projects/OwlView); and py/, where `steps` imports from.
+ROOT = Path(os.environ.get("MAESTRO_PROJECT")
+            or Path(__file__).resolve().parents[3] / "OwlView").expanduser()
 STEPS_HOME = Path(__file__).resolve().parents[1]
 
 

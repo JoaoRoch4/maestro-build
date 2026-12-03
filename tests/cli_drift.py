@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 # py/, where the steps are: Python puts the script's own folder
-# (maestro/tests) on the path, not that one.
+# (tests/) on the path, not that one.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "py"))
 
 from steps.cli import make_parser  # noqa: E402

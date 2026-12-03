@@ -1,77 +1,117 @@
-"""The C++ option table against buildapk/cli.py's parser.
+"""maestro's build options against maestro/py's parser (steps/cli.py).
 
-Run by ctest from the app's root: python3 maestro/tests/cli_drift.py
-<maestro binary>. The binary lists its table with --list-options;
-an option added to (or changed in) cli.py fails here until the table has it.
+Run by ctest on the steps' own Python 3.15, through uv (CMakeLists.txt), with
+the maestro binary as its argument. maestro has its own grammar (the user,
+2026-12-01: "toda a estrutura de args do buildApk.py vai ser refeita"), but
+maestro/py's steps still run what isn't in C++ yet, with the --long options
+maestro gives them. So:
+
+- every option of maestro's (--list-options) that isn't its own exists in
+  steps/cli.py under the same long name, taking a value as there;
+- what maestro gives the steps for a few lines (--steps-args) parses with
+  steps/cli.py's make_parser();
+- the words the steps still run (tail, stop, unfreeze) have their options
+  there.
+
+A bridge test: it goes with maestro/py.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
+from pathlib import Path
 
-# The app's root (ctest's working dir), where buildapk/ is: Python puts the
-# script's own folder on the path, not the current one.
-sys.path.insert(0, os.getcwd())
+# maestro/py, where the steps are: Python puts the script's own folder
+# (maestro/tests) on the path, not that one.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "py"))
 
-from buildapk.cli import make_parser  # noqa: E402
+from steps.cli import make_parser  # noqa: E402
+
+# Lines the build takes, each given to the steps as --steps-args says.
+LINES: list[list[str]] = [
+    ["-xlT"],
+    ["-tDj", "2"],
+    ["-AOg"],
+    ["max", "only", "x", "only", "y", "check"],
+    ["-P", "5555", "-nrB"],
+    ["-gX", "-L", "a.log", "-v"],
+    ["-kN", "ast", "ir", "asm", "doc"],
+    ["-cfbwM", "preview"],
+]
+
+# The words maestro still runs through the steps.
+WORDS = ["--tail", "--stop", "--unfreeze"]
 
 
-def from_python() -> list[tuple[str, str, str, int, str, int]]:
-    """cli.py's options, in the order argparse registers them."""
-    rows: list[tuple[str, str, str, int, str, int]] = []
+def python_options() -> dict[str, bool]:
+    """steps/cli.py's long names, and whether each takes a value."""
+    options: dict[str, bool] = {}
     for action in make_parser()._actions:  # pyright: ignore[reportPrivateUsage]
-        letters = [s[1:] for s in action.option_strings
-                   if not s.startswith("--")]
-        names = [s[2:] for s in action.option_strings if s.startswith("--")]
-        metavar = action.metavar if isinstance(action.metavar, str) else ""
-        if action.nargs != 0 and not metavar:
-            metavar = names[0].upper()
-        takes_value = 0 if action.nargs == 0 else 1
-        rows.append((letters[0] if letters else "", names[0],
-                     names[1] if len(names) > 1 else "", takes_value,
-                     metavar if takes_value else "",
-                     1 if action.help == argparse.SUPPRESS else 0))
-    return rows
+        for name in action.option_strings:
+            if name.startswith("--"):
+                options[name[2:]] = action.nargs != 0
+    return options
 
 
-def from_cpp(binary: str) -> list[tuple[str, str, str, int, str, int]]:
+def maestro_options(binary: str) -> list[tuple[str, bool]]:
+    """maestro's options that aren't its own: name and takes a value."""
     out = subprocess.run([binary, "--list-options"], check=True,
                          capture_output=True, text=True).stdout
-    rows: list[tuple[str, str, str, int, str, int]] = []
+    rows: list[tuple[str, bool]] = []
     for line in out.splitlines():
-        letter, name, alias, takes_value, metavar, hidden = line.split("\t")
-        rows.append((letter, name, alias, int(takes_value), metavar,
-                     int(hidden)))
+        _letter, name, _alias, takes_value, _metavar, own = line.split("\t")
+        if own == "0":
+            rows.append((name, takes_value == "1"))
     return rows
+
+
+def steps_args(binary: str, line: list[str]) -> list[str]:
+    out = subprocess.run([binary, "--steps-args", *line], check=True,
+                         capture_output=True, text=True).stdout
+    return out.splitlines()
+
+
+def refused(args: list[str]) -> str | None:
+    """Why steps/cli.py's parser refuses args, or None when it takes them."""
+    parser = make_parser()
+    parser.exit_on_error = False
+    try:
+        parser.parse_args(args)
+    except argparse.ArgumentError as error:
+        return str(error)
+    except SystemExit:  # What exit_on_error doesn't cover (unknown ones).
+        return "argparse exited"
+    return None
 
 
 def main() -> int:
-    python = from_python()
-    cpp = from_cpp(sys.argv[1])
-    # The hidden ones keep no metavar in the table (no menu, no help line).
-    cpp = [row if not row[5] else (*row[:4], python_metavar(python, row[1]),
-                                   row[5]) for row in cpp]
-    if python == cpp:
-        print(f"{len(cpp)} options, the same as cli.py's")
-        return 0
-    print("the option table differs from buildapk/cli.py's:")
-    for row in python:
-        if row not in cpp:
-            print(f"  cli.py only:  {row}")
-    for row in cpp:
-        if row not in python:
-            print(f"  C++ only:     {row}")
-    if sorted(python) == sorted(cpp):
-        print("  (the same options, in another order)")
-    return 1
-
-
-def python_metavar(rows: list[tuple[str, str, str, int, str, int]],
-                   name: str) -> str:
-    return next((row[4] for row in rows if row[1] == name), "")
+    binary = sys.argv[1]
+    python = python_options()
+    options = maestro_options(binary)
+    problems: list[str] = []
+    for name, takes_value in options:
+        if name not in python:
+            problems.append(f"--{name}: not in steps/cli.py")
+        elif python[name] != takes_value:
+            problems.append(f"--{name}: takes a value in one, not the other")
+    for word in WORDS:
+        if word[2:] not in python:
+            problems.append(f"{word}: maestro's word, not in steps/cli.py")
+    for line in LINES:
+        args = steps_args(binary, line)
+        if (why := refused(args)) is not None:
+            problems.append(f"{line} -> {args}: steps/cli.py refuses it "
+                            f"({why})")
+    if problems:
+        print("maestro and maestro/py/steps/cli.py differ:")
+        for problem in problems:
+            print(f"  {problem}")
+        return 1
+    print(f"{len(options)} options and {len(LINES)} lines maestro/py's "
+          "steps take")
+    return 0
 
 
 if __name__ == "__main__":

@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include <unistd.h>
-
-#include <catch2/catch_test_macros.hpp>
-#include <filesystem>
-#include <format>
-#include <fstream>
-#include <string>
-#include <vector>
+#include <PCH.h>
 
 #include "commands.h"
 #include "process.h"
@@ -27,7 +20,10 @@ using maestro::Repeat;
 using maestro::RepeatBuild;
 using maestro::resolve_project;
 using maestro::run_foreground;
+using maestro::run_lines;
 using maestro::save_config;
+using maestro::Simple;
+using maestro::Word;
 
 namespace {
 
@@ -171,6 +167,19 @@ TEST_CASE("one line, several commands, each with its own letters",
   CHECK(line({"only", "B", "again"}) ==
         Commands{Build{{"only", "B"}}, RepeatBuild{}});
   CHECK(line({"-xo", "again"}) == Commands{Build{{"-xo", "again"}}});
+  // The words that were buildApk.py's options (the user: "tail vira
+  // keyword"), and -h/--help as help.
+  CHECK(line({"tail"}) == Commands{Simple{Word::kTail}});
+  CHECK(line({"stop"}) == Commands{Simple{Word::kStop}});
+  CHECK(line({"unfreeze"}) == Commands{Simple{Word::kUnfreeze}});
+  CHECK(line({"usage"}) == Commands{Simple{Word::kUsage}});
+  CHECK(line({"-h"}) == Commands{Simple{Word::kHelp}});
+  CHECK(line({"--help"}) == line({"help"}));
+  // A word ends a build's options, as the others do; -T is the tests.
+  CHECK(line({"B", "-xT", "tail"}) ==
+        Commands{Build{{"-xT"}}, Simple{Word::kTail}});
+  CHECK(line({"stop", "B", "-x"}) ==
+        Commands{Simple{Word::kStop}, Build{{"-x"}}});
 }
 
 TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
@@ -182,6 +191,9 @@ TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   // After another command, a build starts with its word.
   CHECK(line_error({"again", "-L", "max"})
             .starts_with("max: after another command"));
+  // The words take nothing.
+  CHECK(line_error({"tail", "-x"}).starts_with("tail takes nothing"));
+  CHECK(line_error({"usage", "x"}).starts_with("usage takes nothing"));
 }
 
 TEST_CASE("a program in the foreground: its exit code", "[process]") {
@@ -191,4 +203,23 @@ TEST_CASE("a program in the foreground: its exit code", "[process]") {
   CHECK(run_foreground(Args{"sh", "-c", "kill -TERM $$"}) == 128 + 15);
   CHECK_FALSE(run_foreground(Args{"maestro-no-such-program"}).has_value());
   CHECK_FALSE(run_foreground(Args{}).has_value());
+}
+
+TEST_CASE("a program's lines, one at a time, and its exit code", "[process]") {
+  using Args = std::vector<std::string>;
+  std::vector<std::string> lines;
+  const auto keep = [&lines](std::string_view line) {
+    lines.emplace_back(line);
+  };
+  // The last line without its newline comes too.
+  CHECK(run_lines(Args{"sh", "-c", "printf 'a\\nbb\\n\\nc'; exit 3"}, keep) ==
+        3);
+  CHECK(lines == std::vector<std::string>{"a\n", "bb\n", "\n", "c"});
+  lines.clear();
+  // A line longer than one read is still one line.
+  CHECK(run_lines(Args{"sh", "-c", "head -c 10000 /dev/zero | tr '\\0' x"},
+                  keep) == 0);
+  REQUIRE(lines.size() == 1);
+  CHECK(lines.front() == std::string(10000, 'x'));
+  CHECK_FALSE(run_lines(Args{"maestro-no-such-program"}, keep).has_value());
 }

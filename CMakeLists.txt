@@ -29,28 +29,56 @@ find_package(utf8cpp CONFIG REQUIRED)
 # Animation in the terminal (the user, 2026-12-01): the steps' progress bars
 # and spinners.
 find_package(indicators CONFIG REQUIRED)
+# TLS for its own adb client, and SSH and SFTP from the phone to the computer
+# in maestro's own process (the user, 2026-12-01: "e usar o open pro adb",
+# "pode ligar", "usa o do processo"): OpenSSL, which libssh needs too.
+find_package(OpenSSL REQUIRED)
+find_package(libssh CONFIG REQUIRED)
 find_package(Catch2 3 CONFIG REQUIRED)
 
 # What only Termux needs (the termux preset sets it).
 option(MAESTRO_TERMUX "Building natively on Termux" OFF)
 
+# Every external header maestro uses or will (src/PCH.h: the standard library,
+# POSIX and vcpkg.json's libraries; the user, 2026-12-01), which every module
+# includes in place of its own. maestro_pch carries what that header needs, so
+# every target including it can; the PCH itself is built once, in
+# maestro_core, and reused by the targets with its flags (REUSE_FROM below).
+add_library(maestro_pch INTERFACE)
+target_include_directories(maestro_pch SYSTEM INTERFACE
+  ${MAESTRO_TERMCOLOR_INCLUDE})
+target_link_libraries(maestro_pch INTERFACE reflectcpp::reflectcpp fmt::fmt
+  utf8cpp::utf8cpp indicators::indicators ftxui::screen ftxui::dom
+  ftxui::component ssh OpenSSL::SSL OpenSSL::Crypto)
+# Without the PCH's timestamp in it, ccache can reuse the objects built with it
+# (its documentation asks for this with clang); it also needs the presets'
+# CCACHE_SLOPPINESS, as the app's build does.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_compile_options(maestro_pch INTERFACE
+    "SHELL:-Xclang -fno-pch-timestamp")
+endif()
+
 # Everything without a terminal or a phone: the program and the tests link it.
 add_library(maestro_core STATIC
   src/commands.cpp
+  src/host.cpp
+  src/kotlindaemons.cpp
+  src/linecolor.cpp
   src/menu_model.cpp
   src/options.cpp
   src/process.cpp
   src/project.cpp
+  src/reporter.cpp
+  src/runs.cpp
   src/settings.cpp
+  src/steps.cpp
   src/target.cpp
 )
 target_include_directories(maestro_core PUBLIC src)
 target_compile_definitions(maestro_core PUBLIC
   MAESTRO_VERSION="${PROJECT_VERSION}")
-target_include_directories(maestro_core SYSTEM PUBLIC
-  ${MAESTRO_TERMCOLOR_INCLUDE})
-target_link_libraries(maestro_core PUBLIC reflectcpp::reflectcpp fmt::fmt
-  utf8cpp::utf8cpp indicators::indicators)
+target_link_libraries(maestro_core PUBLIC maestro_pch)
+target_precompile_headers(maestro_core PRIVATE src/PCH.h)
 
 # Every executable links it: Bionic wants their TLS aligned to 64
 # (src/tls_align.cpp says why).
@@ -59,9 +87,26 @@ if(MAESTRO_TERMUX)
   target_compile_options(maestro_tls_align PRIVATE -fno-emulated-tls)
 endif()
 
-add_executable(maestro src/main.cpp src/menu.cpp)
-target_link_libraries(maestro PRIVATE maestro_core maestro_tls_align
-  ftxui::screen ftxui::dom ftxui::component)
+# What talks to the terminal: the menu, and while the work runs the questions
+# and the spinner, each on a std::jthread of its own (the user, 2026-12-01:
+# waiting for an answer never freezes maestro).
+add_library(maestro_ui STATIC src/menu.cpp src/ui.cpp)
+target_link_libraries(maestro_ui PUBLIC maestro_core ftxui::screen ftxui::dom
+  ftxui::component)
+target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
+
+# The program: its commands and the queries of other programs. main.cpp holds
+# one instance of Maestro and one call (the user, 2026-12-01); every class is
+# under the empty MaestroBase (src/maestrobase.h), as the app's are under
+# AppBase.
+add_library(maestro_app STATIC src/maestro.cpp src/queries.cpp
+                               src/session.cpp)
+target_link_libraries(maestro_app PUBLIC maestro_ui)
+target_precompile_headers(maestro_app REUSE_FROM maestro_core)
+
+add_executable(maestro src/main.cpp)
+target_link_libraries(maestro PRIVATE maestro_app maestro_tls_align)
+target_precompile_headers(maestro REUSE_FROM maestro_core)
 # On the PATH (the user, 2026-12-01: "coloca no path"): the termux preset's
 # prefix is Termux's ~/.local, whose bin/ ~/.termux_env.sh puts on the PATH;
 # `cmake --install build-termux` copies it there. A copy, not a link into a
@@ -70,12 +115,23 @@ install(TARGETS maestro RUNTIME DESTINATION bin)
 
 enable_testing()
 add_executable(maestro_tests
+  tests/test_kotlindaemons.cpp
+  tests/test_linecolor.cpp
   tests/test_menu.cpp
   tests/test_options.cpp
   tests/test_project.cpp
+  tests/test_runs.cpp
+  tests/test_steps.cpp
+  tests/test_ui.cpp
 )
-target_link_libraries(maestro_tests PRIVATE maestro_core maestro_tls_align
+target_link_libraries(maestro_tests PRIVATE maestro_ui maestro_tls_align
                                             Catch2::Catch2WithMain)
+# The tests' own PCH: the same src/PCH.h, with their frameworks (Catch2, and
+# GoogleTest with gmock once task 7 links it and defines MAESTRO_WITH_GTEST)
+# under MAESTRO_PCH_TESTS, which the program's targets never see. Its own,
+# since that define changes it.
+target_compile_definitions(maestro_tests PRIVATE MAESTRO_PCH_TESTS)
+target_precompile_headers(maestro_tests PRIVATE src/PCH.h)
 # Catch2 built for Termux's Android writes to logcat (__android_log_write), and
 # its CMake package doesn't link liblog; Termux has no stub, the system has it.
 if(MAESTRO_TERMUX)
@@ -88,14 +144,30 @@ include(Catch)
 catch_discover_tests(maestro_tests DISCOVERY_MODE PRE_TEST
                      ADD_TAGS_AS_LABELS)
 
-# The option table against buildapk/cli.py's parser: an option added there
-# fails here until the table has it too. cli.py needs only Python's standard
-# library, so any python3 will do (it only reads).
-find_package(Python3 COMPONENTS Interpreter)
-if(Python3_FOUND)
+# The option table against maestro/py's parser (steps/cli.py), while the
+# bridge lives: an option added on one side fails here until the other has it
+# too. On the steps' own Python 3.15 through uv, as maestro runs them
+# (src/steps.cpp): never the system Python, which find_package(Python3)
+# would find. It goes with the bridge.
+find_program(MAESTRO_UV uv)
+if(MAESTRO_UV)
+  if(MAESTRO_TERMUX)
+    set(_steps_env .venv-termux)
+    set(_steps_python
+        /data/data/com.termux/files/home/python-3.15/bin/python3.15)
+    set(_steps_downloads UV_PYTHON_DOWNLOADS=never)
+  else()
+    set(_steps_env .venv-linux)
+    set(_steps_python 3.15)
+    set(_steps_downloads)
+  endif()
+  set(_steps_home ${CMAKE_CURRENT_SOURCE_DIR}/py)
   add_test(NAME cli_drift
-    COMMAND Python3::Interpreter
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_drift.py
+    COMMAND env UV_PROJECT_ENVIRONMENT=${_steps_home}/${_steps_env}
+            ${_steps_downloads}
+            ${MAESTRO_UV} run --quiet --project ${_steps_home}
+            --python ${_steps_python}
+            python ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_drift.py
             $<TARGET_FILE:maestro>
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
   set_tests_properties(cli_drift PROPERTIES LABELS drift)

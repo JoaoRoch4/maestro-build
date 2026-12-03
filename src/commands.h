@@ -4,17 +4,13 @@
 // 2026-12-01: "maestro A -argumentoA B -argb na mesma linha"), each with
 // letters of its own ("pra cada palavra tem seus próprios -letra"): `-C` is
 // a folder after change proj, this project after again, and --check in a
-// build (build, or B for short).
+// build (build, or B for short). What buildApk.py had as options (-h, -e,
+// -T, -K, -u) are words here ("tail vira keyword").
 
 #ifndef MAESTRO_COMMANDS_H
 #define MAESTRO_COMMANDS_H
 
-#include <expected>
-#include <optional>
-#include <span>
-#include <string>
-#include <variant>
-#include <vector>
+#include <PCH.h>
 
 namespace maestro {
 
@@ -53,13 +49,30 @@ struct Build {
   bool operator==(const Build&) const = default;
 };
 
-using Command = std::variant<ChangeProject, RepeatBuild, Build>;
+/** The words that take no letters of their own. */
+enum class Word {
+  kHelp,     /**< help, -h, --help: the build's options. */
+  kUsage,    /**< usage: the commands, their letters and examples. */
+  kTail,     /**< tail: follows the newest run's log (buildApk.py's -T). */
+  kStop,     /**< stop: stops the newest run (-K). */
+  kUnfreeze, /**< unfreeze: only undoes a dead run's boost (-u). */
+};
+
+/** One of the words that take nothing (Word). */
+struct Simple {
+  Word word = Word::kHelp;
+
+  bool operator==(const Simple&) const = default;
+};
+
+using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple>;
 
 /**
  * The commands of one line, in order; each runs when the one before it
  * succeeded. The build's options at the start need no word ("maestro max
  * log"); after another command, each starts with its word (`build` or `B`,
- * `change`, `again`), and an argument that isn't its own is an error. A
+ * `change`, `again`, `tail`...), and an argument that isn't its own is an
+ * error. A
  * command word ends a build's options, unless an option before it waits for
  * its value (`only B`). The error names the command and its usage.
  */

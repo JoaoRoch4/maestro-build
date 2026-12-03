@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#ifndef MAESTRO_LINECOLOR_H
+#define MAESTRO_LINECOLOR_H
+
+#include <PCH.h>
+
+#include "maestrobase.h"
+
+namespace maestro {
+
+/**
+ * The screen's colors for a run log's lines; the log file stays plain.
+ *
+ * Each stamped line (`HH:MM:SS  <run's time>  <text>`, as the steps write them)
+ * gets how long it took since the line before it, and every column a color of
+ * its own (the user, 2026-11-20: "separa por cada coluna uma cor diferente",
+ * "cor e duração de cada linha"): the hour blue, the run's time magenta, the
+ * time since the line before by how long (under a second dark, up to ten
+ * yellow, more red), and the text by its kind (kind()). The time comes from
+ * the stamps, not from when the line arrives: tail -F reads once a second.
+ * maestro/py's steps/linecolor.py, in C++.
+ *
+ * The colors are termcolor's (the user, 2026-12-01: "usa o termcolor para o
+ * script ser compatível com o Windows"): ANSI escapes on a POSIX terminal,
+ * the console's own attributes on Windows. So it paints into a stream, never
+ * into a string: Windows' colors exist only on the console's std::cout.
+ */
+class LineColor : public MaestroBase {
+ public:
+  /** What a line's text is, which picks its color. */
+  enum class Kind {
+    kPlain,   /**< No color. */
+    kStep,    /**< `==> `: bold cyan. */
+    kDone,    /**< `Done in `: green. */
+    kError,   /**< The word error or failed, or a `maestro: ` line: bold red. */
+    kWarning, /**< The word warning, or Kotlin's `w: `: yellow. */
+  };
+
+  /**
+   * Whether stdout gets colors: a terminal, and no NO_COLOR. Without them
+   * `maestro tail` leaves tail's lines as they are.
+   */
+  static bool wanted();
+
+  /**
+   * The kind of a line's text: the words in any case and whole (as `\b` in
+   * the Python's regular expressions: -Werror and "0 errors" are no error),
+   * and `buildApk: ` lines too, which older logs have.
+   */
+  static Kind kind(std::string_view text);
+
+  /** A duration as m:ss, or h:mm:ss from an hour on. */
+  static std::string length(std::int64_t seconds);
+
+  /** +Ns, or +m:ss from a minute on, six wide, colored by how long. */
+  static void took(std::ostream& out, std::int64_t seconds);
+
+  /** line (with its newline, if it has one) to out, as the screen shows it. */
+  void paint(std::ostream& out, std::string_view line);
+
+ private:
+  std::optional<std::int64_t> last_; /**< The line before's hour, in s. */
+};
+
+}  // namespace maestro
+
+#endif  // MAESTRO_LINECOLOR_H

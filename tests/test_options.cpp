@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include <catch2/catch_test_macros.hpp>
-#include <string>
-#include <vector>
+#include <PCH.h>
 
 #include "options.h"
 #include "target.h"
@@ -261,10 +259,7 @@ TEST_CASE("the composed arguments give the same options back", "[options]") {
                                          "b"});
   CHECK(parsed(args) == options);
 
-  options = parsed({"--native-rerun", "--run-log", "x.log", "-t"});
-  CHECK(compose_args(options) == std::vector<std::string>{"termux"});
-
-  // For ./buildApk.py, which takes no words: the same, with the dashes.
+  // For maestro/py's steps, which take no words: the same, with the dashes.
   options = parsed({"max", "jobs", "2", "only", "-x"});
   args = compose_args(options, Spelling::kDashes);
   CHECK(args == std::vector<std::string>{"--max-optimization", "--jobs", "2",
@@ -272,14 +267,30 @@ TEST_CASE("the composed arguments give the same options back", "[options]") {
   CHECK(parsed(args) == options);
 }
 
-TEST_CASE("what isn't ported yet is named, never ignored", "[options]") {
-  CHECK(unported(parsed({"-xlb"})).empty());
-  auto found = unported(parsed({"-xC", "-w"}));
-  REQUIRE(found.size() == 2);
-  CHECK(found[0]->name == "browsers-on");
-  CHECK(found[1]->name == "check");
-  CHECK(unported_message(*found[1]).find("./buildApk.py") != std::string::npos);
-  CHECK(unported(parsed({"-E"})).size() == 1);
+TEST_CASE("maestro/py's steps get the options, without maestro's own",
+          "[options]") {
+  // -T is maestro's (the tests after the build): the steps' parser has no
+  // such option, and argparse would refuse it.
+  CHECK(steps_args(parsed({"-xT", "-j", "2"})) ==
+        std::vector<std::string>{"--max-optimization", "--jobs", "2"});
+  CHECK(steps_args(parsed({"test-after"})).empty());
+  CHECK(steps_args(parsed({"-tC", "-o", "x"})) ==
+        std::vector<std::string>{"--termux", "--check", "--only", "x"});
+}
+
+TEST_CASE("what became a word is no build option", "[options]") {
+  // help, usage, tail, stop and unfreeze are commands now (commands.h): -T
+  // is the tests after the build, and the others are gone from the letters.
+  CHECK(parsed({"-T"}).has("test-after"));
+  for (const char* gone : {"-h", "-e", "-K", "-u", "-E", "-W", "--tail",
+                           "--stop", "--native-rerun"}) {
+    INFO(gone);
+    CHECK_FALSE(parse_args(std::vector<std::string>{gone}).has_value());
+  }
+  CHECK(find_option("help") == nullptr);
+  CHECK(find_option("unfreeze") == nullptr);
+  CHECK(check_error({"-TB"}).starts_with("--test-after tests what the build"));
+  CHECK(check_error({"-Tk"}).starts_with("--test-after tests what the build"));
 }
 
 TEST_CASE("a shell line, quoted only where needed", "[options]") {

@@ -7,12 +7,7 @@
 #ifndef MAESTRO_SETTINGS_H
 #define MAESTRO_SETTINGS_H
 
-#include <expected>
-#include <filesystem>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
+#include <PCH.h>
 
 namespace maestro {
 

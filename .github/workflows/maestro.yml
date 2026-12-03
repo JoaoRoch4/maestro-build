@@ -4,7 +4,7 @@ name: maestro
 # touch) built and tested in the cloud, set up as codeindex.yml: clang 22 from
 # apt.llvm.org, as the phone's ~/llvm-22; vcpkg at the phone's commit; the
 # Catch2 tests and tests/cli_drift.py (the option table against
-# buildapk/cli.py) through ctest, 4 jobs. On the phone: cd maestro && cmake
+# maestro/py/steps/cli.py) through ctest, 4 jobs. On the phone: cd maestro && cmake
 # --preset termux && cmake --build --preset termux && ctest --preset termux,
 # through `native`.
 on:
@@ -12,8 +12,7 @@ on:
   push:
     branches: [main, maestro]
     paths:
-      - 'maestro/**'
-      - 'buildapk/cli.py'  # cli_drift reads its parser.
+      - 'maestro/**'  # cli_drift reads maestro/py/steps/cli.py's parser.
       - '.github/workflows/maestro.yml'
       - '.github/apt/maestro.txt'
       - '.github/llvm-apt.sh'
@@ -88,7 +87,7 @@ jobs:
           restore-keys: ccache-maestro-x64-linux-clang22-
 
       # At the phone's commit (.github/vcpkg-commit), which is also
-      # maestro/vcpkg.json's builtin-baseline.
+      # maestro/vcpkg-configuration.json's baseline.
       - name: vcpkg
         run: |
           git clone --filter=blob:none https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"

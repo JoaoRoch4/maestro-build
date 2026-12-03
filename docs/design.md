@@ -12,13 +12,13 @@ Um subprojeto C++ em `maestro/`, na raiz do QtMediaPlayer, que:
 - sozinho, sem argumentos, abre no terminal do Termux um menu com as opções do build, navegável pelas setas (a fileira extra de teclas do Termux) e por toque (o Termux manda os toques como cliques de mouse quando o programa liga o rastreamento de mouse);
 - **roda o build ele mesmo, no Termux nativo**, sem o Python e sem o proot (pedido do usuário: "o próprio código em C++ rode diretamente no Termux os comandos de build e o resto sem precisar do proot");
 - no proot só desenha o menu e repassa a execução ao binário nativo pelo `native` (que não tem stdin, por isso o menu fica do lado do proot);
-- fala com o adbd do celular pelo protocolo do adb sobre TLS, com o **BoringSSL** do vcpkg (pedido do usuário), sem o binário `adb`;
+- fala com o adbd do celular pelo protocolo do adb sobre TLS, com o **OpenSSL** do vcpkg, sem o binário `adb` (até 2026-12-01 o BoringSSL, pedido do usuário; trocado a pedido dele, "e usar o open pro adb", porque o BoringSSL não convive com o OpenSSL que a libssh pede);
 - guarda as escolhas do menu com o **reflect-cpp** (pedido do usuário).
 
 ## Abordagens consideradas
 
 1. **Só um menu que chama o `buildApk.py`.** Pouco código, nenhuma lógica duplicada. Recusada pelo usuário: ele quer o C++ fazendo o build.
-2. **Um porte do `buildapk/` para C++, em etapas** (escolhida). O `buildapk/` tem umas 3.900 linhas, então o porte vai por etapas. Cada etapa fica completa no que cobre. Uma opção ainda não portada aparece desativada no menu e é recusada na linha de comando com uma mensagem que aponta para o `./buildApk.py`. Ela nunca é ignorada em silêncio, nem repassada ao Python escondido.
+2. **Um porte do `buildapk/` para C++, em etapas** (escolhida). O `buildapk/` tem umas 3.900 linhas, então o porte vai por etapas. Cada etapa fica completa no que cobre. **O maestro nunca chama o `./buildApk.py` nem o `buildapk/`** (o usuário, 2026-12-01: "é para não usar o buildApk.py em nenhum momento"). O que ainda não está em C++ roda do `maestro/py`, um projeto uv do próprio maestro (uma cópia adaptada do `buildapk/`) no Python 3.15 dele: no Termux o `~/python-3.15`, compilado com o clang 22, e fora dele o 3.15 do uv. Cada execução diz numa linha que passou pela ponte. A ponte fica o menor possível (o usuário, no mesmo dia: "no final tudo tem que estar em C++ o máximo possível"): nada novo é escrito em Python, e o que é pequeno vai direto para C++ (o `tail` e o `stop` já foram, na classe `Runs`).
 
 ## Etapas
 
@@ -50,19 +50,26 @@ Até a etapa 3, nenhum build do maestro faz o boost, e cada execução diz isso 
   - nunca a chave de debug no app;
   - nunca ligar a depuração sem fio.
 - **C/C++:** estilo Google (o `.clang-format` da raiz), o clangd limpo em todo fonte (`maestro/.clangd` aponta para `build/`), build com `-j 3`.
-- **Testes:** primeiro, com o doctest, para a lógica pura: o parser, as regras, o alvo, os presets, os pacotes do adb, o shell v2, o mDNS e as configurações. Um teste do ctest compara a tabela de opções com o `buildapk/cli.py`, para pegar a próxima opção nova.
+- **Testes:** primeiro, com o Catch2 (como o `codeindex/`), para a lógica pura: o parser, as regras, o alvo, os presets, os pacotes do adb, o shell v2, o mDNS e as configurações. O GoogleTest com o gmock entra ao lado dele para os comandos que rodam o git, o gh e os passos contra um executor falso. Enquanto a ponte existir, o teste `cli_drift` do ctest compara a tabela de opções com o parser do `maestro/py` (`steps/cli.py`), para pegar a próxima opção nova.
 
 ## Como é feito (decisões do Claude)
 
-- **Dois presets, como no `native-run`:**
-  - `termux` em `build/`: o clang do Termux, triplet `arm64-termux`, com a feature `adb` do manifesto (BoringSSL);
-  - `fedora` em `build-fedora/`: o gcc do Fedora, triplet `arm64-linux`, só o menu.
-- **vcpkg.json:** `ftxui`, `reflectcpp` e `doctest`, mais a feature `adb` → `boringssl`. A baseline é a do `~/vcpkg` do Termux, a mesma do vcpkg do Fedora. O port do `boringssl` pede o Go: o usuário instalou o `golang` do Termux.
+- **Dois presets, como no `codeindex/`:**
+  - `termux` em `build-termux/`: só nativo, o clang 22 do `~/llvm-22`, triplet `arm64-termux`; o binário que faz o build do app;
+  - `ci` em `build-ci/`: a nuvem (`.github/workflows/maestro.yml`), o clang 22 do apt.llvm.org.
+  - Os dois compilam o OpenSSL e a libssh (o usuário, 2026-12-01: "pode ligar").
+- **vcpkg.json:** `ftxui`, `reflectcpp[yaml]`, `catch2`, `gtest`, `fmt`, `termcolor`, `utfcpp` e `indicators` (saída colorida e animação no terminal, pedidos do usuário de 2026-12-01), `openssl` (o TLS do adb próprio) e `libssh` (sem as features padrão dela, o servidor e o pcap). A baseline fica no `vcpkg-configuration.json` (a do `~/vcpkg` do Termux, a mesma do vcpkg do Fedora e do `.github/vcpkg-commit`). O OpenSSL compila uma vez no celular (o port usa o perl do Termux); depois vem do cache binário do vcpkg.
+- **O código:** o `main.cpp` tem uma instância e uma chamada (`Maestro maestro(argc, argv); return maestro.run();`, o código de saída levando o 2 das recusas, o 130 do Ctrl+C e o dos passos); todo o resto são classes sob uma raiz vazia, `MaestroBase`, como o `AppBase` do app (o usuário, 2026-12-01). Toda thread é um `std::jthread`: as perguntas do menu numa, a animação em outra, o trabalho na principal, e esperar uma resposta nunca congela o maestro. Todo módulo inclui só o `src/PCH.h` de fora (a biblioteca padrão, o POSIX e as bibliotecas do vcpkg, cada include um `IWYU pragma: export`), pré-compilado uma vez e reaproveitado pelos alvos.
+- **As cores do terminal** são do termcolor (o usuário, 2026-12-01: "usa o termcolor para o script ser compatível com o Windows ou usa #ifdef"): escapes ANSI no POSIX, os atributos do console no Windows. A `LineColor` pinta num `std::ostream`, nunca numa string, porque no Windows a cor só existe no `std::cout` do console. Se a saída leva cor (um terminal, sem `NO_COLOR`) se decide com `#ifdef _WIN32` (`_isatty`) ou `isatty`. Os testes ligam as cores num `std::ostringstream` com `termcolor::colorize` e montam o esperado com os mesmos manipuladores.
+- **O daemon do Kotlin só fica aberto enquanto um build o usa** (o usuário, 2026-12-01: "o daemon do kotlin só pode estar aberto quando estiver sendo usado. se não estiver desliga"). A `KotlinDaemons` lê o `/proc` e manda SIGTERM a cada `KotlinCompileDaemon` quando nenhum cliente do Gradle (`GradleWrapperMain`, `GradleMain`) está rodando; enquanto um estiver, outra sessão pode estar compilando, e todos ficam. A `Session` faz isso antes e depois dos passos. O `/proc` e o `kill` são parâmetros, para os testes usarem uma árvore falsa e nunca sinalizarem um processo real. A ponte `maestro/py` segue a mesma regra no fim do worker dela.
 - **O adb próprio:**
   - `CNXN` → `STLS` → TLS 1.3 com um certificado autoassinado gerado da `~/.android/adbkey` do Termux (o adbd confere a chave pública, que já está pareada);
   - `AUTH` por assinatura para o modo TCP sem TLS;
   - `shell,v2,raw:` para os comandos, `exec:cmd package install -S` para instalar.
   - A porta vem, nesta ordem, do `-P`, da última que funcionou (nas configurações), do `native --adb` e da consulta mDNS (`_adb-tls-connect._tcp`).
-- **As configurações** ficam em `.maestro.json` na raiz (ignorado pelo git), lido pelos dois lados: as opções marcadas, os valores e a última porta do adb.
-- **O executável:** um nome só, `maestro` (`maestro/build/maestro`; o usuário, 2026-12-01: "deixa o executável só maestro"). Ele não disputa nome com a pasta `build/` do app, que fica onde está: o `build-standard/` de 2026-11-17 só existia para liberar o `./build` e nunca foi feito.
-- **O PC:** fica para depois. No PC, o binário manda usar o `./buildApk.py`.
+- **Do celular para o computador:** pela libssh, no próprio processo do maestro (SSH e SFTP), no mesmo OpenSSL do adb; nunca o `ssh` do sistema (o usuário, 2026-12-01: "usa o do processo agora já que mudou", depois de trocar o BoringSSL pelo OpenSSL). O BoringSSL saiu por isso: o port dele recusa compilar com o OpenSSL instalado, e a libssh exige o OpenSSL.
+- **As configurações**, em YAML pelo reflect-cpp:
+  - `.maestro.yaml` na raiz do projeto (ignorado pelo git): os argumentos do último build dali, que o menu abre marcados e o `maestro again -C` repete;
+  - `maestro/maestro.yaml` em `$XDG_CONFIG_HOME` (ou `~/.config`): o projeto lembrado (o maestro roda de qualquer pasta e faz o build dele; `maestro change proj -C <pasta>` troca) e o último build de qualquer projeto (`maestro again -L`).
+- **O executável:** um nome só, `maestro` (`maestro/build-termux/maestro`; o usuário, 2026-12-01: "deixa o executável só maestro"), no PATH pelo `cmake --install maestro/build-termux`, que o copia para o `~/.local/bin` do Termux. Ele não disputa nome com a pasta `build/` do app, que fica onde está: o `build-standard/` de 2026-11-17 só existia para liberar o `./build` e nunca foi feito.
+- **O PC:** fica para depois. Lá os passos também rodam pelo `maestro/py`, no Python 3.15 do uv, nunca pelo `./buildApk.py`.

@@ -2,12 +2,7 @@
 
 #include "options.h"
 
-#include <algorithm>
-#include <array>
-#include <charconv>
-#include <cstddef>
-#include <format>
-#include <utility>
+#include <PCH.h>
 
 namespace maestro {
 
@@ -15,10 +10,13 @@ namespace {
 
 using enum Stage;
 
-// cli.py's make_parser(), option by option, -h first as argparse adds it.
-// The labels are the menu's: one short line, cli.py's help says the rest.
+// The build's options (the user, 2026-12-01: "toda a estrutura de args do
+// buildApk.py vai ser refeita"): maestro's own, no longer cli.py's, though
+// they keep its names; help, usage, tail, stop and unfreeze are words now
+// (commands.h), and -T is the tests after the build. Until its stage is
+// ported, maestro/py's steps run each (steps_args()): maestro never runs
+// ./buildApk.py. The labels are the menu's: one short line.
 constexpr auto kOptions = std::to_array<OptionSpec>({
-    {'h', "help", "", false, "", "show every option and stop", kOne},
     {'t', "termux", "", false, "", "build for Termux:X11 instead of the APK",
      kOne},
     {'x', "max-optimization", "", false, "", "ThinLTO and -O3 (build-max/)",
@@ -32,7 +30,6 @@ constexpr auto kOptions = std::to_array<OptionSpec>({
      kThree},
     {'M', "free-memory", "", false, "", "close the background apps first",
      kThree},
-    {'u', "unfreeze", "", false, "", "only undo a dead run's boost", kThree},
     {'f', "force", "", false, "", "build even when the phone is hot", kOne},
     {'p', "preview", "", false, "", "live QML preview on Termux:X11", kOne},
     {'g', "cloud", "", false, "", "GitHub Actions builds, the phone signs",
@@ -51,7 +48,6 @@ constexpr auto kOptions = std::to_array<OptionSpec>({
      kTwo},
     {'k', "check-only", "", false, "", "only the checks, no build", kTwo},
     {'v', "verbose", "", false, "", "Gradle at info, the Maven tree", kTwo},
-    {'e', "usage", "", false, "", "show examples and every letter", kOne},
     {'B', "background", "no-tail", false, "", "give the terminal back at once",
      kOne},
     {'L', "log-file", "", true, "FILE", "the run's log there", kOne},
@@ -61,12 +57,8 @@ constexpr auto kOptions = std::to_array<OptionSpec>({
     {'A', "all", "", false, "", "every version: the app, -D's and -X's", kOne},
     {'O', "opt-off", "", false, "", "with all: the app at its plain preset",
      kOne},
-    {'K', "stop", "", false, "", "stop the newest run", kOne},
-    {'T', "tail", "", false, "", "follow the newest run's log", kOne},
-    {'E', "elf", "", false, "", "compile buildApk.py into an ELF", kNotHere},
-    {'W', "exe", "", false, "", "compile buildApk.py into an .exe", kNotHere},
-    {'\0', "native-rerun", "", false, "", "", kHidden},
-    {'\0', "run-log", "", true, "", "", kHidden},
+    {'T', "test-after", "", false, "", "the tests after it (maestro test)",
+     kOwn},
 });
 
 // "-1" and "-.5" are values, not options: argparse takes them as arguments
@@ -143,10 +135,9 @@ struct Lookup {
   std::vector<std::pair<const OptionSpec*, std::string_view>> prefixed;
 };
 
-Lookup look_up(std::string_view prefix, bool with_hidden) {
+Lookup look_up(std::string_view prefix) {
   Lookup found;
   for (const OptionSpec& spec : kOptions) {
-    if (spec.stage == kHidden && !with_hidden) continue;
     for (std::string_view name : {spec.name, spec.alias}) {
       if (name.empty()) continue;
       if (name == prefix) found.exact = &spec;
@@ -193,7 +184,7 @@ class Parser {
       explicit_value = std::string(name.substr(equals + 1));
       name = name.substr(0, equals);
     }
-    auto spec = resolve(name, "--", /*with_hidden=*/true);
+    auto spec = resolve(name, "--");
     if (!spec) return std::move(spec.error());
     if (*spec == nullptr) {
       unknown_.push_back(arg);
@@ -239,7 +230,7 @@ class Parser {
       explicit_value = std::string(name.substr(equals + 1));
       name = name.substr(0, equals);
     }
-    auto spec = resolve(name, "", /*with_hidden=*/false);
+    auto spec = resolve(name, "");
     if (!spec) return std::move(spec.error());
     if (*spec == nullptr) {
       unknown_.push_back(arg);
@@ -251,9 +242,9 @@ class Parser {
   // The option a name means: whole, else the only one it starts; nullptr
   // when none (an unrecognized argument), an error when several.
   static std::expected<const OptionSpec*, std::string> resolve(
-      std::string_view name, std::string_view dashes, bool with_hidden) {
+      std::string_view name, std::string_view dashes) {
     if (name.empty()) return nullptr;
-    Lookup found = look_up(name, with_hidden);
+    Lookup found = look_up(name);
     if (found.exact != nullptr) return found.exact;
     if (found.prefixed.size() == 1) return found.prefixed.front().first;
     if (found.prefixed.empty()) return nullptr;
@@ -395,7 +386,6 @@ std::vector<std::string> compose_args(const Options& options,
   const std::string_view dashes = spelling == Spelling::kDashes ? "--" : "";
   std::vector<std::string> args;
   for (const OptionSpec& spec : kOptions) {
-    if (spec.stage == kHidden) continue;
     const std::string name = std::format("{}{}", dashes, spec.name);
     if (!spec.takes_value) {
       if (options.has(spec.name)) args.push_back(name);
@@ -474,40 +464,30 @@ std::optional<std::string> check(Options& options, bool on_pc) {
   if (on("free-memory") && on("cloud")) {
     return "--free-memory makes room for a build here: not with --cloud";
   }
-  if (on_pc && (on("termux") || on("unfreeze") || on("browsers-on") ||
-                on("free-memory"))) {
+  if (on_pc && (on("termux") || on("browsers-on") || on("free-memory"))) {
     return "on the PC (no Termux here) it builds the APK with the presets "
-           "pc-*: --termux, --preview, --unfreeze, --browsers-on and "
-           "--free-memory are the phone's";
+           "pc-*: --termux, --preview, --browsers-on and --free-memory are "
+           "the phone's";
   }
   if (on("background") && on("log")) {
     return "--background gives the terminal back: nothing would follow --log "
            "there";
   }
+  if (on("test-after") && (on("background") || on("check-only"))) {
+    return "--test-after tests what the build made: not with --background "
+           "(it hasn't ended) or --check-only (nothing built)";
+  }
   return std::nullopt;
 }
 
-std::vector<const OptionSpec*> unported(const Options& options) {
-  std::vector<const OptionSpec*> found;
+std::vector<std::string> steps_args(const Options& options) {
+  Options passed = options;
   for (const OptionSpec& spec : kOptions) {
-    if (spec.stage == kOne || spec.stage == kHidden) continue;
-    const bool asked = spec.takes_value ? !options.values(spec.name).empty()
-                                        : options.has(spec.name);
-    if (asked) found.push_back(&spec);
+    if (spec.stage != kOwn) continue;
+    passed.set(spec.name, false);
+    passed.clear_values(spec.name);
   }
-  return found;
-}
-
-std::string unported_message(const OptionSpec& spec) {
-  if (spec.stage == kNotHere) {
-    return std::format("{} compiles buildApk.py itself: run ./buildApk.py --{}",
-                       display_name(spec), spec.name);
-  }
-  return std::format(
-      "{} comes with stage {} of the port from buildapk/ (see "
-      "docs/superpowers/specs/2026-11-17-maestro-design.md); "
-      "./buildApk.py runs it meanwhile",
-      display_name(spec), std::to_underlying(spec.stage));
+  return compose_args(passed, Spelling::kDashes);
 }
 
 std::string shell_join(std::span<const std::string> args) {
@@ -532,67 +512,64 @@ std::string shell_join(std::span<const std::string> args) {
 }
 
 std::string usage_text() {
-  return R"(examples (words as CMake takes them, or buildApk.py's letters):
+  return R"(maestro: commands, several on one line, each with its own letters
   maestro                       the menu: arrow keys, Enter or a touch
-  maestro build                 build, sign, install, open the APK
+  maestro [build|B] LETTERS     build, sign, install, open (no word at the
+                                start is a build: maestro -x, maestro max)
+  maestro test [-g|-l] [-R RE]  the tests: the cloud's Tests run of this
+                                branch (-g, the default), or here, natively
+                                (-l; -R only the ones RE names)
+  maestro bc [LETTERS]          buildcloud: GitHub Actions builds, the phone
+                                signs and installs; first it checks GitHub
+                                against here: -push-local commits, -push-cloud
+                                commits and pushes, with --FORCE pushes over
+                                it; with neither, a menu asks
+  maestro again [-C|-L]         the last build again: here (-C) or anywhere,
+                                in its project (-L)
   maestro change proj -C DIR    build DIR's project from now on, from any
-                                folder (a name alone: the folder beside
-                                the current project); alone, shows it
-  maestro max                   the same with ThinLTO and -O3 (build-max/)
-  maestro -x                    the same, by its letter
-  maestro -b max log            -x, no boost, then follow the app's log
-  maestro debuggable            the debuggable APK (…debug, debug key,
-                                C++ in Debug, build-debug/), beside the app
-  maestro rel-with-deb-info     the same APK, its C++ in RelWithDebInfo
-  maestro all                   the three side by side (the app at -x's,
-                                -D's and -X's), none opened; all opt-off:
-                                the app at its plain preset
-  maestro max no-install        build and sign only
-  maestro max jobs 2            two jobs at once (-xj2)
-  maestro termux log            for Termux:X11, then follow its log
-  maestro preview               live QML preview on Termux:X11
+                                folder (a name alone: beside the current one)
+  maestro gh                    gh's version against its latest, GitHub's
+                                branch against here, the branch's last runs
   maestro tail                  follow the newest run's log (Ctrl+C)
   maestro stop                  stop the newest run
-  maestro max background        start it, give the terminal back
+  maestro unfreeze              only undo a dead run's boost
+  maestro help | usage          the options | these examples
 
-letters (combine the ones without a value; one with a value goes last, as
--xj2, or alone, as -P 5555), and their words (a unique start will do):
+examples:
+  maestro B -x -T               ThinLTO and -O3, then the tests
+  maestro change proj -C X  B -x  again -L
+  maestro bc -A -push-cloud     commit, push, the three APKs from the cloud
+
+the build's letters (combine the ones without a value; one with a value goes
+last, as -xj2, or alone, as -P 5555), and their words (a unique start will
+do):
   -t termux   -x max-optimization  -c clean      -n no-install  -r no-run
-  -l log      -b no-boost          -u unfreeze   -f force       -p preview
-  -g cloud    -P PORT              -C check      -N no-check    -a ast
-  -i ir       -s asm               -d doc        -j JOBS        -o TEXT
-  -k check-only                    -v verbose    -e usage       -T tail
-  -K stop     -B background        -L FILE       -D debuggable  -h help
-  -w browsers-on                   -X rel-with-deb-info
-  -M free-memory                   -A all        -O opt-off
+  -l log      -b no-boost          -f force      -p preview     -g cloud (bc)
+  -P PORT     -C check             -N no-check   -a ast         -i ir
+  -s asm      -d doc               -j JOBS       -o TEXT        -k check-only
+  -v verbose  -B background        -L FILE       -D debuggable  -A all
+  -w browsers-on                   -X rel-with-deb-info         -O opt-off
+  -M free-memory                   -T test-after
 
-not here yet (./buildApk.py runs them meanwhile): the checks and their
-outputs, the cloud and Gradle's verbose (-C -N -a -i -s -d -o -k -g -v, stage
-2), the boost and the phone's state (-u -w -M, stage 3: until then no build
-here boosts the phone). -E and -W compile buildApk.py itself.
-logs: every run, whole, in logs/buildApk-<preset>-<date>.log (the newest
-20), shared with ./buildApk.py, whose -T and -K see this program's runs.
+The steps not in C++ yet run from maestro/py, on maestro's own Python 3.15
+(uv): never ./buildApk.py.
 )";
 }
 
 std::string help_text() {
   std::string text =
-      "usage: maestro [word | -letters | --option] ...\n\n"
+      "usage: maestro [command [letters]] ...\n\n"
       "Build the APK from the sources and update it on the phone, or with\n"
       "termux build the app for Termux:X11. Alone, it shows a menu.\n\n"
-      "options:\n";
+      "commands: build (B), test, bc (buildcloud), again, change proj, gh,\n"
+      "tail, stop, unfreeze, help, usage\n\n"
+      "the build's options:\n";
   for (const OptionSpec& spec : kOptions) {
-    if (spec.stage == kHidden) continue;
     std::string names = display_name(spec);
     if (spec.takes_value) names += " " + std::string(spec.metavar);
-    std::string label(spec.label);
-    if (spec.stage != kOne) {
-      label += spec.stage == kNotHere ? " (./buildApk.py only)"
-                                      : " (not yet: ./buildApk.py)";
-    }
-    text += std::format("  {:<32} {}\n", names, label);
+    text += std::format("  {:<32} {}\n", names, spec.label);
   }
-  text += "\nmaestro usage shows examples and every letter.\n";
+  text += "\nmaestro usage shows the commands' letters and examples.\n";
   return text;
 }
 

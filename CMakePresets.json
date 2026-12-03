@@ -8,7 +8,8 @@
             "binaryDir": "${sourceDir}/build-termux",
             "environment": {
                 "VCPKG_FORCE_SYSTEM_BINARIES": "1",
-                "VCPKG_MAX_CONCURRENCY": "3"
+                "VCPKG_MAX_CONCURRENCY": "3",
+                "CCACHE_SLOPPINESS": "pch_defines,time_macros,include_file_mtime,include_file_ctime"
             },
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo",
@@ -28,7 +29,8 @@
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build-ci",
             "environment": {
-                "VCPKG_FORCE_SYSTEM_BINARIES": "1"
+                "VCPKG_FORCE_SYSTEM_BINARIES": "1",
+                "CCACHE_SLOPPINESS": "pch_defines,time_macros,include_file_mtime,include_file_ctime"
             },
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo",

@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include <unistd.h>
-
-#include <catch2/catch_test_macros.hpp>
-#include <cstddef>
-#include <filesystem>
-#include <format>
-#include <fstream>
-#include <string>
-#include <string_view>
-#include <system_error>
-#include <vector>
+#include <PCH.h>
 
 #include "menu_model.h"
 #include "options.h"
@@ -55,21 +45,15 @@ struct TempFile {
 
 }  // namespace
 
-TEST_CASE("the menu offers the options, not the buttons' nor buildApk's own",
+TEST_CASE("the menu offers every build option, the words are buttons",
           "[menu]") {
   MenuModel model(Options{}, false);
-  for (const MenuEntry& entry : model.entries()) {
-    CHECK(entry.spec->name != "help");
-    CHECK(entry.spec->name != "tail");
-    CHECK(entry.spec->name != "elf");
-    CHECK(entry.spec->name != "native-rerun");
-  }
+  CHECK(model.entries().size() == option_table().size());
   CHECK(model.entries()[index_of(model, "max-optimization")].label() ==
         "-x max-optimization");
-  CHECK(model.entries()[index_of(model, "check")].label() ==
-        "-C check (stage 2)");
-  CHECK(model.entries()[index_of(model, "browsers-on")].label() ==
-        "-w browsers-on (stage 3)");
+  CHECK(model.entries()[index_of(model, "check")].label() == "-C check");
+  CHECK(model.entries()[index_of(model, "test-after")].label() ==
+        "-T test-after");
   CHECK(model.command_line() == "maestro");
   CHECK_FALSE(model.problem().has_value());
 }
@@ -84,18 +68,16 @@ TEST_CASE("the menu starts from the saved choice, and gives it back",
   CHECK(model.command_line() == "maestro max-optimization log jobs 2");
 }
 
-TEST_CASE("toggling: on and off, but an option not ported only off", "[menu]") {
+TEST_CASE("toggling: on and off, whatever runs it", "[menu]") {
+  // maestro/py runs what isn't in C++ yet: every option is open.
   MenuModel model(parsed({"-C"}), false);  // As if the file said so.
   const std::size_t check = index_of(model, "check");
-  const std::size_t max = index_of(model, "max-optimization");
-  CHECK(model.problem()->find("stage 2") != std::string::npos);
-  CHECK(model.toggle(check));  // Off: allowed.
-  CHECK_FALSE(model.entries()[check].checked);
-  CHECK_FALSE(model.toggle(check));  // On again: refused.
-  CHECK_FALSE(model.entries()[check].checked);
-  CHECK(model.toggle(max));
-  CHECK(model.entries()[max].checked);
   CHECK_FALSE(model.problem().has_value());
+  model.toggle(check);
+  CHECK_FALSE(model.entries()[check].checked);
+  model.toggle(check);
+  CHECK(model.entries()[check].checked);
+  CHECK(model.args() == std::vector<std::string>{"check"});
 }
 
 TEST_CASE("the problem: cli.py's rules and the values as the parser reads",

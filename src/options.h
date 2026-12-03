@@ -1,42 +1,30 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// buildApk.py's command line (buildapk/cli.py) in C++: the options, the
-// parser (letters combine; one with a value goes last, as -xj2), the rules
-// between them and the arguments the menu composes.
+// The build's options: the table, the parser (letters combine; one with a
+// value goes last, as -xj2), the rules between them, the arguments the menu
+// composes, and which of them are in C++ yet.
 
 #ifndef MAESTRO_OPTIONS_H
 #define MAESTRO_OPTIONS_H
 
-#include <expected>
-#include <functional>
-#include <map>
-#include <optional>
-#include <set>
-#include <span>
-#include <string>
-#include <string_view>
-#include <vector>
+#include <PCH.h>
 
 namespace maestro {
 
 /**
- * Which stage of the port from buildapk/ runs an option (the design doc,
- * docs/superpowers/specs/2026-11-17-maestro-design.md). Until its
- * stage lands, an option is refused, never ignored.
+ * Which stage of the port from buildapk/ brings an option to C++
+ * (docs/superpowers/specs/2026-11-17-maestro-design.md); until then
+ * maestro/py's steps run it, on maestro's own Python 3.15: never
+ * ./buildApk.py (the user, 2026-12-01).
  */
 enum class Stage {
-  kOne = 1,    // The arguments, the menu, the build, sign, install, open.
-  kTwo = 2,    // The checks and their outputs, the cloud, Gradle's verbose.
-  kThree = 3,  // The phone's state: boost, unfreeze, free memory (the last,
-               /** 2026-11-17, the user's choice). */
-  kNotHere,    // Compiles buildApk.py itself (-E, -W): not for the C++.
-  kHidden,     // The worker's own (--native-rerun, --run-log).
+  kOne = 1,   /**< The build, sign, install, open. */
+  kTwo = 2,   /**< The checks and their outputs, the cloud, Gradle's verbose. */
+  kThree = 3, /**< The phone's state: boost, free memory. */
+  kOwn,       /**< maestro's own (-T): the steps have no such option. */
 };
 
-/**
- * One option of buildApk.py's command line, as the parser, the menu and the
- * drift test (tests/cli_drift.py) see it.
- */
+/** One option of the build, as the parser and the menu see it. */
 struct OptionSpec {
   char letter;            /**< '\0' when it has only a long name. */
   std::string_view name;  /**< The long name, without "--". */
@@ -47,10 +35,7 @@ struct OptionSpec {
   Stage stage;
 };
 
-/**
- * Every option, in the order argparse registers cli.py's (-h first), which
- * is the order of its "could match" lists.
- */
+/** Every option, in the menu's order and the "could match" lists'. */
 std::span<const OptionSpec> option_table();
 
 /** The option with this long name (or alias); nullptr when none. */
@@ -92,7 +77,7 @@ std::expected<Options, std::string> parse_args(
 
 /**
  * How compose_args() writes an option: as a word (this program's, "max"),
- * or with its dashes ("--max-optimization"), which ./buildApk.py takes too.
+ * or with its dashes ("--max-optimization"), which maestro/py's steps take.
  */
 enum class Spelling { kWords, kDashes };
 
@@ -110,14 +95,12 @@ std::vector<std::string> compose_args(const Options& options,
  */
 std::optional<std::string> check(Options& options, bool on_pc);
 
-/** The options asked that this build doesn't run yet (or never will). */
-std::vector<const OptionSpec*> unported(const Options& options);
-
 /**
- * The refusal for an option of unported(): which stage brings it, and that
- * ./buildApk.py runs it meanwhile.
+ * What maestro/py's steps get for the build these options name: their
+ * --long options, without maestro's own (-T), which the steps' parser
+ * doesn't know.
  */
-std::string unported_message(const OptionSpec& spec);
+std::vector<std::string> steps_args(const Options& options);
 
 /** Arguments as one shell line, each quoted only when it needs to be. */
 std::string shell_join(std::span<const std::string> args);

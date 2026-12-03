@@ -2,16 +2,7 @@
 
 #include "menu.h"
 
-#include <cstddef>
-#include <ftxui/component/app.hpp>
-#include <ftxui/component/component.hpp>
-#include <ftxui/component/component_options.hpp>
-#include <ftxui/component/event.hpp>
-#include <ftxui/dom/elements.hpp>
-#include <functional>
-#include <memory>
-#include <string>
-#include <utility>
+#include <PCH.h>
 
 namespace maestro {
 
@@ -21,7 +12,6 @@ using ftxui::Component;
 using ftxui::Element;
 
 // One option's row: a checkbox, or its label and a field for its value.
-// An option not ported yet is dim.
 Component entry_row(MenuModel& model, std::size_t index,
                     std::shared_ptr<bool[]> shown) {
   MenuEntry& entry = model.entries()[index];
@@ -31,11 +21,10 @@ Component entry_row(MenuModel& model, std::size_t index,
     option.placeholder = std::string(entry.spec->metavar);
     Component input = ftxui::Input(&entry.value, option);
     return ftxui::Renderer(input, [&entry, input] {
-      Element row = ftxui::hbox({
+      return ftxui::hbox({
           ftxui::text(entry.label() + " "),
           input->Render() | ftxui::underlined | ftxui::flex,
       });
-      return entry.enabled ? row : row | ftxui::dim;
     });
   }
   // The checkbox flips a copy (shown[index]); the model decides, as
@@ -48,11 +37,7 @@ Component entry_row(MenuModel& model, std::size_t index,
     model.toggle(index);
     shown[index] = model.entries()[index].checked;
   };
-  Component checkbox = ftxui::Checkbox(option);
-  return ftxui::Renderer(checkbox, [&entry, checkbox] {
-    Element row = checkbox->Render();
-    return entry.enabled ? row : row | ftxui::dim;
-  });
+  return ftxui::Checkbox(option);
 }
 
 }  // namespace

@@ -2,8 +2,7 @@
 
 #include "commands.h"
 
-#include <format>
-#include <string_view>
+#include <PCH.h>
 
 #include "options.h"
 
@@ -17,6 +16,27 @@ constexpr std::string_view kRepeat = "again";
 constexpr std::string_view kBuild = "build";
 constexpr std::string_view kBuildShort = "B";
 
+struct NamedWord {
+  std::string_view name;
+  Word word;
+};
+constexpr auto kWords = std::to_array<NamedWord>({
+    {"help", Word::kHelp},
+    {"-h", Word::kHelp},
+    {"--help", Word::kHelp},
+    {"usage", Word::kUsage},
+    {"tail", Word::kTail},
+    {"stop", Word::kStop},
+    {"unfreeze", Word::kUnfreeze},
+});
+
+std::optional<Word> word_of(std::string_view arg) {
+  for (const NamedWord& named : kWords) {
+    if (named.name == arg) return named.word;
+  }
+  return std::nullopt;
+}
+
 constexpr std::string_view kChangeUsage =
     "change proj -C <folder> (a path, or the name of a folder beside the "
     "current project); alone, it shows the project";
@@ -26,7 +46,7 @@ constexpr std::string_view kRepeatUsage =
 
 bool is_command(std::string_view arg) {
   return arg == kChange || arg == kRepeat || arg == kBuild ||
-         arg == kBuildShort;
+         arg == kBuildShort || word_of(arg).has_value();
 }
 
 // Whether arg leaves its option waiting for a value in the next argument:
@@ -70,6 +90,8 @@ class LineParser {
         error = repeat();
       } else if (word == kBuild || word == kBuildShort) {
         build();
+      } else if (auto simple = word_of(word)) {
+        error = plain(word, *simple);
       } else {
         error = std::format(
             "{}: after another command, a build starts with its word "
@@ -124,6 +146,18 @@ class LineParser {
       }
     }
     commands_.emplace_back(command);
+    return std::nullopt;
+  }
+
+  // A word that takes nothing: what follows it is another command.
+  std::optional<std::string> plain(std::string_view name, Word word) {
+    if (more() && !is_command(next())) {
+      return std::format(
+          "{} takes nothing: maestro {} (then another command, "
+          "as B {})",
+          name, name, next());
+    }
+    commands_.emplace_back(Simple{word});
     return std::nullopt;
   }
 

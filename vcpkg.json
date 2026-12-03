@@ -1,29 +1,26 @@
 {
-  "$comment": "maestro's libraries: the menu (ftxui), its settings in YAML (reflect-cpp, the user's request), the tests (Catch2, as codeindex/), a prettier output (the user, 2026-12-01: termcolor, fmt and utfcpp: colors, styled text, and the commands' output read as UTF-8 with the bad bytes replaced) and animation in the terminal (indicators: progress bars and spinners for the steps). The baseline is the phone's ~/vcpkg commit (.github/vcpkg-commit).",
+  "$comment": "maestro's libraries: the menu (ftxui), its settings in YAML (reflect-cpp, the user's request), the tests (Catch2, as codeindex/, and beside it GoogleTest with gmock, the user's request of 2026-12-01: the commands that run git, gh and the steps, tested against a fake runner), a prettier output (the user, 2026-12-01: termcolor, fmt and utfcpp: colors, styled text, and the commands' output read as UTF-8 with the bad bytes replaced) and animation in the terminal (indicators: progress bars and spinners for the steps). The baseline, in vcpkg-configuration.json, is the phone's ~/vcpkg commit (.github/vcpkg-commit). TLS is OpenSSL's, for the adb client and libssh alike: BoringSSL, the first choice for adb, refuses to build beside OpenSSL, which libssh and the rest of vcpkg need (the user, 2026-12-01: \"e usar o open pro adb\"). Both are on (the user, same day: \"pode ligar\", \"usa o do processo\"): the phone-to-computer functions are libssh's, in maestro's own process, not the system's ssh.",
   "name": "maestro",
   "version": "0.1.0",
   "description": "OwlView's buildApk.py in C++, with a menu for the arrow keys and touch",
-  "builtin-baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
   "dependencies": [
     "catch2",
     "fmt",
     "ftxui",
+    "indicators",
     {
       "name": "reflectcpp",
       "features": [
         "yaml"
       ]
     },
+    {
+      "name": "libssh",
+      "default-features": false
+    },
+    "openssl",
     "termcolor",
     "utfcpp",
-    "indicators"
-  ],
-  "features": {
-    "adb": {
-      "description": "Its own adb client over TLS (wireless debugging), for the native build; no preset turns it on until that client exists",
-      "dependencies": [
-        "boringssl"
-      ]
-    }
-  }
+    "gtest"
+  ]
 }

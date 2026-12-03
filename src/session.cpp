@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "session.h"
+
+#include <PCH.h>
+
+#include "kotlindaemons.h"
+#include "linecolor.h"
+#include "menu.h"
+#include "menu_model.h"
+#include "options.h"
+#include "process.h"
+#include "project.h"
+#include "runs.h"
+#include "settings.h"
+#include "steps.h"
+
+namespace maestro {
+
+namespace fs = std::filesystem;
+
+Session::Session(Host host) : host_(std::move(host)) {
+  std::error_code error;
+  start_ = fs::current_path(error);
+}
+
+int Session::run_line(std::vector<std::string> args) {
+  if (args.empty()) {
+    auto chosen = from_menu();
+    if (!chosen) return fail(chosen.error());
+    if (!*chosen) return kInterrupted;
+    // Build with nothing set: the plain build (an empty line runs nothing).
+    if ((*chosen)->empty()) return run(Build{});
+    // A button's word (tail, stop, usage) or the build's options.
+    args = std::move(**chosen);
+  }
+  auto line = parse_line(args);
+  if (!line) return fail(line.error());
+  for (const Command& command : *line) {
+    if (const int code = run(command); code != 0) return code;
+  }
+  return 0;
+}
+
+int Session::run(const Command& command) {
+  return std::visit([this](const auto& it) { return run_one(it); }, command);
+}
+
+std::expected<std::optional<std::vector<std::string>>, std::string>
+Session::from_menu() {
+  auto project = enter_project();
+  if (!project) return std::unexpected(project.error());
+  auto settings = load_settings(kSettingsFile);
+  if (!settings) {
+    std::println(stderr, "maestro: {} (the menu starts empty)",
+                 settings.error());
+    settings = Settings{};
+  }
+  auto start = parse_args(settings->args);
+  MenuModel model(start ? *start : Options{}, host_.on_pc());
+  auto action = run_menu(model);
+  if (!action) return std::nullopt;
+  return model.args_for(*action);
+}
+
+int Session::run_one(const ChangeProject& command) {
+  const fs::path file = host_.config_path();
+  auto config = load_config(file);
+  if (!config) return fail(config.error());
+  if (!command.folder) {
+    if (config->project.empty()) {
+      std::println("no project yet: maestro change proj -C <folder>");
+    } else {
+      std::println("{}", config->project);
+    }
+    return 0;
+  }
+  auto project = resolve_project(*command.folder, start_, host_.home(),
+                                 fs::path(config->project));
+  if (!project) return fail(project.error());
+  config->project = project->string();
+  if (auto saved = save_config(file, *config)) return fail(*saved);
+  std::println("maestro: the project is {}", config->project);
+  return 0;
+}
+
+int Session::run_one(const RepeatBuild& command) {
+  if (command.which == Repeat::kLast) {
+    const fs::path file = host_.config_path();
+    auto config = load_config(file);
+    if (!config) return fail(config.error());
+    if (config->last.project.empty()) {
+      return fail("no build yet to repeat (maestro again -L)");
+    }
+    // The last build's project is the one it builds from now on.
+    if (config->project != config->last.project) {
+      config->project = config->last.project;
+      if (auto saved = save_config(file, *config)) return fail(*saved);
+      std::println("maestro: the project is {} again", config->project);
+    }
+    return build(config->last.args, /*repeated=*/true);
+  }
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  auto settings = load_settings(kSettingsFile);
+  if (!settings) return fail(settings.error());
+  if (settings->args.empty() && !fs::exists(kSettingsFile)) {
+    return fail(std::format("no build yet in {} to repeat (maestro again -C)",
+                            project->string()));
+  }
+  return build(settings->args, /*repeated=*/true);
+}
+
+int Session::run_one(const Build& command) {
+  return build(command.args, /*repeated=*/false);
+}
+
+int Session::run_one(const Simple& command) {
+  switch (command.word) {
+    case Word::kHelp:
+      std::print("{}", help_text());
+      return 0;
+    case Word::kUsage:
+      std::print("{}", usage_text());
+      return 0;
+    case Word::kTail:
+    case Word::kStop:
+    case Word::kUnfreeze:
+      break;
+  }
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  if (command.word == Word::kTail) return tail();
+  if (command.word == Word::kStop) return stop();
+  // unfreeze: maestro/py's until its stage (the boost) is C++.
+  const std::vector<std::string> unfreeze = {"--unfreeze"};
+  return steps(*project, unfreeze);
+}
+
+int Session::build(const std::vector<std::string>& args, bool repeated) {
+  auto parsed = parse_args(args);
+  if (!parsed) return fail(parsed.error());
+  Options& options = *parsed;
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  if (auto error = check(options, host_.on_pc())) return fail(*error);
+  if (options.has("test-after")) {
+    return fail("-T (test-after): maestro test isn't here yet");
+  }
+  const std::vector<std::string> words = compose_args(options);
+  if (repeated) {
+    std::println("maestro: again: maestro {}",
+                 words.empty() ? "build" : shell_join(words));
+  }
+  record(*project, words);
+  return steps(*project, steps_args(options));
+}
+
+int Session::tail() {
+  const std::optional<fs::path> log = Runs().newest_log();
+  if (!log) return fail(std::format("no run log in {}/ yet", Runs::kLogs));
+  std::println("\n==> {}; Ctrl+C to stop", log->string());
+  // Out before tail's lines, which go straight to the terminal.
+  std::fflush(stdout);
+  const std::vector<std::string> follow = {"tail", "-n", "+1", "-F",
+                                           log->string()};
+  std::expected<int, std::string> code;
+  if (LineColor::wanted()) {
+    // On a terminal, each line painted (LineColor) as it comes.
+    LineColor colors;
+    code = run_lines(follow, [&colors](std::string_view line) {
+      colors.paint(std::cout, line);
+      std::cout.flush();
+    });
+  } else {
+    code = run_foreground(follow);
+  }
+  if (!code) return fail(code.error());
+  if (*code == kInterrupted) {
+    std::println("");
+    return 0;
+  }
+  return *code;
+}
+
+int Session::stop() {
+  const std::optional<fs::path> log = Runs().stop_newest();
+  if (!log) {
+    std::println(stderr, "maestro: no run going on");
+    return 1;
+  }
+  std::println("stopping the run of {} (maestro tail shows its end)",
+               log->string());
+  return 0;
+}
+
+void Session::record(const fs::path& project,
+                     const std::vector<std::string>& words) const {
+  auto settings = load_settings(kSettingsFile);
+  if (settings) {
+    settings->args = words;
+    if (auto saved = save_settings(kSettingsFile, *settings)) {
+      std::println(stderr, "maestro: {}", *saved);
+    }
+  }
+  const fs::path file = host_.config_path();
+  auto config = load_config(file);
+  if (!config) return;
+  config->last = {.project = project.string(), .args = words};
+  if (auto saved = save_config(file, *config)) {
+    std::println(stderr, "maestro: {}", *saved);
+  }
+}
+
+int Session::steps(const fs::path& project,
+                   std::span<const std::string> args) const {
+  const Steps steps(project, Steps::python_for(std::getenv("MAESTRO_PYTHON"),
+                                               host_.termux()));
+  // Before, what an earlier build left; after, this one's, unless its worker
+  // still builds (Ctrl+C leaves it running): its Gradle client keeps them.
+  stop_idle_kotlin();
+  const int code = steps.run(args);
+  stop_idle_kotlin();
+  return code;
+}
+
+void Session::stop_idle_kotlin() {
+  const int stopped = KotlinDaemons().stop_idle(
+      [](pid_t pid, int signal) { return ::kill(pid, signal); });
+  if (stopped > 0) {
+    std::println("kotlin: {} idle compile daemon(s) stopped", stopped);
+  }
+}
+
+std::expected<fs::path, std::string> Session::enter_project() {
+  const fs::path file = host_.config_path();
+  auto config = load_config(file);
+  if (!config) return std::unexpected(config.error());
+  fs::path project;
+  const char* only = std::getenv("MAESTRO_PROJECT");
+  if (only != nullptr && *only != '\0') {
+    auto found =
+        resolve_project(only, start_, host_.home(), fs::path(config->project));
+    if (!found) {
+      return std::unexpected(std::format("MAESTRO_PROJECT: {}", found.error()));
+    }
+    project = *found;
+  } else if (!config->project.empty()) {
+    auto found = find_project(config->project);
+    if (!found || *found != fs::path(config->project)) {
+      return std::unexpected(
+          std::format("the project {} is gone; maestro change proj -C "
+                      "<folder> names another",
+                      config->project));
+    }
+    project = *found;
+  } else {
+    auto found = find_project(start_);
+    if (!found) {
+      return std::unexpected(std::format(
+          "{}; maestro change proj -C <folder> names one", found.error()));
+    }
+    project = *found;
+    config->project = project.string();
+    if (auto saved = save_config(file, *config)) {
+      return std::unexpected(*saved);
+    }
+    std::println(
+        "maestro: the project is {} from now on (maestro change proj -C "
+        "<folder> changes it)",
+        config->project);
+  }
+  std::error_code error;
+  fs::current_path(project, error);
+  if (error) {
+    return std::unexpected(
+        std::format("can't go to {}: {}", project.string(), error.message()));
+  }
+  return project;
+}
+
+}  // namespace maestro

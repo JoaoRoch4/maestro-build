@@ -2,7 +2,7 @@
 
 // Running programs: on this terminal (as a shell does), or with their output
 // captured (common.py's stream() and capture()). Everything that runs git,
-// gh, cmake or maestro/py's steps go through a Runner, which the tests fake.
+// gh, cmake or py/'s steps go through a Runner, which the tests fake.
 
 #ifndef MAESTRO_PROCESS_H
 #define MAESTRO_PROCESS_H

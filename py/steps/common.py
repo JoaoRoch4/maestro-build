@@ -89,7 +89,7 @@ def capture(args: list[str], timeout: float = 60) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
-# maestro's steps not in C++ yet (maestro/py, the user's choice of
+# maestro's steps not in C++ yet (py/, the user's choice of
 # 2026-12-01): a uv project of its own on Python 3.15, never ./buildApk.py nor
 # its ELF. maestro runs this script, and the front runs it again as the
 # worker.
@@ -161,7 +161,7 @@ def load_pc_environment() -> None:
 
 
 def native_python() -> str:
-    """The Python of maestro/py's environment (uv's, Python 3.15): this one,
+    """The Python of py/'s environment (uv's, Python 3.15): this one,
     natively and on the PC alike. Never Termux's system Python."""
     return sys.executable
 

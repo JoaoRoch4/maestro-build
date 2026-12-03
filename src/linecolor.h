@@ -19,7 +19,7 @@ namespace maestro {
  * time since the line before by how long (under a second dark, up to ten
  * yellow, more red), and the text by its kind (kind()). The time comes from
  * the stamps, not from when the line arrives: tail -F reads once a second.
- * maestro/py's steps/linecolor.py, in C++.
+ * py/'s steps/linecolor.py, in C++.
  *
  * The colors are termcolor's (the user, 2026-12-01: "usa o termcolor para o
  * script ser compatível com o Windows"): ANSI escapes on a POSIX terminal,

@@ -83,7 +83,8 @@ TEST_CASE("the project: the first folder up with presets and a .git",
           "[project]") {
   Scratch scratch("find");
   const fs::path app = scratch.project("app");
-  // maestro/ has presets of its own but no .git: the app's root is found.
+  // A folder with presets of its own but no .git (OwlView's buildInteractive/,
+  // where maestro began): the app's root is found.
   fs::create_directories(app / "maestro" / "src");
   std::ofstream(app / "maestro" / "CMakePresets.json") << "{}\n";
   CHECK(find_project(app) == app);
@@ -102,6 +103,24 @@ TEST_CASE("the project: the first folder up with presets and a .git",
   CHECK(find_project(scratch.root() / "none")
             .error()
             .contains("is not a folder"));
+}
+
+TEST_CASE("maestro's own tree is never the project it builds", "[project]") {
+  // maestro-build has presets and a .git as any project has (2026-12-03,
+  // when it left the app's repo): from inside it, maestro looks further up.
+  CHECK(maestro::maestro_source() == fs::path(MAESTRO_SOURCE_DIR));
+  Scratch scratch("self");
+  const fs::path app = scratch.project("app");
+  const fs::path inside = scratch.project("app/tools/maestro-build");
+  fs::create_directories(inside / "src");
+  CHECK(find_project(inside, inside) == app);
+  CHECK(find_project(inside / "src", inside) == app);
+  // Another tree with presets and a .git is still a project.
+  CHECK(find_project(inside, app / "elsewhere") == inside);
+
+  const fs::path alone = scratch.project("alone");
+  REQUIRE_FALSE(find_project(alone, alone).has_value());
+  CHECK(find_project(alone, alone).error().contains("maestro's own"));
 }
 
 TEST_CASE("change proj -C: a path, ~, or a folder beside the project",

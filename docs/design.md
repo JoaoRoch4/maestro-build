@@ -2,6 +2,8 @@
 
 *(Até 2026-12-01 o `buildInteractive/`, com o lançador `./build`; renomeado a pedido do usuário: "deixa o executável só maestro", "renomeia o dir pra maestro também".)*
 
+*(Desde 2026-12-03 um repositório próprio, `JoaoRoch4/maestro-build`, a pedido do usuário: "renomeia o diretorio para só maestro-build, cria o git gh do projeto". Onde este texto diz `maestro/…` ou `buildInteractive/…`, leia a raiz deste repositório; os passos que ainda não são C++ estão em `py/` daqui, não no projeto que o maestro compila.)*
+
 Data: 2026-11-17. Pedido do usuário, por voz.
 
 ## Intenção

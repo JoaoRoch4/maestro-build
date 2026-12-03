@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # maestro: OwlView's buildApk.py in C++, with a menu for the arrow keys and
-# touch (docs/superpowers/specs/2026-11-17-maestro-design.md). A CMake project
-# of its own, set up as codeindex/ is: built natively on Termux (preset termux,
-# the LLVM 22 of ~/llvm-22: the binary that builds the app) and in the cloud
-# (preset ci, .github/workflows/maestro.yml: clang 22 from apt.llvm.org); the
-# app's build never sees it.
+# touch (docs/design.md). A repository of its own since 2026-12-03
+# (JoaoRoch4/maestro-build; before, maestro/ in OwlView's): built natively on
+# Termux (preset termux, the LLVM 22 of ~/llvm-22: the binary that builds the
+# app; ./compile_maestro.py) and in the cloud (preset ci,
+# .github/workflows/maestro.yml: clang 22 from apt.llvm.org).
 cmake_minimum_required(VERSION 3.28)
 project(maestro VERSION 0.1.0 LANGUAGES CXX)
 
@@ -75,8 +75,13 @@ add_library(maestro_core STATIC
   src/target.cpp
 )
 target_include_directories(maestro_core PUBLIC src)
+# MAESTRO_SOURCE_DIR: this folder, where the steps not in C++ yet are (py/,
+# MAESTRO_STEPS_HOME names another) and which is never a project to build
+# (src/project.h). The native build sees it through Termux's path to the
+# container, the path its executable runs with.
 target_compile_definitions(maestro_core PUBLIC
-  MAESTRO_VERSION="${PROJECT_VERSION}")
+  MAESTRO_VERSION="${PROJECT_VERSION}"
+  MAESTRO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(maestro_core PUBLIC maestro_pch)
 target_precompile_headers(maestro_core PRIVATE src/PCH.h)
 
@@ -144,7 +149,7 @@ include(Catch)
 catch_discover_tests(maestro_tests DISCOVERY_MODE PRE_TEST
                      ADD_TAGS_AS_LABELS)
 
-# The option table against maestro/py's parser (steps/cli.py), while the
+# The option table against py/'s parser (steps/cli.py), while the
 # bridge lives: an option added on one side fails here until the other has it
 # too. On the steps' own Python 3.15 through uv, as maestro runs them
 # (src/steps.cpp): never the system Python, which find_package(Python3)
@@ -169,6 +174,6 @@ if(MAESTRO_UV)
             --python ${_steps_python}
             python ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_drift.py
             $<TARGET_FILE:maestro>
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(cli_drift PROPERTIES LABELS drift)
 endif()

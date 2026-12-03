@@ -13,7 +13,7 @@ namespace maestro {
  * The runs in a project's logs/: following the newest one's log (maestro
  * tail) and stopping the newest one still going (maestro stop). In C++
  * (the user, 2026-12-01: "no final tudo tem que estar em C++ o máximo
- * possível"); the files are named as maestro/py's worker names them.
+ * possível"); the files are named as py/'s worker names them.
  */
 class Runs : public MaestroBase {
  public:

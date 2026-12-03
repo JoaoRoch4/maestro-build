@@ -12,7 +12,7 @@ namespace maestro {
 
 /**
  * The answers for other programs, never for the user: the option table and
- * what maestro/py's steps get (tests/cli_drift.py), and the presets a line
+ * what py/'s steps get (tests/cli_drift.py), and the presets a line
  * builds (buildmcp, which asked buildapk/cli.py until maestro).
  */
 class Queries : public Reporter {
@@ -29,12 +29,12 @@ class Queries : public Reporter {
 
  private:
   // The table, one option a line, tab-separated; the last column says it's
-  // maestro's own (maestro/py's steps never get it).
+  // maestro's own (py/'s steps never get it).
   static void list_options();
   // The presets these build options build, on one line, or the rule they
   // break (exit 2).
   int presets(std::span<const std::string> args) const;
-  // What maestro/py's steps would get for these build options, one
+  // What py/'s steps would get for these build options, one
   // argument a line (their parser must take them).
   static int steps_args(std::span<const std::string> args);
 

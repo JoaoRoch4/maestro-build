@@ -132,7 +132,7 @@ int Session::run_one(const Simple& command) {
   if (!project) return fail(project.error());
   if (command.word == Word::kTail) return tail();
   if (command.word == Word::kStop) return stop();
-  // unfreeze: maestro/py's until its stage (the boost) is C++.
+  // unfreeze: py/'s until its stage (the boost) is C++.
   const std::vector<std::string> unfreeze = {"--unfreeze"};
   return steps(*project, unfreeze);
 }
@@ -214,8 +214,9 @@ void Session::record(const fs::path& project,
 
 int Session::steps(const fs::path& project,
                    std::span<const std::string> args) const {
-  const Steps steps(project, Steps::python_for(std::getenv("MAESTRO_PYTHON"),
-                                               host_.termux()));
+  const Steps steps(
+      project, Steps::python_for(std::getenv("MAESTRO_PYTHON"), host_.termux()),
+      Steps::home_for(std::getenv("MAESTRO_STEPS_HOME")));
   // Before, what an earlier build left; after, this one's, unless its worker
   // still builds (Ctrl+C leaves it running): its Gradle client keeps them.
   stop_idle_kotlin();

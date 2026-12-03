@@ -15,7 +15,7 @@ namespace maestro {
  * another program (Queries) or the user's commands (Session), each with its
  * own letters (the build's keep buildApk.py's names, renamed where they
  * became words); none, the menu. What isn't in C++ yet runs from
- * maestro/py, on maestro's own Python 3.15 (Steps): never ./buildApk.py.
+ * py/, on maestro's own Python 3.15 (Steps): never ./buildApk.py.
  */
 class Maestro : public Reporter {
  public:

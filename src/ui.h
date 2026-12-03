@@ -41,7 +41,7 @@ class Ui : public MaestroBase {
   /** Whether ask() reaches someone. */
   virtual bool interactive() const = 0;
   /**
-   * A program takes the terminal (maestro/py's steps): nothing is drawn, and
+   * A program takes the terminal (py/'s steps): nothing is drawn, and
    * no question asked, until take_back(); the lines said meanwhile come out
    * then. A question on the screen keeps the terminal: hand_over() waits for
    * its answer (the program and the menu would both read the keys).

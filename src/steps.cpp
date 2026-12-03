@@ -6,6 +6,7 @@
 
 #include "options.h"
 #include "process.h"
+#include "project.h"
 
 namespace maestro {
 
@@ -23,18 +24,25 @@ StepsPython Steps::python_for(const char* override, bool termux) {
   return where;
 }
 
-Steps::Steps(fs::path project, StepsPython where)
-    : project_(std::move(project)), where_(std::move(where)) {}
+fs::path Steps::home_for(const char* override) {
+  if (override != nullptr && *override != '\0') return fs::path(override);
+  return maestro_source() / "py";
+}
+
+Steps::Steps(fs::path project, StepsPython where, fs::path home)
+    : project_(std::move(project)),
+      where_(std::move(where)),
+      home_(std::move(home)) {}
 
 std::vector<std::string> Steps::command(
     std::span<const std::string> args) const {
-  const fs::path home = project_ / "maestro" / "py";
   std::vector<std::string> command = {
-      "env", "UV_PROJECT_ENVIRONMENT=" + (home / where_.environment).string()};
+      "env", "-C", project_.string(),
+      "UV_PROJECT_ENVIRONMENT=" + (home_ / where_.environment).string()};
   if (!where_.downloads) command.emplace_back("UV_PYTHON_DOWNLOADS=never");
   command.insert(command.end(), {"uv", "run", "--quiet", "--project",
-                                 home.string(), "--python", where_.python,
-                                 "python", (home / "main.py").string()});
+                                 home_.string(), "--python", where_.python,
+                                 "python", (home_ / "main.py").string()});
   command.insert(command.end(), args.begin(), args.end());
   return command;
 }
@@ -42,13 +50,19 @@ std::vector<std::string> Steps::command(
 int Steps::run(std::span<const std::string> args) const {
   std::error_code error;
   if (!where_.downloads && !fs::exists(where_.python, error)) {
-    return fail(std::format("no Python 3.15 at {}: maestro/py's steps run "
-                            "on it (MAESTRO_PYTHON names another)",
+    return fail(std::format("no Python 3.15 at {}: py/'s steps run on it "
+                            "(MAESTRO_PYTHON names another)",
                             where_.python),
                 1);
   }
-  std::println(stderr, "maestro: steps {} (not in C++ yet: maestro/py)",
-               shell_join(args));
+  if (!fs::exists(home_ / "main.py", error)) {
+    return fail(std::format("no steps at {} (MAESTRO_STEPS_HOME names "
+                            "another py/)",
+                            home_.string()),
+                1);
+  }
+  std::println(stderr, "maestro: steps {} (not in C++ yet: {})",
+               shell_join(args), home_.string());
   auto code = run_foreground(command(args));
   if (!code) return fail(code.error());
   return *code;

@@ -18,24 +18,34 @@ fs::path config_file(const char* xdg_config_home, const char* home) {
   return base / "maestro" / "maestro.yaml";
 }
 
-std::expected<fs::path, std::string> find_project(const fs::path& start) {
+fs::path maestro_source() { return fs::path(MAESTRO_SOURCE_DIR); }
+
+std::expected<fs::path, std::string> find_project(const fs::path& start,
+                                                  const fs::path& self) {
   std::error_code error;
   fs::path folder = fs::weakly_canonical(start, error);
   if (error || !fs::is_directory(folder, error)) {
     return std::unexpected(std::format("{} is not a folder", start.string()));
   }
+  bool passed_self = false;
   while (true) {
     if (fs::exists(folder / "CMakePresets.json", error) &&
         fs::exists(folder / ".git", error)) {
-      return folder;
+      // equivalent() is false when self doesn't exist: the same inode, so a
+      // link or the other side's path to maestro-build is still itself.
+      if (!fs::equivalent(folder, self, error)) return folder;
+      passed_self = true;
     }
     if (folder == folder.root_path() || !folder.has_parent_path()) break;
     folder = folder.parent_path();
   }
-  return std::unexpected(
-      std::format("{} is not in a project: no folder from it up has a "
-                  "CMakePresets.json and a .git",
-                  start.string()));
+  return std::unexpected(std::format(
+      "{} is not in a project: no folder from it up has a CMakePresets.json "
+      "and a .git{}",
+      start.string(),
+      passed_self ? std::format(" (maestro's own tree, {}, is no project)",
+                                self.string())
+                  : ""));
 }
 
 std::expected<fs::path, std::string> resolve_project(std::string_view text,

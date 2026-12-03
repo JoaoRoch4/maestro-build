@@ -1,22 +1,25 @@
 name: maestro
 
-# maestro/ (OwlView's buildApk.py in C++, with a menu for the arrow keys and
-# touch) built and tested in the cloud, set up as codeindex.yml: clang 22 from
-# apt.llvm.org, as the phone's ~/llvm-22; vcpkg at the phone's commit; the
-# Catch2 tests and tests/cli_drift.py (the option table against
-# maestro/py/steps/cli.py) through ctest, 4 jobs. On the phone: cd maestro && cmake
-# --preset termux && cmake --build --preset termux && ctest --preset termux,
-# through `native`.
+# maestro (OwlView's buildApk.py in C++, with a menu for the arrow keys and
+# touch) built and tested in the cloud: clang 22 from apt.llvm.org, as the
+# phone's ~/llvm-22; vcpkg at the phone's commit (.github/vcpkg-commit); the
+# Catch2 tests through ctest, 4 jobs (tests/cli_drift.py only where uv is). On
+# the phone: ./compile_maestro.py (cmake --preset termux, through `native`).
+# A repository of its own since 2026-12-03, public: the runners are free and
+# have 4 vCPUs.
 on:
   workflow_dispatch:
   push:
-    branches: [main, maestro]
+    branches: [main]
     paths:
-      - 'maestro/**'  # cli_drift reads maestro/py/steps/cli.py's parser.
-      - '.github/workflows/maestro.yml'
-      - '.github/apt/maestro.txt'
-      - '.github/llvm-apt.sh'
-      - '.github/vcpkg-commit'
+      - 'src/**'
+      - 'tests/**'
+      - 'py/**'  # cli_drift reads py/steps/cli.py's parser.
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'vcpkg-configuration.json'
+      - '.github/**'
 
 concurrency:
   group: maestro-${{ github.ref }}
@@ -87,7 +90,7 @@ jobs:
           restore-keys: ccache-maestro-x64-linux-clang22-
 
       # At the phone's commit (.github/vcpkg-commit), which is also
-      # maestro/vcpkg-configuration.json's baseline.
+      # vcpkg-configuration.json's baseline.
       - name: vcpkg
         run: |
           git clone --filter=blob:none https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
@@ -108,7 +111,6 @@ jobs:
 
       - name: Configure
         id: configure
-        working-directory: maestro
         run: cmake --preset ci
 
       # The libraries this run installed, by their ABI hashes (as tests.yml
@@ -118,7 +120,7 @@ jobs:
         id: abi
         if: ${{ !cancelled() }}
         run: |
-          status=maestro/build-ci/vcpkg_installed/vcpkg/status
+          status=build-ci/vcpkg_installed/vcpkg/status
           [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
           abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
           test -n "$abis"
@@ -144,7 +146,6 @@ jobs:
       - name: Build
         id: build
         timeout-minutes: 25
-        working-directory: maestro
         run: |
           ccache --zero-stats
           cmake --build --preset ci
@@ -166,5 +167,4 @@ jobs:
 
       - name: Tests
         timeout-minutes: 10
-        working-directory: maestro
         run: ctest --preset ci

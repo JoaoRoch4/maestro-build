@@ -21,19 +21,30 @@ TEST_CASE("the steps' Python: Termux's own build, uv's elsewhere", "[steps]") {
   CHECK(Steps::python_for("", true).python == Steps::kTermuxPython);
 }
 
-TEST_CASE("the steps run from maestro/py through uv, never ./buildApk.py",
+TEST_CASE("the steps' code: maestro's own py/, MAESTRO_STEPS_HOME another",
+          "[steps]") {
+  // maestro-build's py/, not the project's: the steps left the app's repo
+  // with maestro (2026-12-03).
+  CHECK(Steps::home_for(nullptr) ==
+        std::filesystem::path(MAESTRO_SOURCE_DIR) / "py");
+  CHECK(Steps::home_for("") ==
+        std::filesystem::path(MAESTRO_SOURCE_DIR) / "py");
+  CHECK(Steps::home_for("/elsewhere/py") == "/elsewhere/py");
+}
+
+TEST_CASE("the steps run from maestro's py/ through uv, never ./buildApk.py",
           "[steps]") {
   const std::vector<std::string> args = {"--max-optimization", "--jobs", "2"};
-  CHECK(Steps("/p", Steps::python_for(nullptr, true)).command(args) ==
+  // In the project (env -C): main.py takes the cwd as the project's root.
+  CHECK(Steps("/p", Steps::python_for(nullptr, true), "/m/py").command(args) ==
         std::vector<std::string>{
-            "env", "UV_PROJECT_ENVIRONMENT=/p/maestro/py/.venv-termux",
+            "env", "-C", "/p", "UV_PROJECT_ENVIRONMENT=/m/py/.venv-termux",
             "UV_PYTHON_DOWNLOADS=never", "uv", "run", "--quiet", "--project",
-            "/p/maestro/py", "--python", std::string(Steps::kTermuxPython),
-            "python", "/p/maestro/py/main.py", "--max-optimization", "--jobs",
-            "2"});
-  CHECK(Steps("/p", Steps::python_for(nullptr, false)).command({}) ==
+            "/m/py", "--python", std::string(Steps::kTermuxPython), "python",
+            "/m/py/main.py", "--max-optimization", "--jobs", "2"});
+  CHECK(Steps("/p", Steps::python_for(nullptr, false), "/m/py").command({}) ==
         std::vector<std::string>{
-            "env", "UV_PROJECT_ENVIRONMENT=/p/maestro/py/.venv-linux", "uv",
-            "run", "--quiet", "--project", "/p/maestro/py", "--python", "3.15",
-            "python", "/p/maestro/py/main.py"});
+            "env", "-C", "/p", "UV_PROJECT_ENVIRONMENT=/m/py/.venv-linux", "uv",
+            "run", "--quiet", "--project", "/m/py", "--python", "3.15",
+            "python", "/m/py/main.py"});
 }

@@ -21,13 +21,21 @@ std::filesystem::path config_file(const char* xdg_config_home,
                                   const char* home);
 
 /**
+ * The folder maestro was built from (`MAESTRO_SOURCE_DIR`, CMake's source
+ * folder): maestro-build itself, whose py/ holds the steps not in C++ yet.
+ */
+std::filesystem::path maestro_source();
+
+/**
  * The project folder at or above start: the first one with a
- * CMakePresets.json and a .git (a folder, or a worktree's file).
- * maestro/ has its own presets but no .git, so from there it finds the app's
- * root. The error says where it looked.
+ * CMakePresets.json and a .git (a folder, or a worktree's file), passing over
+ * self, maestro's own tree, which has both but is no project to build (the
+ * tests name another). A folder with presets and no .git is passed over too.
+ * The error says where it looked.
  */
 std::expected<std::filesystem::path, std::string> find_project(
-    const std::filesystem::path& start);
+    const std::filesystem::path& start,
+    const std::filesystem::path& self = maestro_source());
 
 /**
  * The project a `change proj -C` argument names. The text is a path (a

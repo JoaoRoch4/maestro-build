@@ -1,9 +1,9 @@
-"""maestro's build options against maestro/py's parser (steps/cli.py).
+"""maestro's build options against py/'s parser (steps/cli.py).
 
 Run by ctest on the steps' own Python 3.15, through uv (CMakeLists.txt), with
 the maestro binary as its argument. maestro has its own grammar (the user,
 2026-12-01: "toda a estrutura de args do buildApk.py vai ser refeita"), but
-maestro/py's steps still run what isn't in C++ yet, with the --long options
+py/'s steps still run what isn't in C++ yet, with the --long options
 maestro gives them. So:
 
 - every option of maestro's (--list-options) that isn't its own exists in
@@ -13,7 +13,7 @@ maestro gives them. So:
 - the words the steps still run (tail, stop, unfreeze) have their options
   there.
 
-A bridge test: it goes with maestro/py.
+A bridge test: it goes with py/.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# maestro/py, where the steps are: Python puts the script's own folder
+# py/, where the steps are: Python puts the script's own folder
 # (maestro/tests) on the path, not that one.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "py"))
 
@@ -105,11 +105,11 @@ def main() -> int:
             problems.append(f"{line} -> {args}: steps/cli.py refuses it "
                             f"({why})")
     if problems:
-        print("maestro and maestro/py/steps/cli.py differ:")
+        print("maestro and py/steps/cli.py differ:")
         for problem in problems:
             print(f"  {problem}")
         return 1
-    print(f"{len(options)} options and {len(LINES)} lines maestro/py's "
+    print(f"{len(options)} options and {len(LINES)} lines py/'s "
           "steps take")
     return 0
 

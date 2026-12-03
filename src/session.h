@@ -43,7 +43,7 @@ class Session : public Reporter {
   int run_one(const RepeatBuild& command);
   int run_one(const Build& command);
   // help and usage print; tail and stop are C++ (Runs), unfreeze is still
-  // maestro/py's.
+  // py/'s.
   int run_one(const Simple& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
@@ -60,7 +60,7 @@ class Session : public Reporter {
   void record(const std::filesystem::path& project,
               const std::vector<std::string>& words) const;
 
-  // What isn't C++ yet: maestro/py's steps (Steps), in the project, with
+  // What isn't C++ yet: py/'s steps (Steps), in the project, with
   // Kotlin's idle compile daemons stopped before and after (KotlinDaemons).
   int steps(const std::filesystem::path& project,
             std::span<const std::string> args) const;

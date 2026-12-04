@@ -65,13 +65,13 @@ Target for_here(Target target, bool on_pc) {
 
 }  // namespace
 
-std::string Variant::package() const {
-  return debuggable ? std::format("{}{}", kAppPackage, suffix)
-                    : std::string(kAppPackage);
+std::string Variant::package(const Packages& packages) const {
+  return debuggable ? packages.app + suffix : packages.app;
 }
 
-std::string Variant::activity() const {
-  return std::format("{}/{}.PlayerActivity", package(), kClassPackage);
+std::string Variant::activity(const Packages& packages) const {
+  return std::format("{}/{}.PlayerActivity", package(packages),
+                     packages.classes);
 }
 
 std::string Variant::signed_name() const {

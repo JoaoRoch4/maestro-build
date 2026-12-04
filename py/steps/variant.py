@@ -5,14 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .common import user_home
+from .packages import packages
 
-# The installed app (android/build.gradle.kts's applicationId; OwlView since
-# 0.0.1, 2026-11-28: until then com.example.qtmediaplayer, the legacy branch)
-# and its classes' package (the Gradle namespace, CMakeLists.txt's
-# QT_ANDROID_PACKAGE_NAME, which the JNI names follow): the debuggable APK
-# adds a suffix to the first, never to the second.
-APP_PACKAGE = "com.rocha.owlview"
-CLASS_PACKAGE = "com.example.qtmediaplayer"
+# The installed app and its classes' package come from the project
+# (packages.py: OWL_APP_ID and OWL_JAVA_PACKAGE of src/core/addresses.h): the
+# debuggable APK adds a suffix to the first, never to the second.
 # The app as it was installed until OwlView (the legacy branch builds it),
 # still on the phone beside the new one with the user's playlists: the boost
 # never freezes it either.
@@ -35,13 +32,16 @@ class Variant:
 
     @property
     def package(self) -> str:
-        return f"{APP_PACKAGE}{self.suffix}" if self.debuggable else APP_PACKAGE
+        """The project's app id, with the suffix when debuggable."""
+        app = packages().app
+        return f"{app}{self.suffix}" if self.debuggable else app
 
     @property
     def activity(self) -> str:
         """For am start -n: the package, then the class's full name (the
-        class keeps its own package, CLASS_PACKAGE, in every APK)."""
-        return f"{self.package}/{CLASS_PACKAGE}.PlayerActivity"
+        class keeps its own package, the project's classes', in every
+        APK)."""
+        return f"{self.package}/{packages().classes}.PlayerActivity"
 
     @property
     def signed_name(self) -> str:

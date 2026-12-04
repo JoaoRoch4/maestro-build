@@ -21,7 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 from steps import cloud, cmakebuild, runner, stop
-from steps.boost import KEEP_PREFIXES
+from steps.boost import KEEP_PREFIXES, Boost
 from steps.checks import Job, Sources, ToolRunner, check_jobs, cpp
 from steps.checks.astdump import AstDump
 from steps import cli, common, targets
@@ -34,7 +34,9 @@ from steps.targets import (
     CLOUD_RELDEBUG, PC_APK, PC_APK_DEBUG, PC_APK_MAX, TERMUX, artifact,
     expand, for_here,
 )
-from steps.variant import APP_PACKAGE, CLASS_PACKAGE, Variant
+from steps.packages import macro
+from steps.variant import Variant
+from tests.fakeproject import fake_project
 from tests.project import project_root
 
 # py/, where `steps` imports from. The project maestro builds, whose files
@@ -197,17 +199,19 @@ class VariantTest(unittest.TestCase):
     """The two APKs: the app, and the debuggable one beside it."""
 
     def test_each_with_its_package_key_and_file(self) -> None:
-        self.assertEqual(APK_MAX.variant.package, "com.rocha.owlview")
-        self.assertEqual(APK_DEBUG.variant.package,
-                         "com.rocha.owlview.debug")
-        # The class keeps its own package (the Gradle namespace) in every
-        # APK: OwlView changed the installed id only.
-        self.assertEqual(APK_MAX.variant.activity,
-                         "com.rocha.owlview/"
-                         "com.example.qtmediaplayer.PlayerActivity")
-        self.assertEqual(APK_DEBUG.variant.activity,
-                         "com.rocha.owlview.debug/"
-                         "com.example.qtmediaplayer.PlayerActivity")
+        # The packages are the project's (steps/packages.py): OwlView's.
+        with fake_project():
+            self.assertEqual(APK_MAX.variant.package, "com.rocha.owlview")
+            self.assertEqual(APK_DEBUG.variant.package,
+                             "com.rocha.owlview.debug")
+            # The class keeps its own package (the Gradle namespace) in
+            # every APK: OwlView changed the installed id only.
+            self.assertEqual(APK_MAX.variant.activity,
+                             "com.rocha.owlview/"
+                             "com.example.qtmediaplayer.PlayerActivity")
+            self.assertEqual(APK_DEBUG.variant.activity,
+                             "com.rocha.owlview.debug/"
+                             "com.example.qtmediaplayer.PlayerActivity")
         self.assertTrue(APK.variant.keystore.endswith("release.keystore"))
         self.assertTrue(APK_DEBUG.variant.keystore.endswith("debug.keystore"))
         self.assertNotEqual(APK.signed_apk.name, APK_DEBUG.signed_apk.name)
@@ -216,9 +220,17 @@ class VariantTest(unittest.TestCase):
 
     def test_the_boost_never_freezes_either_app(self) -> None:
         """The app before OwlView (com.example.qtmediaplayer) stays installed
-        beside it, with the user's playlists: a build freezes neither."""
-        self.assertIn("com.rocha.owlview", KEEP_PREFIXES)
+        beside it, with the user's playlists: a build freezes neither, nor
+        the project's own app and its debuggable ones."""
         self.assertIn("com.example.qtmediaplayer", KEEP_PREFIXES)
+        apps = {"com.rocha.owlview", "com.rocha.owlview.debug", "com.game"}
+        with fake_project():
+            self.assertEqual(Boost.own(), ("com.rocha.owlview",))
+            self.assertEqual(Boost.to_freeze(apps, apps, set(), Boost.own()),
+                             ["com.game"])
+        # A project with no app to read keeps nothing of its own.
+        with fake_project({"README.md": ""}):
+            self.assertEqual(Boost.own(), ())
 
     def test_its_preset_is_a_debug_build(self) -> None:
         cwd = os.getcwd()
@@ -243,8 +255,9 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(target, APK_RELDEBUG)
         # A package of its own since 2026-11-20, beside the Debug one
         # (.reldebug since OwlView, the one registered with Google).
-        self.assertEqual(target.variant.package,
-                         "com.rocha.owlview.reldebug")
+        with fake_project():
+            self.assertEqual(target.variant.package,
+                             "com.rocha.owlview.reldebug")
         self.assertEqual(target.signed_apk.name,
                          "MediaPlayerApp-reldebug-signed.apk")
         self.assertIn("/debug/", str(target.unsigned_apk))
@@ -297,8 +310,9 @@ class AllTest(unittest.TestCase):
         with Where(pc=True):
             self.assertEqual(self.targets(),
                              [PC_APK_MAX, PC_APK_DEBUG, targets.PC_APK_RELDEBUG])
-        packages = {target.variant.package
-                    for target in (APK, APK_DEBUG, APK_RELDEBUG)}
+        with fake_project():
+            packages = {target.variant.package
+                        for target in (APK, APK_DEBUG, APK_RELDEBUG)}
         self.assertEqual(packages, {"com.rocha.owlview",
                                     "com.rocha.owlview.debug",
                                     "com.rocha.owlview.reldebug"})
@@ -312,8 +326,9 @@ class AllTest(unittest.TestCase):
                           (CLOUD, CLOUD_DEBUG, CLOUD_RELDEBUG)],
                          ["MediaPlayerApp-unsigned", "MediaPlayerApp-debug",
                           "MediaPlayerApp-relDbg"])
-        self.assertEqual(CLOUD_RELDEBUG.variant.package,
-                         "com.rocha.owlview.reldebug")
+        with fake_project():
+            self.assertEqual(CLOUD_RELDEBUG.variant.package,
+                             "com.rocha.owlview.reldebug")
         for target in (CLOUD_DEBUG, CLOUD_RELDEBUG):
             self.assertIn("/debug/android-build-debug.apk",
                           str(target.unsigned_apk))
@@ -389,15 +404,14 @@ class AllTest(unittest.TestCase):
         self.assertIn('flavour.getProperty("debugSuffix", ".debug")', gradle)
         # The installed id, never the classes' namespace (QT_ANDROID_PACKAGE_
         # NAME), which the JNI names and the manifest's classes follow. Since
-        # 2026-12-03 the namespace is OWL_JAVA_PACKAGE of the project's
-        # src/core/addresses.h (cmake/addresses.cmake reads it): the step's
-        # CLASS_PACKAGE has to be that.
-        self.assertIn(f'flavour.getProperty("appId", "{APP_PACKAGE}")',
-                      gradle)
+        # 2026-12-03 both are macros of the project's src/core/addresses.h,
+        # the ones the steps read (steps/packages.py): the APK has to take
+        # them from there too, the id in Gradle, the namespace in CMake.
+        self.assertIn('applicationId = addresses["OWL_APP_ID"]', gradle)
         self.assertIn('QT_ANDROID_PACKAGE_NAME "${OWL_JAVA_PACKAGE}"', cmake)
         addresses = (root / "src/core/addresses.h").read_text()
-        self.assertIn(f'#define OWL_JAVA_PACKAGE "{CLASS_PACKAGE}"',
-                      addresses)
+        for name in ("OWL_APP_ID", "OWL_JAVA_PACKAGE"):
+            self.assertIsNotNone(macro(addresses, name), name)
 
     def test_the_java_step_reads_the_kotlin_gradle_file(self) -> None:
         """The step java lists the Maven libraries of build.gradle.kts, whose

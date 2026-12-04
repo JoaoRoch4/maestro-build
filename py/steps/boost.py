@@ -8,8 +8,9 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 from types import TracebackType
 
-from .common import available_mb, step
-from .phone import ALERTS, LEGACY_PACKAGE, PACKAGE, Phone
+from .common import Failure, available_mb, step
+from .packages import packages
+from .phone import ALERTS, LEGACY_PACKAGE, Phone
 
 
 # The boost (see Boost): what it froze and the power settings it changed,
@@ -18,13 +19,14 @@ BOOST_STATE = Path(".buildApk-boost.json")
 
 
 # Never frozen: Termux and what it needs, the user's security and VPN apps,
-# this app (and the one before OwlView, still installed). The home screen, the keyboard and whatever plays sound are kept
-# too, found at run time.
+# the one before OwlView, still installed. The project's app (a prefix: its
+# debuggable ones too; Boost.own()), the home screen, the keyboard and
+# whatever plays sound are kept too, found at run time.
 KEEP_PREFIXES = (
     "com.termux", "io.github.swiftstagrime.termuxrunner",
     "com.maazm7d.termuxhub", "moe.shizuku.", "com.anthropic.",
     "ch.protonvpn.", "proton.android.", "com.x8bit.bitwarden",
-    "call.blacklist.", "com.microsoft.windowsintune.", PACKAGE,
+    "call.blacklist.", "com.microsoft.windowsintune.",
     LEGACY_PACKAGE,
     # Every app's WebView: suspending it breaks pages inside other apps.
     "com.google.android.webview", "com.android.webview",
@@ -91,15 +93,27 @@ class Boost:
         self.state: dict[str, object] | None = None
 
     @staticmethod
-    def to_freeze(running: set[str], third_party: set[str],
-                  kept: set[str]) -> list[str]:
+    def to_freeze(running: set[str], third_party: set[str], kept: set[str],
+                  own: tuple[str, ...] = ()) -> list[str]:
         """What a boost freezes: the user's apps that run, the heavy system
-        ones that run, and every Firefox installed, less what is kept."""
+        ones that run, and every Firefox installed, less what is kept (own:
+        prefixes kept besides KEEP_PREFIXES, the project's app)."""
+        prefixes = KEEP_PREFIXES + own
         return sorted(
             package for package in
             (running & (third_party | set(HEAVY_SYSTEM_APPS))) |
             (third_party & set(ALWAYS_FREEZE))
-            if package not in kept and not package.startswith(KEEP_PREFIXES))
+            if package not in kept and not package.startswith(prefixes))
+
+    @staticmethod
+    def own() -> tuple[str, ...]:
+        """The project's app, a prefix that keeps its debuggable ones too;
+        none in a project with no app to read (packages.py), whose steps
+        install nothing."""
+        try:
+            return (packages().app,)
+        except Failure:
+            return ()
 
     @staticmethod
     def browsers(shell: Shell, packages: Collection[str]) -> set[str]:
@@ -198,7 +212,7 @@ class Boost:
             running = {line.strip().split(":")[0] for line in
                        shell("ps -A -o NAME").splitlines()[1:]}
             kept = self.kept_packages(shell)
-            frozen = self.to_freeze(running, third_party, kept)
+            frozen = self.to_freeze(running, third_party, kept, self.own())
             if self.browsers_on:
                 browsers = (self.browsers(shell, frozen) |
                             set(BROWSERS_ON_ALSO))

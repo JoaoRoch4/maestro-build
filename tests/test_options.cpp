@@ -224,17 +224,20 @@ TEST_CASE("all (--all): every version, in cli.py's order", "[options]") {
 
 TEST_CASE("the variant: the app, or the debuggable APK beside it",
           "[options]") {
+  // The project's packages (read_packages(), tests/test_packages.cpp):
+  // OwlView's.
+  const Packages owlview{"com.rocha.owlview", "com.example.qtmediaplayer"};
   Variant app{false};
-  CHECK(app.package() == "com.rocha.owlview");
-  CHECK(app.activity() ==
+  CHECK(app.package(owlview) == "com.rocha.owlview");
+  CHECK(app.activity(owlview) ==
         "com.rocha.owlview/com.example.qtmediaplayer.PlayerActivity");
   CHECK(app.keystore("/h") == "/h/.android/release.keystore");
   CHECK(app.key_alias() == "release");
   CHECK(app.keystore_pass("/h") == "file:/h/.android/release.pass");
 
   Variant debug{true};
-  CHECK(debug.package() == "com.rocha.owlview.debug");
-  CHECK(debug.activity() ==
+  CHECK(debug.package(owlview) == "com.rocha.owlview.debug");
+  CHECK(debug.activity(owlview) ==
         "com.rocha.owlview.debug/"
         "com.example.qtmediaplayer.PlayerActivity");
   CHECK(debug.signed_name() == "MediaPlayerApp-debug-signed.apk");
@@ -243,8 +246,8 @@ TEST_CASE("the variant: the app, or the debuggable APK beside it",
 
   // -X's, a third app beside the other two (2026-11-20).
   Variant reldebug{true, ".reldebug"};
-  CHECK(reldebug.package() == "com.rocha.owlview.reldebug");
-  CHECK(reldebug.activity() ==
+  CHECK(reldebug.package(owlview) == "com.rocha.owlview.reldebug");
+  CHECK(reldebug.activity(owlview) ==
         "com.rocha.owlview.reldebug/"
         "com.example.qtmediaplayer.PlayerActivity");
   CHECK(reldebug.signed_name() == "MediaPlayerApp-reldebug-signed.apk");

@@ -9,21 +9,15 @@
 #include <PCH.h>
 
 #include "options.h"
+#include "packages.h"
 
 namespace maestro {
 
 /**
- * The installed app (OwlView since 0.0.1; com.example.qtmediaplayer before)
- * and its classes' package, the Gradle namespace the JNI names follow: the
- * debuggable APK adds a suffix to the first, never to the second
- * (buildapk/variant.py).
- */
-inline constexpr std::string_view kAppPackage = "com.rocha.owlview";
-inline constexpr std::string_view kClassPackage = "com.example.qtmediaplayer";
-
-/**
  * The release APK (the user's app) or the debuggable one beside it (-D, -X),
- * each with its package, its key and its file.
+ * each with its package, its key and its file. The packages are the
+ * project's (read_packages()): the debuggable APK adds a suffix to the app's
+ * id, never to its classes' package (py/steps/variant.py).
  */
 struct Variant {
   bool debuggable = false;
@@ -33,12 +27,13 @@ struct Variant {
    */
   std::string suffix = ".debug";
 
-  std::string package() const;
+  /** The project's app id, with the suffix when debuggable. */
+  std::string package(const Packages& packages) const;
   /**
    * For am start -n: the package, then the class's full name (the class
-   * keeps kClassPackage in every APK).
+   * keeps the project's classes' package in every APK).
    */
-  std::string activity() const;
+  std::string activity(const Packages& packages) const;
   std::string signed_name() const;
   /** home: the one holding ~/.android (Termux's on the phone). */
   std::string keystore(std::string_view home) const;

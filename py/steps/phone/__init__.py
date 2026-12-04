@@ -8,17 +8,15 @@ arquivo", 2026-10-25; buildapk/phone.py until then):
 - device.py: Phone (installing, opening and following the app).
 """
 
-from ..variant import APP_PACKAGE, LEGACY_PACKAGE
+from ..variant import LEGACY_PACKAGE
 from .adb import Adb
 from .alerts import ALERTS, Alerts
 from .battery import Battery
 from .device import Phone
 from .rish import Rish
 
-# The app's package; the variant's is the one a run installs (the app's, or
-# the debuggable APK's beside it). Never frozen by the boost (a prefix: the
-# debuggable one too).
-PACKAGE = APP_PACKAGE
+# The app's package is the project's (packages.py); the variant's is the one
+# a run installs (the app's, or the debuggable APK's beside it).
 
-__all__ = ["ALERTS", "LEGACY_PACKAGE", "PACKAGE", "Adb", "Alerts", "Battery",
-           "Phone", "Rish"]
+__all__ = ["ALERTS", "LEGACY_PACKAGE", "Adb", "Alerts", "Battery", "Phone",
+           "Rish"]

@@ -69,6 +69,7 @@ add_library(maestro_core STATIC
   src/codeindexstep.cpp
   src/commands.cpp
   src/host.cpp
+  src/jobs.cpp
   src/kotlindaemons.cpp
   src/linecolor.cpp
   src/menu_model.cpp
@@ -83,6 +84,7 @@ add_library(maestro_core STATIC
   src/settings.cpp
   src/steps.cpp
   src/target.cpp
+  src/vcpkgstep.cpp
 )
 target_include_directories(maestro_core PUBLIC src)
 # MAESTRO_SOURCE_DIR: this folder, where the steps not in C++ yet are (py/,
@@ -151,6 +153,7 @@ target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
 add_executable(maestro_gtests
   tests/gtest_codeindexstep.cpp
   tests/gtest_testrun.cpp
+  tests/gtest_vcpkgstep.cpp
 )
 target_link_libraries(maestro_gtests PRIVATE ${MAESTRO_TEST_LIBS}
                                              GTest::gmock_main)

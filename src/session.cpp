@@ -7,6 +7,7 @@
 #include "buildcleanup.h"
 #include "buildlayout.h"
 #include "codeindexstep.h"
+#include "jobs.h"
 #include "kotlindaemons.h"
 #include "linecolor.h"
 #include "menu_model.h"
@@ -21,6 +22,7 @@
 #include "steps.h"
 #include "target.h"
 #include "testrun.h"
+#include "vcpkgstep.h"
 
 namespace maestro {
 
@@ -156,6 +158,33 @@ int Session::run_one(const Simple& command) {
   // unfreeze: py/'s until its stage (the boost) is C++.
   const std::vector<std::string> unfreeze = {"--unfreeze"};
   return steps(*project, unfreeze);
+}
+
+int Session::run_one(const StepRun& command) {
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  if (command.name == "vcpkg") {
+    if (command.args.size() != 1) {
+      return fail("maestro step vcpkg <preset>: one preset");
+    }
+    auto presets = Presets::read(*project);
+    if (!presets) return fail(presets.error());
+    const bool on_phone = !host_.on_pc();
+#ifdef __ANDROID__
+    const bool through_native = false;  // Termux itself.
+#else
+    const bool through_native = on_phone;  // The container.
+#endif
+    const int jobs = build_jobs(host_.on_pc(), available_mb(),
+                                std::thread::hardware_concurrency());
+    const int code =
+        VcpkgStep(runner_, *project, *presets, on_phone, through_native)
+            .run(command.args.front(), Presets::process_env, jobs, std::cout);
+    std::cout.flush();
+    return code;
+  }
+  return fail(std::format("no step {} in C++ (maestro step vcpkg <preset>)",
+                          command.name));
 }
 
 int Session::build(const std::vector<std::string>& args, bool repeated) {

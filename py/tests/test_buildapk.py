@@ -712,27 +712,8 @@ class ConfigureTest(unittest.TestCase):
         self.assertTrue(self.runs_cmake([]))
 
 
-class VcpkgInputsTest(unittest.TestCase):
-    def test_every_overlay_port_and_triplet_counts(self) -> None:
-        cwd = os.getcwd()
-        with tempfile.TemporaryDirectory() as folder:
-            os.chdir(folder)
-            try:
-                for name in ("vcpkg.json", "ports/ffmpeg/0060-new.patch",
-                             "ports/curl/portfile.cmake",
-                             "triplets/arm64-android36.cmake"):
-                    Path(name).parent.mkdir(parents=True, exist_ok=True)
-                    Path(name).write_text("")
-                inputs = {str(path) for path in CMakeBuild.vcpkg_inputs()}
-            finally:
-                os.chdir(cwd)
-        # A new port or patch is a new file, a removed one changes its
-        # folder: both newer than the last install's stamp.
-        self.assertLessEqual({"vcpkg.json", "ports", "ports/curl",
-                              "ports/ffmpeg/0060-new.patch",
-                              "ports/curl/portfile.cmake", "triplets",
-                              "triplets/arm64-android36.cmake"}, inputs)
-        self.assertNotIn("vcpkg-configuration.json", inputs)  # Not there.
+# VcpkgInputsTest went with the vcpkg step to maestro's C++
+# (tests/gtest_vcpkgstep.cpp).
 
 
 if __name__ == "__main__":

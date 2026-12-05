@@ -82,8 +82,20 @@ struct Simple {
   bool operator==(const Simple&) const = default;
 };
 
+/**
+ * One step of a build, run alone (`maestro step <name> <args…>`): what
+ * py/'s worker hands to maestro's C++ while the worker itself is still
+ * Python (MAESTRO_BIN), as `maestro step vcpkg <preset>`. Every argument
+ * after the name is the step's, so it ends the line.
+ */
+struct StepRun {
+  std::string name;
+  std::vector<std::string> args;
+  bool operator==(const StepRun&) const = default;
+};
+
 using Command =
-    std::variant<ChangeProject, RepeatBuild, Build, Simple, RunTests>;
+    std::variant<ChangeProject, RepeatBuild, Build, Simple, RunTests, StepRun>;
 
 /**
  * The commands of one line, in order; each runs when the one before it

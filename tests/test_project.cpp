@@ -228,6 +228,19 @@ TEST_CASE("test: the cloud's Tests run, or here with -l and -R", "[commands]") {
   CHECK(line({"max", "test-after"}) == Commands{Build{{"max", "test-after"}}});
 }
 
+TEST_CASE("step: one C++ step for py/'s worker, its arguments its own",
+          "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::StepRun;
+  CHECK(line({"step", "vcpkg", "android"}) ==
+        Commands{StepRun{.name = "vcpkg", .args = {"android"}}});
+  // Everything after the name is the step's, a command word too.
+  CHECK(line({"B", "-x", "step", "vcpkg", "-x", "test"}) ==
+        Commands{Build{{"-x"}},
+                 StepRun{.name = "vcpkg", .args = {"-x", "test"}}});
+  CHECK(line_error({"step"}).starts_with("step: which one?"));
+}
+
 TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   CHECK(line_error({"change"}).starts_with("change what?"));
   CHECK(line_error({"change", "proj", "-x"})

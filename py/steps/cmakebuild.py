@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
 from .common import (
-    Failure, available_mb, build_jobs, native, step, stream, termux,
+    Failure, available_mb, build_jobs, native, step, stream,
 )
 from .apkoutput import ApkOutput
 from .gradle import Gradle
@@ -15,12 +16,6 @@ from .targets import Target
 # What a clean build keeps of its build dir.
 KEEP_ON_CLEAN = "unitybuild"
 
-# What vcpkg install depends on: these files, and everything in the project's
-# overlay ports and triplets (vcpkg_inputs()).
-VCPKG_INPUTS = ("vcpkg.json", "vcpkg-configuration.json", "CMakePresets.json")
-VCPKG_FOLDERS = ("ports", "triplets")
-
-
 class CMakeBuild:
     """One target's build: its dir cleaned when it must be, vcpkg's
     libraries, CMake's configure, then the build (C++, QML, and for the APK
@@ -28,18 +23,6 @@ class CMakeBuild:
 
     def __init__(self, target: Target) -> None:
         self.target = target
-
-    @staticmethod
-    def vcpkg_inputs() -> list[Path]:
-        """What a vcpkg install is current with: VCPKG_INPUTS, and every
-        file and folder of ports/ and triplets/ (a folder's date changes when
-        a file in it is removed). A list of named files missed a new port or
-        patch until 2026-11-14."""
-        inputs = [Path(name) for name in VCPKG_INPUTS if Path(name).exists()]
-        for folder in map(Path, VCPKG_FOLDERS):
-            if folder.exists():
-                inputs += [folder, *sorted(folder.rglob("*"))]
-        return inputs
 
     def clean(self, asked: bool) -> None:
         """Deletes the build dir when asked, or when its toolchain isn't the
@@ -69,67 +52,15 @@ class CMakeBuild:
                 raise Failure(f"could not empty {folder}/")
 
     def vcpkg_install(self) -> None:
-        """vcpkg.json's libraries for the preset's triplet, when needed."""
-        if not Path("vcpkg.json").exists():
-            return
-        target = self.target
-        settings = target.configure_preset()
-        variables = settings["cacheVariables"]
-        root = target.vcpkg_root()
-        if root is None:
-            raise Failure(f"preset {target.preset}: its CMAKE_TOOLCHAIN_FILE "
-                          "is not vcpkg's vcpkg.cmake")
-        vcpkg = root / "vcpkg"
-        triplet = variables["VCPKG_TARGET_TRIPLET"]
-        host = variables["VCPKG_HOST_TRIPLET"]
-        # A CMake list: the project's triplets/ and Termux's ~/vcpkg-triplets.
-        source = Path.cwd()  # The project's root: main() went there first.
-        overlays = [Path(folder.replace("${sourceDir}", str(source)))
-                    for folder in variables["VCPKG_OVERLAY_TRIPLETS"].split(";")]
-        # The project's own ports (ports/ffmpeg: FFmpeg with NEON assembly).
-        ports = [Path(folder.replace("${sourceDir}", str(source)))
-                 for folder in variables.get("VCPKG_OVERLAY_PORTS",
-                                             "").split(";")
-                 if folder]
-        if not vcpkg.exists():
-            raise Failure(f"no vcpkg at {vcpkg} (Termux's, built from source: "
-                          "vcpkg_bootstrap in ~/.termux_env.sh)")
-        for name in (triplet, host):
-            if not any((folder / f"{name}.cmake").exists()
-                       for folder in (*overlays, root / "triplets",
-                                      root / "triplets" / "community")):
-                raise Failure(f"no vcpkg triplet {name}: neither in "
-                              f"{', '.join(map(str, overlays))} "
-                              f"nor among vcpkg's own")
-        stamp = target.vcpkg_stamp
-        if (stamp.exists() and
-                all(stamp.stat().st_mtime >= path.stat().st_mtime
-                    for path in self.vcpkg_inputs())):
-            print("\n==> vcpkg: installed (the manifests, the presets, "
-                  "ports/ and triplets/ unchanged since)")
-            return
-        environment = [f"{name}={value}" for name, value
-                       in settings.get("environment", {}).items()]
-        # vcpkg builds nproc + 1 jobs at once (9 here): as many as the
-        # build's, for the memory (Android's low-memory killer).
-        environment.append(f"VCPKG_MAX_CONCURRENCY={build_jobs()}")
-        with step(f"vcpkg ({triplet})"):
-            code, _ = stream(termux(
-                *environment, str(vcpkg), "install", f"--vcpkg-root={root}",
-                f"--triplet={triplet}", f"--host-triplet={host}",
-                *(f"--overlay-triplets={folder}" for folder in overlays),
-                *(f"--overlay-ports={folder}" for folder in ports),
-                "--x-wait-for-lock",
-                # Each port's buildtrees/ and packages/ emptied once it is
-                # installed, restored from the binary cache too (1.4 GB of
-                # packages/ for android-max, 2026-12-04); downloads/ stays,
-                # and a port that fails keeps its logs.
-                "--clean-buildtrees-after-build",
-                "--clean-packages-after-build",
-                f"--x-install-root={target.vcpkg_installed}"))
-            if code != 0:
-                raise Failure("vcpkg install failed (see the output above)")
-        stamp.touch()
+        """vcpkg.json's libraries for the preset's triplet, when needed: C++
+        since 2026-12-05 (maestro's src/vcpkgstep.cpp, `maestro step vcpkg
+        <preset>`), which prints its own step."""
+        maestro = os.environ.get("MAESTRO_BIN")
+        if not maestro:
+            raise Failure("the vcpkg step is maestro's C++ now: run the "
+                          "build from maestro (no MAESTRO_BIN here)")
+        if stream([maestro, "step", "vcpkg", self.target.preset])[0] != 0:
+            raise Failure("vcpkg install failed (see the output above)")
 
     def configure(self) -> None:
         """cmake --preset, when no configure has finished yet or the preset

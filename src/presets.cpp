@@ -26,6 +26,9 @@ struct ConfigurePreset {
   std::string name;
   std::optional<std::variant<std::string, std::vector<std::string>>> inherits;
   std::optional<std::map<std::string, CacheValue>> cacheVariables;
+  // A null value unsets a parent's: kept as an empty string here.
+  std::optional<std::map<std::string, std::optional<std::string>>> environment;
+  std::optional<std::string> binaryDir;
 };
 
 struct PresetsFile {
@@ -117,12 +120,18 @@ std::expected<Presets, std::string> Presets::parse(std::string_view json,
         preset.variables[name] = text_of(value);
       }
     }
+    if (found.environment) {
+      for (const auto& [name, value] : *found.environment) {
+        preset.environment[name] = value.value_or("");
+      }
+    }
+    preset.binary_dir = found.binaryDir;
     presets[found.name] = std::move(preset);
   }
   return Presets(std::move(presets), std::move(root));
 }
 
-std::expected<std::map<std::string, std::string>, std::string> Presets::resolve(
+std::expected<Presets::Preset, std::string> Presets::merged(
     const std::string& name, int depth) const {
   // CMake refuses a cycle; this stops one instead of recursing forever.
   if (depth > 32) {
@@ -134,22 +143,49 @@ std::expected<std::map<std::string, std::string>, std::string> Presets::resolve(
     return std::unexpected(
         std::format("CMakePresets.json has no configure preset '{}'", name));
   }
-  std::map<std::string, std::string> merged;
+  Preset result;
   for (const std::string& parent : found->second.inherits) {
-    auto inherited = resolve(parent, depth + 1);
+    auto inherited = merged(parent, depth + 1);
     if (!inherited) return inherited;
-    for (auto& [key, value] : *inherited) merged[key] = std::move(value);
+    for (auto& [key, value] : inherited->variables) {
+      result.variables[key] = std::move(value);
+    }
+    for (auto& [key, value] : inherited->environment) {
+      result.environment[key] = std::move(value);
+    }
+    if (inherited->binary_dir) result.binary_dir = inherited->binary_dir;
   }
-  for (const auto& [key, value] : found->second.variables) merged[key] = value;
-  return merged;
+  const Preset& own = found->second;
+  for (const auto& [key, value] : own.variables) result.variables[key] = value;
+  for (const auto& [key, value] : own.environment) {
+    result.environment[key] = value;
+  }
+  if (own.binary_dir) result.binary_dir = own.binary_dir;
+  return result;
+}
+
+std::expected<Presets::Resolved, std::string> Presets::resolve(
+    const std::string& preset, const Env& env) const {
+  auto found = merged(preset, 0);
+  if (!found) return std::unexpected(found.error());
+  Resolved resolved;
+  for (const auto& [key, value] : found->variables) {
+    resolved.cache[key] = expand(value, root_, env);
+  }
+  for (const auto& [key, value] : found->environment) {
+    resolved.environment[key] = expand(value, root_, env);
+  }
+  if (found->binary_dir) {
+    resolved.binary_dir = fs::path(expand(*found->binary_dir, root_, env));
+  }
+  return resolved;
 }
 
 std::expected<std::map<std::string, std::string>, std::string>
 Presets::cache_variables(const std::string& preset, const Env& env) const {
-  auto merged = resolve(preset, 0);
-  if (!merged) return merged;
-  for (auto& [key, value] : *merged) value = expand(value, root_, env);
-  return merged;
+  auto resolved = resolve(preset, env);
+  if (!resolved) return std::unexpected(resolved.error());
+  return std::move(resolved->cache);
 }
 
 std::expected<std::optional<fs::path>, std::string> Presets::vcpkg_root(

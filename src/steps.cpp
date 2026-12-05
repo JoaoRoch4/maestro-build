@@ -29,10 +29,18 @@ fs::path Steps::home_for(const char* override) {
   return maestro_source() / "py";
 }
 
-Steps::Steps(fs::path project, StepsPython where, fs::path home)
+Steps::Steps(fs::path project, StepsPython where, fs::path home,
+             fs::path maestro)
     : project_(std::move(project)),
       where_(std::move(where)),
-      home_(std::move(home)) {}
+      home_(std::move(home)),
+      maestro_(std::move(maestro)) {}
+
+fs::path Steps::self_path() {
+  std::error_code error;
+  fs::path self = fs::read_symlink("/proc/self/exe", error);
+  return error ? fs::path("maestro") : self;
+}
 
 std::vector<std::string> Steps::command(
     std::span<const std::string> args) const {
@@ -40,6 +48,9 @@ std::vector<std::string> Steps::command(
       "env", "-C", project_.string(),
       "UV_PROJECT_ENVIRONMENT=" + (home_ / where_.environment).string()};
   if (!where_.downloads) command.emplace_back("UV_PYTHON_DOWNLOADS=never");
+  // The steps that are C++ already: the worker runs `maestro step …`.
+  command.push_back("MAESTRO_BIN=" + maestro_.string());
+  command.push_back("MAESTRO_PROJECT=" + project_.string());
   command.insert(command.end(), {"uv", "run", "--quiet", "--project",
                                  home_.string(), "--python", where_.python,
                                  "python", (home_ / "main.py").string()});

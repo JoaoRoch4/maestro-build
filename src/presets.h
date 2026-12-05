@@ -29,6 +29,23 @@ class Presets : public MaestroBase {
   static std::expected<Presets, std::string> parse(std::string_view json,
                                                    std::filesystem::path root);
 
+  /** A configure preset with what it inherits, expanded. */
+  struct Resolved {
+    /** Its cache variables, each a string (a bool is "ON" or "OFF"). */
+    std::map<std::string, std::string> cache;
+    /** The environment it sets for CMake (and vcpkg). */
+    std::map<std::string, std::string> environment;
+    /** Its build dir (binaryDir), when it or a parent has one. */
+    std::optional<std::filesystem::path> binary_dir;
+  };
+
+  /**
+   * preset with what it inherits merged (its own last), expanded with env.
+   * An error names a preset that isn't there.
+   */
+  std::expected<Resolved, std::string> resolve(const std::string& preset,
+                                               const Env& env) const;
+
   /**
    * preset's cache variables, inherited ones too, expanded with env; each
    * a string (a bool is "ON" or "OFF"). An error names a preset that isn't
@@ -52,11 +69,14 @@ class Presets : public MaestroBase {
   struct Preset {
     std::vector<std::string> inherits;
     std::map<std::string, std::string> variables;
+    std::map<std::string, std::string> environment;
+    std::optional<std::string> binary_dir;
   };
 
   Presets(std::map<std::string, Preset> presets, std::filesystem::path root);
-  std::expected<std::map<std::string, std::string>, std::string> resolve(
-      const std::string& name, int depth) const;
+  /** The merge, not expanded yet. */
+  std::expected<Preset, std::string> merged(const std::string& name,
+                                            int depth) const;
 
   std::map<std::string, Preset> presets_;
   std::filesystem::path root_;

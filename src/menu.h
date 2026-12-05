@@ -14,9 +14,13 @@ namespace maestro {
 
 /**
  * Shows the menu, full screen, until a button: the action chosen (its
- * arguments: MenuModel::args_for()), or nullopt for Ctrl+C.
+ * arguments: MenuModel::args_for()), or nullopt for Ctrl+C. attach, when
+ * given, gets the FTXUI app as its loop starts and nullptr as it ends, so
+ * another thread can end it (TerminalUi, whose input thread runs this:
+ * Ui::menu()).
  */
-std::optional<MenuAction> run_menu(MenuModel& model);
+std::optional<MenuAction> run_menu(
+    MenuModel& model, const std::function<void(ftxui::App*)>& attach = nullptr);
 
 }  // namespace maestro
 

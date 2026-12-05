@@ -15,6 +15,9 @@ constexpr std::string_view kRepeat = "again";
 // B is build (the user: "B e build é a mesma coisa").
 constexpr std::string_view kBuild = "build";
 constexpr std::string_view kBuildShort = "B";
+// test is also the build's word for -T (a start of test-after): `maestro B
+// -x test` reads as a build, then the tests, which is what -T does.
+constexpr std::string_view kTest = "test";
 
 struct NamedWord {
   std::string_view name;
@@ -40,13 +43,16 @@ std::optional<Word> word_of(std::string_view arg) {
 constexpr std::string_view kChangeUsage =
     "change proj -C <folder> (a path, or the name of a folder beside the "
     "current project); alone, it shows the project";
+constexpr std::string_view kTestUsage =
+    "test [-g|cloud] (GitHub's Tests run of this branch, the default) or "
+    "test -l|local [-R REGEX] (here, natively; -R only the tests it names)";
 constexpr std::string_view kRepeatUsage =
     "again [-C|current] (this project's last build) or again [-L|last] "
     "(the last build anywhere)";
 
 bool is_command(std::string_view arg) {
   return arg == kChange || arg == kRepeat || arg == kBuild ||
-         arg == kBuildShort || word_of(arg).has_value();
+         arg == kBuildShort || arg == kTest || word_of(arg).has_value();
 }
 
 // Whether arg leaves its option waiting for a value in the next argument:
@@ -90,6 +96,8 @@ class LineParser {
         error = repeat();
       } else if (word == kBuild || word == kBuildShort) {
         build();
+      } else if (word == kTest) {
+        error = test();
       } else if (auto simple = word_of(word)) {
         error = plain(word, *simple);
       } else {
@@ -146,6 +154,46 @@ class LineParser {
       }
     }
     commands_.emplace_back(command);
+    return std::nullopt;
+  }
+
+  std::optional<std::string> test() {
+    RunTests command;
+    bool cloud = false;
+    while (more() && !is_command(next())) {
+      const std::string& word = args_[index_++];
+      if (word == "-g" || word == "cloud" || word == "--cloud") {
+        cloud = true;
+      } else if (word == "-l" || word == "local" || word == "--local") {
+        command.where = TestWhere::kLocal;
+      } else if (word == "-R" || word == "--tests-regex") {
+        if (!more()) {
+          return std::format("-R needs a regex: maestro {}", kTestUsage);
+        }
+        command.only = args_[index_++];
+      } else if (word.starts_with("-R") && word.size() > 2) {
+        command.only = word.substr(2);
+      } else if (word.starts_with("--tests-regex=")) {
+        command.only = word.substr(std::string_view("--tests-regex=").size());
+      } else {
+        return std::format("{} is not test's: maestro {}", word, kTestUsage);
+      }
+    }
+    if (cloud && command.where == TestWhere::kLocal) {
+      return std::format("test: -g (cloud) or -l (local), not both: maestro {}",
+                         kTestUsage);
+    }
+    // -R picks tests here: alone, it means -l.
+    if (command.only) {
+      if (cloud) {
+        return std::format(
+            "test: -R runs some tests here, the cloud runs them all: maestro "
+            "{}",
+            kTestUsage);
+      }
+      command.where = TestWhere::kLocal;
+    }
+    commands_.emplace_back(std::move(command));
     return std::nullopt;
   }
 

@@ -156,10 +156,10 @@
 #include <openssl/err.h>    // IWYU pragma: export
 #include <openssl/ssl.h>    // IWYU pragma: export
 
-// The tests' frameworks, only in maestro_tests (MAESTRO_PCH_TESTS): Catch2,
-// and GoogleTest with gmock beside it (vcpkg.json; task 7) once the target
-// links them and defines MAESTRO_WITH_GTEST. Both have FAIL and SUCCEED:
-// GoogleTest's keep only their GTEST_ names.
+// The tests' frameworks, only in the test programs (MAESTRO_PCH_TESTS):
+// Catch2, and GoogleTest with gmock beside it (MAESTRO_WITH_GTEST; both
+// programs share this PCH). Both have FAIL and SUCCEED: GoogleTest's keep
+// only their GTEST_ names.
 #ifdef MAESTRO_PCH_TESTS
 #include <catch2/catch_approx.hpp>                     // IWYU pragma: export
 #include <catch2/catch_template_test_macros.hpp>       // IWYU pragma: export

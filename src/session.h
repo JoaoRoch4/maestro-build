@@ -7,21 +7,31 @@
 
 #include "commands.h"
 #include "host.h"
+#include "process.h"
 #include "reporter.h"
+#include "ui.h"
 
 namespace maestro {
 
 /**
  * The user's commands (commands.h), several on one line, each in the
- * project it builds: change proj, again, build and the words (help, usage,
- * tail, stop, unfreeze); none, the menu. Run from anywhere, it builds the
- * last project it was pointed at (`change proj -C <folder>` changes it),
+ * project it builds: change proj, again, build, test and the words (help,
+ * usage, tail, stop, unfreeze); none, the menu. Run from anywhere, it builds
+ * the last project it was pointed at (`change proj -C <folder>` changes it),
  * and `again` runs the last build again.
+ *
+ * It talks to the user through a Ui: the menu and the questions on the
+ * Ui's input thread, the spinner on its animation thread, so the work here
+ * goes on while the menu waits for a key (the user, 2026-12-01: every
+ * thread a std::jthread, waiting for an answer never freezes maestro).
  */
 class Session : public Reporter {
  public:
-  /** The commands, run where maestro started, on host. */
-  explicit Session(Host host);
+  /**
+   * The commands, run where maestro started, on host; ui and runner are
+   * the caller's and outlive the session.
+   */
+  Session(Host host, Ui& ui, Runner& runner);
 
   /**
    * The commands of args one after another, until one fails: the exit code
@@ -42,6 +52,8 @@ class Session : public Reporter {
   // again: the last build, this project's (-C) or the last anywhere (-L).
   int run_one(const RepeatBuild& command);
   int run_one(const Build& command);
+  // test: the project's tests, in the cloud or here (TestRun).
+  int run_one(const RunTests& command);
   // help and usage print; tail and stop are C++ (Runs), unfreeze is still
   // py/'s.
   int run_one(const Simple& command);
@@ -53,8 +65,9 @@ class Session : public Reporter {
   int tail();
   // The newest run still going, stopped.
   static int stop();
-  // Kotlin's compile daemons, stopped unless a Gradle build is running.
-  static void stop_idle_kotlin();
+  // Kotlin's compile daemons, stopped unless a Gradle build is running;
+  // said through the Ui, so it can run while the menu is on the screen.
+  void stop_idle_kotlin() const;
 
   // Every build here and the last one anywhere, for again -C and -L.
   void record(const std::filesystem::path& project,
@@ -72,6 +85,8 @@ class Session : public Reporter {
   std::expected<std::filesystem::path, std::string> enter_project();
 
   Host host_;
+  Ui& ui_;
+  Runner& runner_;
   std::filesystem::path start_;
 };
 

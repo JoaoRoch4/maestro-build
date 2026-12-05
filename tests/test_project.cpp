@@ -21,8 +21,10 @@ using maestro::RepeatBuild;
 using maestro::resolve_project;
 using maestro::run_foreground;
 using maestro::run_lines;
+using maestro::RunTests;
 using maestro::save_config;
 using maestro::Simple;
+using maestro::TestWhere;
 using maestro::Word;
 
 namespace {
@@ -201,6 +203,31 @@ TEST_CASE("one line, several commands, each with its own letters",
         Commands{Simple{Word::kStop}, Build{{"-x"}}});
 }
 
+TEST_CASE("test: the cloud's Tests run, or here with -l and -R", "[commands]") {
+  using Commands = std::vector<Command>;
+  const RunTests cloud;
+  const RunTests here{.where = TestWhere::kLocal, .only = std::nullopt};
+  CHECK(line({"test"}) == Commands{cloud});
+  CHECK(line({"test", "-g"}) == Commands{cloud});
+  CHECK(line({"test", "cloud"}) == Commands{cloud});
+  CHECK(line({"test", "-l"}) == Commands{here});
+  CHECK(line({"test", "local"}) == Commands{here});
+  const RunTests some{.where = TestWhere::kLocal, .only = "playlist"};
+  CHECK(line({"test", "-l", "-R", "playlist"}) == Commands{some});
+  CHECK(line({"test", "-Rplaylist"}) == Commands{some});
+  CHECK(line({"test", "--tests-regex=playlist"}) == Commands{some});
+  // "build test" is the build, then the tests: what -T (test-after) does.
+  CHECK(line({"B", "-x", "test"}) == Commands{Build{{"-x"}}, cloud});
+  CHECK(line({"max", "test", "tail"}) ==
+        Commands{Build{{"max"}}, cloud, Simple{Word::kTail}});
+  CHECK(line({"test", "-l", "B", "-x"}) == Commands{here, Build{{"-x"}}});
+  // A value waiting for it takes the word, as any other.
+  CHECK(line({"-xo", "test"}) == Commands{Build{{"-xo", "test"}}});
+  // -T and test-after stay the build's own.
+  CHECK(line({"-xT"}) == Commands{Build{{"-xT"}}});
+  CHECK(line({"max", "test-after"}) == Commands{Build{{"max", "test-after"}}});
+}
+
 TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   CHECK(line_error({"change"}).starts_with("change what?"));
   CHECK(line_error({"change", "proj", "-x"})
@@ -213,6 +240,11 @@ TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   // The words take nothing.
   CHECK(line_error({"tail", "-x"}).starts_with("tail takes nothing"));
   CHECK(line_error({"usage", "x"}).starts_with("usage takes nothing"));
+  CHECK(line_error({"test", "-x"}).starts_with("-x is not test's"));
+  CHECK(line_error({"test", "-g", "-l"}).starts_with("test: -g (cloud) or -l"));
+  CHECK(line_error({"test", "-g", "-R", "x"})
+            .starts_with("test: -R runs some tests here"));
+  CHECK(line_error({"test", "-R"}).starts_with("-R needs a regex"));
 }
 
 TEST_CASE("a program in the foreground: its exit code", "[process]") {

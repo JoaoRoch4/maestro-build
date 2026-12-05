@@ -42,8 +42,12 @@ Component entry_row(MenuModel& model, std::size_t index,
 
 }  // namespace
 
-std::optional<MenuAction> run_menu(MenuModel& model) {
+std::optional<MenuAction> run_menu(
+    MenuModel& model, const std::function<void(ftxui::App*)>& attach) {
   auto app = ftxui::App::Fullscreen();
+  // Ctrl+C answers nothing instead of ending maestro (FTXUI raises a
+  // signal for it by default, and this runs on TerminalUi's input thread).
+  app.ForceHandleCtrlC(false);
   std::optional<MenuAction> chosen;
   auto choose = [&app, &chosen](MenuAction action) {
     chosen = action;
@@ -99,15 +103,21 @@ std::optional<MenuAction> run_menu(MenuModel& model) {
            }) |
            ftxui::border;
   });
-  view |= ftxui::CatchEvent([&choose](const ftxui::Event& event) {
+  view |= ftxui::CatchEvent([&app, &choose](const ftxui::Event& event) {
     if (event == ftxui::Event::Escape) {
       choose(MenuAction::kQuit);
+      return true;
+    }
+    if (event == ftxui::Event::CtrlC) {
+      app.Exit();
       return true;
     }
     return false;
   });
 
+  if (attach) attach(&app);
   app.Loop(view);
+  if (attach) attach(nullptr);
   return chosen;
 }
 

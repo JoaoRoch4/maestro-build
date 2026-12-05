@@ -49,6 +49,23 @@ struct Build {
   bool operator==(const Build&) const = default;
 };
 
+/** Where `test` runs the project's tests. */
+enum class TestWhere {
+  kCloud, /**< -g, cloud (the default): the Tests run of GitHub's branch. */
+  kLocal, /**< -l, local: here, natively, from the project's tests/. */
+};
+
+/**
+ * The project's tests (`maestro test`, and -T after a build): GitHub's
+ * Tests run of this branch, or here with -l, -R naming the ones to run.
+ */
+struct RunTests {
+  TestWhere where = TestWhere::kCloud;
+  std::optional<std::string> only; /**< -R: ctest's regex, here only. */
+
+  bool operator==(const RunTests&) const = default;
+};
+
 /** The words that take no letters of their own. */
 enum class Word {
   kHelp,     /**< help, -h, --help: the build's options. */
@@ -65,13 +82,15 @@ struct Simple {
   bool operator==(const Simple&) const = default;
 };
 
-using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple>;
+using Command =
+    std::variant<ChangeProject, RepeatBuild, Build, Simple, RunTests>;
 
 /**
  * The commands of one line, in order; each runs when the one before it
  * succeeded. The build's options at the start need no word ("maestro max
  * log"); after another command, each starts with its word (`build` or `B`,
- * `change`, `again`, `tail`...), and an argument that isn't its own is an
+ * `change`, `again`, `test`, `tail`...), and an argument that isn't its own
+ * is an
  * error. A
  * command word ends a build's options, unless an option before it waits for
  * its value (`only B`). The error names the command and its usage.

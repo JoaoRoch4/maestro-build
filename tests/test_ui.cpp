@@ -2,8 +2,13 @@
 
 #include <PCH.h>
 
+#include "menu_model.h"
+#include "options.h"
 #include "ui.h"
 
+using maestro::MenuAction;
+using maestro::MenuModel;
+using maestro::Options;
 using maestro::ScriptedUi;
 using maestro::TerminalUi;
 
@@ -29,6 +34,30 @@ TEST_CASE("without a terminal nobody is asked, and nothing waits", "[ui]") {
   ui.say("said while the program ran");
   ui.take_back();
   ui.status("");
+  // Nor the menu: nobody to choose, so no choice, at once.
+  MenuModel model(Options{}, /*on_pc=*/false);
+  auto action = ui.menu(model);
+  REQUIRE(action.wait_for(std::chrono::seconds(0)) ==
+          std::future_status::ready);
+  CHECK_FALSE(action.get().has_value());
+}
+
+TEST_CASE("the scripted menu chooses on the model it was given", "[ui]") {
+  ScriptedUi ui(nullptr, [](MenuModel& model) -> std::optional<MenuAction> {
+    model.toggle(0);
+    return MenuAction::kBuild;
+  });
+  CHECK(ui.interactive());
+  MenuModel model(Options{}, false);
+  auto action = ui.menu(model);
+  CHECK(action.get() == std::optional<MenuAction>{MenuAction::kBuild});
+  CHECK(model.entries()[0].checked);
+  CHECK(ui.questions() == std::vector<std::string>{"menu"});
+  // Handing the terminal over and back, counted.
+  ui.hand_over();
+  ui.take_back();
+  ui.take_back();
+  CHECK(ui.handed_over() == 1);
 }
 
 TEST_CASE("the scripted one answers as told and keeps what it heard", "[ui]") {

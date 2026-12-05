@@ -6,7 +6,6 @@
 
 #include "kotlindaemons.h"
 #include "linecolor.h"
-#include "menu.h"
 #include "menu_model.h"
 #include "options.h"
 #include "process.h"
@@ -14,12 +13,14 @@
 #include "runs.h"
 #include "settings.h"
 #include "steps.h"
+#include "testrun.h"
 
 namespace maestro {
 
 namespace fs = std::filesystem;
 
-Session::Session(Host host) : host_(std::move(host)) {
+Session::Session(Host host, Ui& ui, Runner& runner)
+    : host_(std::move(host)), ui_(ui), runner_(runner) {
   std::error_code error;
   start_ = fs::current_path(error);
 }
@@ -56,9 +57,16 @@ Session::from_menu() {
                  settings.error());
     settings = Settings{};
   }
+  if (!ui_.interactive()) {
+    return std::unexpected(
+        "no terminal for the menu: give maestro a command (maestro usage)");
+  }
   auto start = parse_args(settings->args);
   MenuModel model(start ? *start : Options{}, host_.on_pc());
-  auto action = run_menu(model);
+  // The menu on the Ui's input thread; meanwhile, what needs no answer.
+  std::future<std::optional<MenuAction>> answer = ui_.menu(model);
+  stop_idle_kotlin();
+  const std::optional<MenuAction> action = answer.get();
   if (!action) return std::nullopt;
   return model.args_for(*action);
 }
@@ -115,6 +123,12 @@ int Session::run_one(const Build& command) {
   return build(command.args, /*repeated=*/false);
 }
 
+int Session::run_one(const RunTests& command) {
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  return TestRun(runner_, ui_, host_.termux()).run(command);
+}
+
 int Session::run_one(const Simple& command) {
   switch (command.word) {
     case Word::kHelp:
@@ -144,16 +158,17 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   auto project = enter_project();
   if (!project) return fail(project.error());
   if (auto error = check(options, host_.on_pc())) return fail(*error);
-  if (options.has("test-after")) {
-    return fail("-T (test-after): maestro test isn't here yet");
-  }
   const std::vector<std::string> words = compose_args(options);
   if (repeated) {
     std::println("maestro: again: maestro {}",
                  words.empty() ? "build" : shell_join(words));
   }
   record(*project, words);
-  return steps(*project, steps_args(options));
+  const int code = steps(*project, steps_args(options));
+  // -T (test-after, the word test-after or test in a build): maestro test
+  // after a build that went well, as `maestro B ... test` runs it.
+  if (code != 0 || !options.has("test-after")) return code;
+  return TestRun(runner_, ui_, host_.termux()).run(RunTests{});
 }
 
 int Session::tail() {
@@ -165,6 +180,8 @@ int Session::tail() {
   const std::vector<std::string> follow = {"tail", "-n", "+1", "-F",
                                            log->string()};
   std::expected<int, std::string> code;
+  // tail owns the terminal until Ctrl+C: no spinner over its lines.
+  ui_.hand_over();
   if (LineColor::wanted()) {
     // On a terminal, each line painted (LineColor) as it comes.
     LineColor colors;
@@ -175,6 +192,7 @@ int Session::tail() {
   } else {
     code = run_foreground(follow);
   }
+  ui_.take_back();
   if (!code) return fail(code.error());
   if (*code == kInterrupted) {
     std::println("");
@@ -220,16 +238,19 @@ int Session::steps(const fs::path& project,
   // Before, what an earlier build left; after, this one's, unless its worker
   // still builds (Ctrl+C leaves it running): its Gradle client keeps them.
   stop_idle_kotlin();
+  // The steps own the terminal while they run (their own output and keys).
+  ui_.hand_over();
   const int code = steps.run(args);
+  ui_.take_back();
   stop_idle_kotlin();
   return code;
 }
 
-void Session::stop_idle_kotlin() {
+void Session::stop_idle_kotlin() const {
   const int stopped = KotlinDaemons().stop_idle(
       [](pid_t pid, int signal) { return ::kill(pid, signal); });
   if (stopped > 0) {
-    std::println("kotlin: {} idle compile daemon(s) stopped", stopped);
+    ui_.say(std::format("kotlin: {} idle compile daemon(s) stopped", stopped));
   }
 }
 

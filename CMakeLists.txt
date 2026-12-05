@@ -75,6 +75,7 @@ add_library(maestro_core STATIC
   src/commands.cpp
   src/cppchecks.cpp
   src/devicesteps.cpp
+  src/front.cpp
   src/gradlestep.cpp
   src/signstep.cpp
   src/host.cpp
@@ -91,15 +92,15 @@ add_library(maestro_core STATIC
   src/project.cpp
   src/readyapk.cpp
   src/reporter.cpp
+  src/runlog.cpp
   src/runs.cpp
   src/settings.cpp
-  src/steps.cpp
   src/target.cpp
   src/vcpkgstep.cpp
+  src/worker.cpp
 )
 target_include_directories(maestro_core PUBLIC src)
-# MAESTRO_SOURCE_DIR: this folder, where the steps not in C++ yet are (py/,
-# MAESTRO_STEPS_HOME names another) and which is never a project to build
+# MAESTRO_SOURCE_DIR: this folder, which is never a project to build
 # (src/project.h). The native build sees it through Termux's path to the
 # container, the path its executable runs with.
 target_compile_definitions(maestro_core PUBLIC
@@ -156,7 +157,7 @@ add_executable(maestro_tests
   tests/test_options.cpp
   tests/test_project.cpp
   tests/test_runs.cpp
-  tests/test_steps.cpp
+  tests/test_runlog.cpp
   tests/test_ui.cpp
 )
 target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
@@ -167,11 +168,13 @@ add_executable(maestro_gtests
   tests/gtest_cloudstep.cpp
   tests/gtest_cmakestep.cpp
   tests/gtest_devicesteps.cpp
+  tests/gtest_front.cpp
   tests/gtest_phone.cpp
   tests/gtest_signstep.cpp
   tests/gtest_codeindexstep.cpp
   tests/gtest_testrun.cpp
   tests/gtest_vcpkgstep.cpp
+  tests/gtest_worker.cpp
 )
 target_link_libraries(maestro_gtests PRIVATE ${MAESTRO_TEST_LIBS}
                                              GTest::gmock_main)
@@ -201,32 +204,3 @@ catch_discover_tests(maestro_tests DISCOVERY_MODE PRE_TEST
 include(GoogleTest)
 gtest_discover_tests(maestro_gtests DISCOVERY_MODE PRE_TEST
                      PROPERTIES LABELS gtest)
-
-# The option table against py/'s parser (steps/cli.py), while the
-# bridge lives: an option added on one side fails here until the other has it
-# too. On the steps' own Python 3.15 through uv, as maestro runs them
-# (src/steps.cpp): never the system Python, which find_package(Python3)
-# would find. It goes with the bridge.
-find_program(MAESTRO_UV uv)
-if(MAESTRO_UV)
-  if(MAESTRO_TERMUX)
-    set(_steps_env .venv-termux)
-    set(_steps_python
-        /data/data/com.termux/files/home/python-3.15/bin/python3.15)
-    set(_steps_downloads UV_PYTHON_DOWNLOADS=never)
-  else()
-    set(_steps_env .venv-linux)
-    set(_steps_python 3.15)
-    set(_steps_downloads)
-  endif()
-  set(_steps_home ${CMAKE_CURRENT_SOURCE_DIR}/py)
-  add_test(NAME cli_drift
-    COMMAND env UV_PROJECT_ENVIRONMENT=${_steps_home}/${_steps_env}
-            ${_steps_downloads}
-            ${MAESTRO_UV} run --quiet --project ${_steps_home}
-            --python ${_steps_python}
-            python ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_drift.py
-            $<TARGET_FILE:maestro>
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-  set_tests_properties(cli_drift PROPERTIES LABELS drift)
-endif()

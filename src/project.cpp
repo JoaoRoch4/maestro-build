@@ -20,6 +20,12 @@ fs::path config_file(const char* xdg_config_home, const char* home) {
 
 fs::path maestro_source() { return fs::path(MAESTRO_SOURCE_DIR); }
 
+fs::path self_path() {
+  std::error_code error;
+  fs::path self = fs::read_symlink("/proc/self/exe", error);
+  return error ? fs::path("maestro") : self;
+}
+
 std::expected<fs::path, std::string> find_project(const fs::path& start,
                                                   const fs::path& self) {
   std::error_code error;

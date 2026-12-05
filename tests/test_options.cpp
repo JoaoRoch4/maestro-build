@@ -263,7 +263,7 @@ TEST_CASE("the composed arguments give the same options back", "[options]") {
                                          "b"});
   CHECK(parsed(args) == options);
 
-  // For py/'s steps, which take no words: the same, with the dashes.
+  // For the worker: the same, with the dashes.
   options = parsed({"max", "jobs", "2", "only", "-x"});
   args = compose_args(options, Spelling::kDashes);
   CHECK(args == std::vector<std::string>{"--max-optimization", "--jobs", "2",
@@ -271,13 +271,13 @@ TEST_CASE("the composed arguments give the same options back", "[options]") {
   CHECK(parsed(args) == options);
 }
 
-TEST_CASE("py/'s steps get the options, without maestro's own", "[options]") {
-  // -T is maestro's (the tests after the build): the steps' parser has no
-  // such option, and argparse would refuse it.
-  CHECK(steps_args(parsed({"-xT", "-j", "2"})) ==
+TEST_CASE("the worker gets the options, without maestro's own", "[options]") {
+  // -T is the front's (the tests after the build): the worker never runs
+  // it.
+  CHECK(worker_args(parsed({"-xT", "-j", "2"})) ==
         std::vector<std::string>{"--max-optimization", "--jobs", "2"});
-  CHECK(steps_args(parsed({"test-after"})).empty());
-  CHECK(steps_args(parsed({"-tC", "-o", "x"})) ==
+  CHECK(worker_args(parsed({"test-after"})).empty());
+  CHECK(worker_args(parsed({"-tC", "-o", "x"})) ==
         std::vector<std::string>{"--termux", "--check", "--only", "x"});
 }
 

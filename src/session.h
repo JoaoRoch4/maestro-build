@@ -7,6 +7,7 @@
 
 #include "commands.h"
 #include "host.h"
+#include "options.h"
 #include "process.h"
 #include "reporter.h"
 #include "ui.h"
@@ -54,11 +55,10 @@ class Session : public Reporter {
   int run_one(const Build& command);
   // test: the project's tests, in the cloud or here (TestRun).
   int run_one(const RunTests& command);
-  // help and usage print; tail and stop are C++ (Runs), unfreeze is still
-  // py/'s.
+  // help and usage print; tail and stop are Runs', unfreeze the boost's.
   int run_one(const Simple& command);
-  // step: one build step in C++, for py/'s worker (`maestro step vcpkg
-  // <preset>`).
+  // step: one build step, for the run's worker (`maestro step vcpkg
+  // <preset>`), or the worker itself (`maestro step worker …`).
   int run_one(const StepRun& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
@@ -88,10 +88,14 @@ class Session : public Reporter {
   void record(const std::filesystem::path& project,
               const std::vector<std::string>& words) const;
 
-  // What isn't C++ yet: py/'s steps (Steps), in the project, with
-  // Kotlin's idle compile daemons stopped before and after (KotlinDaemons).
-  int steps(const std::filesystem::path& project,
-            std::span<const std::string> args) const;
+  // The run (Front: the worker in a session of its own, its log
+  // followed), with Kotlin's idle compile daemons stopped before and after
+  // (KotlinDaemons).
+  int front(const Options& options) const;
+  // `maestro step worker <the build's options> --native-rerun --run-log
+  // <log>`: the run itself (run_worker()), in the folder the front ran it
+  // in, which is the project.
+  int worker(const std::vector<std::string>& args);
 
   // Goes to the project the run builds: MAESTRO_PROJECT's, for this run
   // alone (buildmcp builds the tree it lives in); else the remembered one,

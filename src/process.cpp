@@ -14,7 +14,7 @@ namespace {
 class IgnoreInterrupts {
  public:
   IgnoreInterrupts() {
-    struct sigaction ignore {};
+    struct sigaction ignore{};
     ignore.sa_handler = SIG_IGN;
     sigemptyset(&ignore.sa_mask);
     sigaction(SIGINT, &ignore, &interrupt_);
@@ -28,8 +28,8 @@ class IgnoreInterrupts {
   IgnoreInterrupts& operator=(const IgnoreInterrupts&) = delete;
 
  private:
-  struct sigaction interrupt_ {};
-  struct sigaction quit_ {};
+  struct sigaction interrupt_{};
+  struct sigaction quit_{};
 };
 
 // program as exec would find it: as it is with a slash, else the first
@@ -198,6 +198,78 @@ std::expected<int, std::string> run_lines(
   close(pipe_ends[0]);
   if (!pending.empty()) on_line(pending);
   return wait_for(*pid, argv.front());
+}
+
+std::expected<pid_t, std::string> start_detached(
+    std::span<const std::string> argv) {
+  if (argv.empty()) return std::unexpected("nothing to run");
+  const std::optional<std::string> program = find_program(argv.front());
+  if (!program) {
+    return std::unexpected(
+        std::format("can't run {}: not found in the PATH", argv.front()));
+  }
+  std::vector<char*> pointers = pointers_of(argv);
+  // A pipe closed on exec tells the parent whether exec worked: an errno
+  // comes through it only when it didn't.
+  std::array<int, 2> report{};
+  if (pipe2(report.data(), O_CLOEXEC) != 0) {
+    return std::unexpected(std::format("pipe: {}", std::strerror(errno)));
+  }
+  const pid_t pid = fork();
+  if (pid < 0) {
+    const int error = errno;
+    close(report[0]);
+    close(report[1]);
+    return std::unexpected(
+        std::format("can't run {}: {}", argv.front(), std::strerror(error)));
+  }
+  if (pid == 0) {
+    // The child: only async-signal-safe calls until exec.
+    close(report[0]);
+    setsid();
+    const int null = open("/dev/null", O_RDWR);
+    if (null >= 0) {
+      dup2(null, STDIN_FILENO);
+      dup2(null, STDOUT_FILENO);
+      dup2(null, STDERR_FILENO);
+      if (null > STDERR_FILENO) close(null);
+    }
+    struct sigaction initial{};
+    initial.sa_handler = SIG_DFL;
+    sigemptyset(&initial.sa_mask);
+    sigaction(SIGINT, &initial, nullptr);
+    sigaction(SIGQUIT, &initial, nullptr);
+    execve(program->c_str(), pointers.data(), environ);
+    const int error = errno;
+    (void)write(report[1], &error, sizeof error);
+    _exit(127);
+  }
+  close(report[1]);
+  int error = 0;
+  ssize_t got = 0;
+  do {
+    got = read(report[0], &error, sizeof error);
+  } while (got < 0 && errno == EINTR);
+  close(report[0]);
+  if (got == static_cast<ssize_t>(sizeof error)) {
+    waitpid(pid, nullptr, 0);
+    return std::unexpected(
+        std::format("can't run {}: {}", argv.front(), std::strerror(error)));
+  }
+  return pid;
+}
+
+std::optional<int> exit_code_of(pid_t pid) {
+  int status = 0;
+  pid_t done = 0;
+  do {
+    done = waitpid(pid, &status, WNOHANG);
+  } while (done < 0 && errno == EINTR);
+  // Gone (not a child, or reaped already): nothing more to wait for.
+  if (done < 0) return 127;
+  if (done == 0) return std::nullopt;
+  if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+  return WEXITSTATUS(status);
 }
 
 std::expected<int, std::string> SystemRunner::run(

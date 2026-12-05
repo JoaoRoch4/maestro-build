@@ -155,4 +155,17 @@ std::vector<Target> targets_for(const Options& options, bool on_pc) {
           for_here(kApkRelDebug, on_pc)};
 }
 
+std::optional<Target> target_named(std::string_view preset) {
+  for (const Target& here :
+       {kApk, kApkMax, kApkDebug, kApkRelDebug, kTermux, kTermuxMax,
+        kTermuxDebug, kTermuxRelDebug, kTermuxPreview}) {
+    if (here.preset == preset) return here;
+    // On the PC an APK's preset is its pc-* twin, in the same dir.
+    if (here.uses_gradle() && "pc-" + here.preset == preset) {
+      return for_here(here, true);
+    }
+  }
+  return std::nullopt;
+}
+
 }  // namespace maestro

@@ -98,6 +98,13 @@ Target target_for(const Options& options, bool on_pc);
  */
 std::vector<Target> targets_for(const Options& options, bool on_pc);
 
+/**
+ * The target a build here makes with preset (android, pc-android-max,
+ * termux-debug…): what `maestro step` gets from py/'s worker. Never a
+ * cloud one, which builds nothing here.
+ */
+std::optional<Target> target_named(std::string_view preset);
+
 }  // namespace maestro
 
 #endif  // MAESTRO_TARGET_H

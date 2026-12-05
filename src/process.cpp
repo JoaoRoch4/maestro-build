@@ -14,7 +14,7 @@ namespace {
 class IgnoreInterrupts {
  public:
   IgnoreInterrupts() {
-    struct sigaction ignore{};
+    struct sigaction ignore {};
     ignore.sa_handler = SIG_IGN;
     sigemptyset(&ignore.sa_mask);
     sigaction(SIGINT, &ignore, &interrupt_);
@@ -28,8 +28,8 @@ class IgnoreInterrupts {
   IgnoreInterrupts& operator=(const IgnoreInterrupts&) = delete;
 
  private:
-  struct sigaction interrupt_{};
-  struct sigaction quit_{};
+  struct sigaction interrupt_ {};
+  struct sigaction quit_ {};
 };
 
 // program as exec would find it: as it is with a slash, else the first
@@ -159,7 +159,7 @@ std::expected<Captured, std::string> run_captured(
 
 std::expected<int, std::string> run_lines(
     std::span<const std::string> argv,
-    const std::function<void(std::string_view)>& on_line) {
+    const std::function<void(std::string_view)>& on_line, bool with_stderr) {
   IgnoreInterrupts ignore;
   std::array<int, 2> pipe_ends{};
   if (pipe(pipe_ends.data()) != 0) {
@@ -168,6 +168,9 @@ std::expected<int, std::string> run_lines(
   posix_spawn_file_actions_t actions;
   posix_spawn_file_actions_init(&actions);
   posix_spawn_file_actions_adddup2(&actions, pipe_ends[1], STDOUT_FILENO);
+  if (with_stderr) {
+    posix_spawn_file_actions_adddup2(&actions, pipe_ends[1], STDERR_FILENO);
+  }
   posix_spawn_file_actions_addclose(&actions, pipe_ends[0]);
   posix_spawn_file_actions_addclose(&actions, pipe_ends[1]);
   auto pid = spawn(argv, &actions);

@@ -160,6 +160,18 @@ def load_pc_environment() -> None:
              os.environ.get("PATH", "")])
 
 
+def maestro_step(*args: str) -> None:
+    """A step that is maestro's C++ now (`maestro step <name> <args…>`):
+    maestro handed its own path over (MAESTRO_BIN), and the step prints
+    itself, its output streamed to the run's log as any other."""
+    maestro = os.environ.get("MAESTRO_BIN")
+    if not maestro:
+        raise Failure(f"the step {args[0]} is maestro's C++ now: run the "
+                      "build from maestro (no MAESTRO_BIN here)")
+    if stream([maestro, "step", *args])[0] != 0:
+        raise Failure(f"maestro step {' '.join(args)} failed (see above)")
+
+
 def native_python() -> str:
     """The Python of py/'s environment (uv's, Python 3.15): this one,
     natively and on the PC alike. Never Termux's system Python."""

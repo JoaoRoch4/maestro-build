@@ -11,8 +11,7 @@ from pathlib import Path
 
 from .boost import Boost
 from .checks import CheckOptions, Lint
-from .cmakebuild import CMakeBuild
-from .common import JDK, PREFIX, TERMUX_HOME, Failure, on_pc, step
+from .common import JDK, PREFIX, TERMUX_HOME, Failure, maestro_step, on_pc, step
 from .freememory import FreeMemory
 from .gradle import INFO_GRADLE, VERBOSE_GRADLE, Gradle
 from .phone import ALERTS, Adb, Battery, Phone, Rish
@@ -200,17 +199,14 @@ class Worker:
 
     def build(self, target: Target) -> None:
         """One target's build steps (its checks come after every build:
-        steps())."""
+        steps()): clean, vcpkg, configure, java, the build and with
+        --verbose the Maven tree, all maestro's C++ since 2026-12-05
+        (src/cmakestep.cpp, `maestro step target`)."""
         args = self.args
-        cmake = CMakeBuild(target)
-        cmake.clean(args.clean)
-        cmake.vcpkg_install()
-        cmake.configure()
-        if target.uses_gradle:
-            Gradle(target).report(args.verbose)
-        cmake.build(args.jobs, args.verbose)
-        if args.verbose and target.uses_gradle:
-            Gradle(target).maven_tree()
+        maestro_step("target", target.preset,
+                     *(["--clean"] if args.clean else []),
+                     *(["--jobs", str(args.jobs)] if args.jobs else []),
+                     *(["--verbose"] if args.verbose else []))
 
     def lint(self, target: Target | None = None) -> None:
         """The checks and outputs asked, with the memory Gradle's idle

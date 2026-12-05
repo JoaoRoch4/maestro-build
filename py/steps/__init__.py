@@ -118,16 +118,14 @@ arquivo"; one buildApk.py until that morning, then modules of functions):
 - targets.py: Target (a preset, its build dir, APK and preset values);
   variant.py: Variant (the app or the debuggable APK beside it);
 - boost.py: Boost (the other apps frozen while building);
-- cmakebuild.py: CMakeBuild (clean, vcpkg, configure, build); gradle.py:
-  Gradle (the Java side, and after a build the step `gradle and java`:
-  its tasks and its daemon's log); x11.py: TermuxX11; signing.py: Signer;
+- gradle.py: Gradle (the Kotlin daemons and the Gradle clients; stopping
+  the daemon is `maestro step gradle-stop`); x11.py: TermuxX11; signing.py: Signer;
   cloud.py: CloudBuild (--cloud);
 - runlog.py: RunLog (the run's log); tee.py: Tee; stamped.py: Stamped
   (every line starts with the hour and the run's time); linecolor.py:
   LineColor (the screen's colors: each line's time since the one before,
-  and its kind); apkoutput.py:
-  ApkOutput (the APK step's output whole in logs/gradle-*.log, Gradle at
-  info level, its gist on the screen; the daemon's in logs/java-*.log);
+  and its kind); the build itself (clean, vcpkg, configure, the APK step
+  and its logs) is C++: `maestro step target <preset>`;
 - phone/: Battery, Adb, Rish, Alerts, Phone;
 - checks/: Job, CompileCommand, Sources, ToolRunner, CppChecks, QmlLint,
   PyrightCheck, CheckOptions, Lint;

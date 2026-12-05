@@ -64,10 +64,13 @@ endif()
 
 # Everything without a terminal or a phone: the program and the tests link it.
 add_library(maestro_core STATIC
+  src/apkoutput.cpp
   src/buildcleanup.cpp
   src/buildlayout.cpp
+  src/cmakestep.cpp
   src/codeindexstep.cpp
   src/commands.cpp
+  src/gradlestep.cpp
   src/host.cpp
   src/jobs.cpp
   src/kotlindaemons.cpp
@@ -151,6 +154,7 @@ add_executable(maestro_tests
 target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
                                             Catch2::Catch2WithMain)
 add_executable(maestro_gtests
+  tests/gtest_cmakestep.cpp
   tests/gtest_codeindexstep.cpp
   tests/gtest_testrun.cpp
   tests/gtest_vcpkgstep.cpp

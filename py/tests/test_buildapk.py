@@ -20,15 +20,14 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from steps import cloud, cmakebuild, runner, stop
+from steps import cloud, runner, stop
+from steps.gradle import Gradle
 from steps.boost import KEEP_PREFIXES, Boost
 from steps.checks import Job, Sources, ToolRunner, check_jobs, cpp
 from steps.checks.astdump import AstDump
 from steps import cli, common, targets
 from steps.cli import CommandLine, make_parser
-from steps.cmakebuild import CMakeBuild
 from steps.common import native, termux, worker_command
-from steps.gradle import GRADLE_FILE, MAVEN_LINE, Gradle
 from steps.targets import (
     APK, APK_DEBUG, APK_MAX, APK_RELDEBUG, CLOUD, CLOUD_DEBUG,
     CLOUD_RELDEBUG, PC_APK, PC_APK_DEBUG, PC_APK_MAX, TERMUX, artifact,
@@ -413,19 +412,6 @@ class AllTest(unittest.TestCase):
         for name in ("OWL_APP_ID", "OWL_JAVA_PACKAGE"):
             self.assertIsNotNone(macro(addresses, name), name)
 
-    def test_the_java_step_reads_the_kotlin_gradle_file(self) -> None:
-        """The step java lists the Maven libraries of build.gradle.kts, whose
-        configurations are strings ("implementation"("g:a:v"))."""
-        root = project_root()
-        found = MAVEN_LINE.findall((root / GRADLE_FILE).read_text())
-        self.assertIn(("classpath", "com.android.tools.build:gradle:9.4.1"),
-                      found)
-        self.assertIn(("implementation", "androidx.core:core:1.19.1"), found)
-        self.assertIn(("implementation",
-                       "org.jetbrains.kotlin:kotlin-bom:2.4.21"), found)
-        self.assertEqual(MAVEN_LINE.findall("    implementation 'a.b:c:1'\n"),
-                         [("implementation", "a.b:c:1")])
-
 
 class TermuxTest(unittest.TestCase):
     """Termux:X11's builds: -tD and -tX here, -tg and its variants from
@@ -579,18 +565,6 @@ class AstDumpTest(unittest.TestCase):
         self.assertNotIn("0x", text)
 
 
-class GradlePropertiesTest(unittest.TestCase):
-    def test_pairs_comments_and_a_missing_file(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder, "gradle.properties")
-            path.write_text("# a comment\n! another\n\norg.gradle.jvmargs="
-                            "-Xmx1536m -Dx=y\n  android.useAndroidX = true\n")
-            self.assertEqual(Gradle.properties(path), {
-                "org.gradle.jvmargs": "-Xmx1536m -Dx=y",
-                "android.useAndroidX": "true"})
-            self.assertEqual(Gradle.properties(Path(folder, "none")), {})
-
-
 class PcTest(unittest.TestCase):
     """On the PC (no Termux, no `native`): everything runs here, with the
     presets pc-*."""
@@ -666,58 +640,6 @@ class PhoneTest(unittest.TestCase):
             self.assertEqual(native("cmake"), ["native", "cmake"])
             self.assertEqual(for_here(APK), APK)
             self.assertNotEqual(for_here(TERMUX), PC_APK)
-
-
-class ConfigureTest(unittest.TestCase):
-    """configure() skips CMake only on a configure that finished."""
-
-    @staticmethod
-    def runs_cmake(files: list[str]) -> bool:
-        """Whether configure() runs CMake with these files in build/, each
-        newer than CMakePresets.json."""
-        cwd = os.getcwd()
-        with tempfile.TemporaryDirectory() as folder:
-            os.chdir(folder)
-            try:
-                presets = Path("CMakePresets.json")
-                presets.write_text("{}")
-                old = time.time() - 60
-                os.utime(presets, (old, old))
-                Path("build").mkdir()
-                for name in files:
-                    Path("build", name).write_text("")
-                commands: list[list[str]] = []
-
-                def ran(args: list[str]) -> tuple[int, list[str]]:
-                    commands.append(args)
-                    return 0, []
-
-                with mock.patch.object(cmakebuild, "stream", ran), \
-                        mock.patch("builtins.print"):
-                    CMakeBuild(targets.Target(
-                        "android", Path("build"), "C++")).configure()
-                return bool(commands)
-            finally:
-                os.chdir(cwd)
-
-    def test_not_again_on_a_finished_configure(self) -> None:
-        self.assertFalse(self.runs_cmake(["CMakeCache.txt", "build.ninja"]))
-
-    def test_again_after_a_failed_one(self) -> None:
-        # A failed generate step leaves the cache without build.ninja (-D's
-        # first configure on the phone, 2026-11-14), and ninja can't build.
-        self.assertTrue(self.runs_cmake(["CMakeCache.txt"]))
-
-    def test_without_a_cache(self) -> None:
-        self.assertTrue(self.runs_cmake([]))
-
-
-# VcpkgInputsTest went with the vcpkg step to maestro's C++
-# (tests/gtest_vcpkgstep.cpp).
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class DaemonsTest(unittest.TestCase):
@@ -870,3 +792,12 @@ class AllCycleTest(unittest.TestCase):
             for each in worker.targets:
                 worker.lint(each)
         stop_gradle.assert_called_once_with()
+
+
+# VcpkgInputsTest, ConfigureTest, GradlePropertiesTest and the Maven tree
+# went with their steps to maestro's C++ (tests/gtest_vcpkgstep.cpp,
+# tests/gtest_cmakestep.cpp).
+
+
+if __name__ == "__main__":
+    unittest.main()

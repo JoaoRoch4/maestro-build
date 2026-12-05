@@ -45,11 +45,13 @@ std::expected<Captured, std::string> run_captured(
  * on_line with its newline (the last one without, if it has none); its
  * stdin and stderr stay this terminal's. Found, waited for and Ctrl+C left
  * to it as run_foreground() does: `maestro tail` paints `tail -F`'s lines.
+ * with_stderr: its stderr read in the same lines (common.py's stream()).
  * The error is why it couldn't start.
  */
 std::expected<int, std::string> run_lines(
     std::span<const std::string> argv,
-    const std::function<void(std::string_view)>& on_line);
+    const std::function<void(std::string_view)>& on_line,
+    bool with_stderr = false);
 
 /** How maestro runs programs, in the current folder. */
 class Runner : public MaestroBase {
@@ -64,6 +66,15 @@ class Runner : public MaestroBase {
   /** Its output captured (run_captured()). */
   virtual std::expected<Captured, std::string> capture(
       const std::vector<std::string>& argv) = 0;
+  /**
+   * Its output (stdout and stderr together) a line at a time to on_line as
+   * it comes (run_lines()): a build's lines, filtered as they come.
+   */
+  virtual std::expected<int, std::string> stream(
+      const std::vector<std::string>& argv,
+      const std::function<void(std::string_view)>& on_line) {
+    return run_lines(argv, on_line, /*with_stderr=*/true);
+  }
   /** Waits that long before polling again (a cloud run's state). */
   virtual void sleep(int seconds) = 0;
 };

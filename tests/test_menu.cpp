@@ -69,7 +69,7 @@ TEST_CASE("the menu starts from the saved choice, and gives it back",
 }
 
 TEST_CASE("toggling: on and off, whatever runs it", "[menu]") {
-  // py/ runs what isn't in C++ yet: every option is open.
+  // Every option is C++: every one is open.
   MenuModel model(parsed({"-C"}), false);  // As if the file said so.
   const std::size_t check = index_of(model, "check");
   CHECK_FALSE(model.problem().has_value());

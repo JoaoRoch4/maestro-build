@@ -13,8 +13,7 @@ namespace maestro {
 
 /**
  * Which stage of the port from buildapk/ brings an option to C++
- * (docs/superpowers/specs/2026-11-17-maestro-design.md); until then
- * py/'s steps run it, on maestro's own Python 3.15: never
+ * (docs/design.md): all of them are since 2026-12-05, and maestro never ran
  * ./buildApk.py (the user, 2026-12-01).
  */
 enum class Stage {
@@ -77,7 +76,7 @@ std::expected<Options, std::string> parse_args(
 
 /**
  * How compose_args() writes an option: as a word (this program's, "max"),
- * or with its dashes ("--max-optimization"), which py/'s steps take.
+ * or with its dashes ("--max-optimization"), which the worker gets.
  */
 enum class Spelling { kWords, kDashes };
 
@@ -96,11 +95,11 @@ std::vector<std::string> compose_args(const Options& options,
 std::optional<std::string> check(Options& options, bool on_pc);
 
 /**
- * What py/'s steps get for the build these options name: their
- * --long options, without maestro's own (-T), which the steps' parser
- * doesn't know.
+ * What the run's worker gets for the build these options name (Front):
+ * their --long options, without maestro's own (-T), which the front runs
+ * after it.
  */
-std::vector<std::string> steps_args(const Options& options);
+std::vector<std::string> worker_args(const Options& options);
 
 /** Arguments as one shell line, each quoted only when it needs to be. */
 std::string shell_join(std::span<const std::string> args);

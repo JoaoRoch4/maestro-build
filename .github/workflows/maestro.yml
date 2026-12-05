@@ -3,7 +3,7 @@ name: maestro
 # maestro (OwlView's buildApk.py in C++, with a menu for the arrow keys and
 # touch) built and tested in the cloud: clang 22 from apt.llvm.org, as the
 # phone's ~/llvm-22; vcpkg at the phone's commit (.github/vcpkg-commit); the
-# Catch2 tests through ctest, 4 jobs (tests/cli_drift.py only where uv is). On
+# Catch2 and GoogleTest tests through ctest, 4 jobs. On
 # the phone: the preset termux, through `native`:
 #   native sh -c 'cmake --preset termux && cmake --build --preset termux'
 # A repository of its own since 2026-12-03, public: the runners are free and
@@ -15,7 +15,6 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
-      - 'py/**'  # cli_drift reads py/steps/cli.py's parser.
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
       - 'vcpkg.json'

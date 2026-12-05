@@ -2,7 +2,7 @@
 
 // Running programs: on this terminal (as a shell does), or with their output
 // captured (common.py's stream() and capture()). Everything that runs git,
-// gh, cmake or py/'s steps go through a Runner, which the tests fake.
+// gh, cmake or the build's steps go through a Runner, which the tests fake.
 
 #ifndef MAESTRO_PROCESS_H
 #define MAESTRO_PROCESS_H
@@ -53,6 +53,20 @@ std::expected<int, std::string> run_lines(
     const std::function<void(std::string_view)>& on_line,
     bool with_stderr = false);
 
+/**
+ * Starts argv on its own: a session of its own (a Ctrl+C here never reaches
+ * it), its stdin, stdout and stderr on /dev/null. Its pid; the error is why
+ * it couldn't start. The front starts the run's worker so.
+ */
+std::expected<pid_t, std::string> start_detached(
+    std::span<const std::string> argv);
+
+/**
+ * Whether pid, a child of this process, ended: its exit code (128 plus the
+ * signal that ended it), or nullopt while it runs. Never waits.
+ */
+std::optional<int> exit_code_of(pid_t pid);
+
 /** How maestro runs programs, in the current folder. */
 class Runner : public MaestroBase {
  public:
@@ -75,6 +89,13 @@ class Runner : public MaestroBase {
       const std::function<void(std::string_view)>& on_line) {
     return run_lines(argv, on_line, /*with_stderr=*/true);
   }
+  /** Started on its own, in a session of its own (start_detached()). */
+  virtual std::expected<pid_t, std::string> start(
+      const std::vector<std::string>& argv) {
+    return start_detached(argv);
+  }
+  /** pid's exit code once it ended, nullopt before (exit_code_of()). */
+  virtual std::optional<int> exited(pid_t pid) { return exit_code_of(pid); }
   /** Waits that long before polling again (a cloud run's state). */
   virtual void sleep(int seconds) = 0;
 };

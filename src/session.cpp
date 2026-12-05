@@ -11,6 +11,7 @@
 #include "cmakestep.h"
 #include "codeindexstep.h"
 #include "devicesteps.h"
+#include "front.h"
 #include "gradlestep.h"
 #include "jobs.h"
 #include "kotlindaemons.h"
@@ -27,10 +28,10 @@
 #include "runs.h"
 #include "settings.h"
 #include "signstep.h"
-#include "steps.h"
 #include "target.h"
 #include "testrun.h"
 #include "vcpkgstep.h"
+#include "worker.h"
 
 namespace maestro {
 
@@ -226,6 +227,7 @@ int Session::run_one(const StepRun& command) {
       "lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
       "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
       "<preset>:<variant>...";
+  if (command.name == "worker") return worker(command.args);
   auto project = enter_project();
   if (!project) return fail(project.error());
   if (command.name == "cloud") {
@@ -458,7 +460,7 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   move_build_dirs(*project);
   // Just before the steps, on the file clock: what they sign is newer.
   const fs::file_time_type started = fs::file_time_type::clock::now();
-  const int code = steps(*project, steps_args(options));
+  const int code = front(options);
   if (code == 0 && !options.has("background")) {
     after_build(*project, options, started);
   }
@@ -492,8 +494,7 @@ void Session::after_build(const fs::path& project, const Options& options,
   const std::vector<Target> targets = targets_for(options, host_.on_pc());
   // What these say also goes to the run's log, after the steps' lines.
   std::ostringstream said;
-  // ready-apk/: each APK signed by this run (signing.py's Signer, still
-  // py/'s, signs them; the copy is C++).
+  // ready-apk/: each APK signed by this run (SignStep, in the worker).
   auto packages = read_packages(project);
   for (const Target& target : targets) {
     if (target.is_termux()) continue;
@@ -602,20 +603,48 @@ void Session::record(const fs::path& project,
   }
 }
 
-int Session::steps(const fs::path& project,
-                   std::span<const std::string> args) const {
-  const Steps steps(
-      project, Steps::python_for(std::getenv("MAESTRO_PYTHON"), host_.termux()),
-      Steps::home_for(std::getenv("MAESTRO_STEPS_HOME")));
+int Session::front(const Options& options) const {
+  const bool on_pc = host_.on_pc();
+  Front front(runner_, options, targets_for(options, on_pc), self_path(),
+              phone_access(on_pc), on_pc ? "Linux" : "Termux");
   // Before, what an earlier build left; after, this one's, unless its worker
-  // still builds (Ctrl+C leaves it running): its Gradle client keeps them.
+  // still builds (Ctrl+C twice leaves it running): its Gradle client keeps
+  // them.
   stop_idle_kotlin();
-  // The steps own the terminal while they run (their own output and keys).
+  // The run owns the terminal while it is followed (its lines and Ctrl+C).
   ui_.hand_over();
-  const int code = steps.run(args);
+  const int code = front.launch(std::cout);
+  std::cout.flush();
   ui_.take_back();
   stop_idle_kotlin();
   return code;
+}
+
+int Session::worker(const std::vector<std::string>& args) {
+  // The front's marks: --native-rerun (what Runs::is_worker() looks for)
+  // and the log the front started.
+  std::vector<std::string> words;
+  std::optional<fs::path> log;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (args[i] == "--native-rerun") continue;
+    if (args[i] == "--run-log" && i + 1 < args.size()) {
+      log = args[++i];
+      continue;
+    }
+    words.push_back(args[i]);
+  }
+  if (!log) return fail("maestro step worker: no --run-log <log>");
+  auto parsed = parse_args(words);
+  if (!parsed) return fail(parsed.error());
+  if (auto error = check(*parsed, host_.on_pc())) return fail(*error);
+  // `native` runs it in the front's folder, seen from Termux: the project,
+  // for this run and the steps it runs (enter_project()).
+  std::error_code error;
+  const fs::path project = fs::current_path(error);
+  if (error) return fail(std::format("no current folder: {}", error.message()));
+  setenv("MAESTRO_PROJECT", project.c_str(), 1);
+  return run_worker(runner_, *parsed, targets_for(*parsed, host_.on_pc()), *log,
+                    host_.on_pc());
 }
 
 void Session::stop_idle_kotlin() const {

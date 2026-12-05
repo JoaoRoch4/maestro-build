@@ -22,9 +22,15 @@ std::filesystem::path config_file(const char* xdg_config_home,
 
 /**
  * The folder maestro was built from (`MAESTRO_SOURCE_DIR`, CMake's source
- * folder): maestro-build itself, whose py/ holds the steps not in C++ yet.
+ * folder): maestro-build itself.
  */
 std::filesystem::path maestro_source();
+
+/**
+ * This program's own path (/proc/self/exe), or "maestro" without one: the
+ * front and the worker run its steps with it (`maestro step …`).
+ */
+std::filesystem::path self_path();
 
 /**
  * The project folder at or above start: the first one with a

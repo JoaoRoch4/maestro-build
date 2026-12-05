@@ -14,7 +14,8 @@ using enum Stage;
 // buildApk.py vai ser refeita"): maestro's own, no longer cli.py's, though
 // they keep its names; help, usage, tail, stop and unfreeze are words now
 // (commands.h), and -T is the tests after the build. Until its stage is
-// ported, py/'s steps run each (steps_args()): maestro never runs
+// ported, py/'s steps ran each; all are C++ since 2026-12-05: maestro never
+// runs
 // ./buildApk.py. The labels are the menu's: one short line.
 constexpr auto kOptions = std::to_array<OptionSpec>({
     {'t', "termux", "", false, "", "build for Termux:X11 instead of the APK",
@@ -480,7 +481,7 @@ std::optional<std::string> check(Options& options, bool on_pc) {
   return std::nullopt;
 }
 
-std::vector<std::string> steps_args(const Options& options) {
+std::vector<std::string> worker_args(const Options& options) {
   Options passed = options;
   for (const OptionSpec& spec : kOptions) {
     if (spec.stage != kOwn) continue;
@@ -551,8 +552,10 @@ do):
   -w browsers-on                   -X rel-with-deb-info         -O opt-off
   -M free-memory                   -T test-after
 
-The steps not in C++ yet run from maestro-build's py/, on its own Python
-3.15 (uv): never ./buildApk.py.
+The run goes on in a process of its own (the worker, in native Termux),
+writing logs/buildApk-<preset>-<date>.log, which this terminal follows:
+Ctrl+C stops it (the boost undone), a second Ctrl+C or background leaves it
+going (maestro tail follows it again, maestro stop stops it).
 )";
 }
 

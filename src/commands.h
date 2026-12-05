@@ -83,10 +83,10 @@ struct Simple {
 };
 
 /**
- * One step of a build, run alone (`maestro step <name> <args…>`): what
- * py/'s worker hands to maestro's C++ while the worker itself is still
- * Python (MAESTRO_BIN), as `maestro step vcpkg <preset>`. Every argument
- * after the name is the step's, so it ends the line.
+ * One step of a build, run alone (`maestro step <name> <args…>`): what the
+ * run's worker (worker.h) runs for each step, as `maestro step vcpkg
+ * <preset>`, and the worker itself (`maestro step worker …`). Every
+ * argument after the name is the step's, so it ends the line.
  */
 struct StepRun {
   std::string name;

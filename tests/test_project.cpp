@@ -228,7 +228,7 @@ TEST_CASE("test: the cloud's Tests run, or here with -l and -R", "[commands]") {
   CHECK(line({"max", "test-after"}) == Commands{Build{{"max", "test-after"}}});
 }
 
-TEST_CASE("step: one C++ step for py/'s worker, its arguments its own",
+TEST_CASE("step: one step for the run's worker, its arguments its own",
           "[commands]") {
   using Commands = std::vector<Command>;
   using maestro::StepRun;

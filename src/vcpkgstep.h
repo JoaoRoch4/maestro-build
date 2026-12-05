@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // vcpkg.json's libraries for a preset's triplet, when they changed:
-// cmakebuild.py's vcpkg_install(), in C++. py/'s worker runs it between the
-// clean and the configure, as `maestro vcpkg <preset>` (MAESTRO_BIN).
+// cmakebuild.py's vcpkg_install(), in C++. CMakeStep runs it between the
+// clean and the configure; alone, `maestro step vcpkg <preset>`.
 
 #ifndef MAESTRO_VCPKGSTEP_H
 #define MAESTRO_VCPKGSTEP_H

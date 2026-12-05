@@ -15,9 +15,6 @@ std::optional<int> Queries::answer(std::span<const std::string> args) const {
     return 0;
   }
   if (!args.empty() && args[0] == "--presets") return presets(args.subspan(1));
-  if (!args.empty() && args[0] == "--steps-args") {
-    return steps_args(args.subspan(1));
-  }
   return std::nullopt;
 }
 
@@ -41,15 +38,6 @@ int Queries::presets(std::span<const std::string> args) const {
     line += target.preset;
   }
   std::println("{}", line);
-  return 0;
-}
-
-int Queries::steps_args(std::span<const std::string> args) {
-  auto parsed = parse_args(args);
-  if (!parsed) return fail(parsed.error());
-  for (const std::string& arg : maestro::steps_args(*parsed)) {
-    std::println("{}", arg);
-  }
   return 0;
 }
 

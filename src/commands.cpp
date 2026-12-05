@@ -18,7 +18,7 @@ constexpr std::string_view kBuildShort = "B";
 // test is also the build's word for -T (a start of test-after): `maestro B
 // -x test` reads as a build, then the tests, which is what -T does.
 constexpr std::string_view kTest = "test";
-// A single step, for py/'s worker: everything after it is the step's.
+// A single step, for the run's worker: everything after it is the step's.
 constexpr std::string_view kStep = "step";
 
 struct NamedWord {

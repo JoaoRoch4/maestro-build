@@ -7,6 +7,7 @@
 #include "boost.h"
 #include "buildcleanup.h"
 #include "buildlayout.h"
+#include "buildview.h"
 #include "cloudstep.h"
 #include "cmakestep.h"
 #include "codeindexstep.h"
@@ -559,12 +560,14 @@ int Session::tail() {
   // tail owns the terminal until Ctrl+C: no spinner over its lines.
   ui_.hand_over();
   if (LineColor::wanted()) {
-    // On a terminal, each line painted (LineColor) as it comes.
-    LineColor colors;
-    code = run_lines(follow, [&colors](std::string_view line) {
-      colors.paint(std::cout, line);
+    // On a terminal, each line in the build's view (src/buildview.h), the
+    // floor under them.
+    BuildView view;
+    code = run_lines(follow, [&view](std::string_view line) {
+      view.line(std::cout, line);
       std::cout.flush();
     });
+    view.clear(std::cout);
   } else {
     code = run_foreground(follow);
   }

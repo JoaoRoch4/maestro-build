@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "buildview.h"
 #include "host.h"
 #include "linecolor.h"
 #include "runlog.h"
@@ -207,10 +208,18 @@ std::optional<int> Front::follow(pid_t worker, const fs::path& log,
   CountInterrupts interrupts;
   LogTail tail(log, offset);
   const bool colored = LineColor::wanted();
-  LineColor colors;
+  // On a terminal, the build's view (src/buildview.h): each line as
+  // `<seconds>: <phase>: <text>` cut to the width, and on the floor the
+  // phase, the progress and the stopwatch. Off one, the lines as they are.
+  BuildView view;
+  const std::time_t start = RunLog::start_of(log).value_or(std::time(nullptr));
+  const auto elapsed = [start] {
+    return std::max<std::int64_t>(
+        0, static_cast<std::int64_t>(std::time(nullptr) - start));
+  };
   auto show = [&](const std::string& line) {
     if (colored) {
-      colors.paint(terminal, line);
+      view.line(terminal, line);
     } else {
       terminal << line;
     }
@@ -218,14 +227,18 @@ std::optional<int> Front::follow(pid_t worker, const fs::path& log,
   bool stopping = false;
   while (true) {
     for (const std::string& line : tail.lines()) show(line);
+    if (colored) view.tick(terminal, elapsed());
     terminal.flush();
     if (const std::optional<int> code = runner_.exited(worker)) {
       // Its last lines, written before it ended.
       for (const std::string& line : tail.rest()) show(line);
+      // The floor gives way to the run's summary, in one line.
+      if (colored) view.finish(terminal, elapsed());
       terminal.flush();
       return code;
     }
     if (CountInterrupts::count() >= 2) {
+      if (colored) view.clear(terminal);
       terminal << std::format(
           "\nmaestro: the run goes on in the background: maestro tail "
           "follows it again; {}\n",
@@ -237,6 +250,7 @@ std::optional<int> Front::follow(pid_t worker, const fs::path& log,
       // Ctrl+C stops the run (2026-10-25, the user: "não consegui
       // cancelar"), and this follows it to its end: the boost undone.
       stopping = true;
+      if (colored) view.clear(terminal);
       terminal << "\nmaestro: stopping the run (Ctrl+C again leaves it "
                   "running)\n";
       terminal.flush();

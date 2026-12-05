@@ -16,7 +16,10 @@ Cada uma existe porque já custou caro. Na sessão de 2026-12-05 um agente passo
 4. **Travou, pare e pergunte.** Se a correção pede mexer em algo fora do que foi pedido (o workflow, o triplet, o compilador, outro repositório), ou se a segunda tentativa falhou, explique o que viu numa mensagem curta e pergunte. Não abra um desvio por conta própria.
 5. **Build sempre encadeado com `&&`:** `cmake --build … && ctest … && cmake --install …`. Um `install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` e parece que deu certo.
 6. **Os caches da nuvem são sagrados** (o usuário: "esse cache é muito importante"). Não apague, não renomeie a chave sem mudar os três lugares (o `key`, o `restore-keys` e o argumento do `prune-caches.sh`), não tire o salvamento depois de uma falha. Recompilar o LLVM leva horas.
-7. **Push, PR e merge:** pergunte antes de dar push ou abrir PR, a menos que o usuário já tenha autorizado nessa conversa. Merge, sempre pergunte. PR em rascunho.
+7. **Push, PR e merge** (o usuário, 2026-12-05: "pode dar push sem pedir, mas se for na main faça com garantia de não quebrar o repo"):
+   - Push num branch `claude/…` e PR em rascunho: sem perguntar.
+   - **Na `main`, só com prova de que não quebra,** no commit exato que vai entrar: o `maestro.yml` verde nele (disparado no branch), ou o build nativo no celular com `build && ctest` passando; mais o `typescript.yml` verde se mexeu no `src/ts`. Só documentação (`*.md`) não precisa da prova. Sem a prova, vai por PR.
+   - Merge de PR: pergunte, a menos que o usuário tenha pedido na conversa. Nunca force-push na `main`.
 8. **Não diga que compilou sem ter compilado.** Uma sessão na nuvem (Claude na web) não roda o preset `termux`: diga o que conferiu e o que falta conferir no celular, ou deixe um handoff (abaixo).
 9. **Threads são `std::jthread`.** Nada de `std::thread` nem `detach`.
 
@@ -85,6 +88,32 @@ O proxy recusa os downloads de arquivo do GitHub (os ports do vcpkg falham) e o 
 - **Pastas compartilhadas com o `buildApk.py`:** as mesmas pastas de build, o mesmo vcpkg, o carimbo `.buildApk-installed`, os logs, o `<log>.pid` e o `.buildApk-boost.json` no formato do Python. O `stop` e o `unfreeze` de um agem sobre o outro. A limpeza não apaga nada enquanto um `vcpkg` roda.
 - **Os testes do OwlView rodam na nuvem** (no celular são lentos e esquentam): `maestro test` usa a nuvem por padrão, `-l` roda local.
 - **O MCP `owlview-build`** (`.mcp.json`, pedido do usuário) é o `../OwlView/buildmcp/server.py`: age sobre o OwlView, não sobre o maestro.
+
+### Contexto do OwlView (do `CLAUDE.md` dele, 2026-12-05)
+
+O que um passo do maestro precisa saber do projeto que compila. Na dúvida, o `CLAUDE.md` do OwlView vale mais que este resumo.
+
+- **Pacotes:** `com.rocha.owlview` (release), `com.rocha.owlview.debug` (`-D`, Debug) e `com.rocha.owlview.reldebug` (`-X`, RelWithDebInfo), os dois últimos com a chave de debug. O `com.example.qtmediaplayer` é o app antigo (branch `legacy`), instalado ao lado com as playlists do usuário: não mexa nele. A activity é `com.rocha.owlview/.PlayerActivity` só no release; nos outros, `-n com.rocha.owlview.debug/com.rocha.owlview.PlayerActivity`.
+- **Chaves:** a de release é a `~/.android/release.keystore` do Termux, com a senha em `~/.android/release.pass`, fora de qualquer repositório. Sem ela o app nunca mais atualiza. A `~/.android/debug.keystore` só assina os depuráveis. O APK da nuvem vem sem assinatura e é assinado aqui.
+- **Instalação:** `adb install -r -g` (o `-g` concede as permissões do manifesto). O adb vem do `native --adb`, do `--port`, do mDNS por um servidor adb do Fedora na porta 5038, ou do prompt; sem adb, o `pm install` pelo `rish`. Adb fora do ar é sempre avisado (linha, notificação e voz). Ligar a depuração sem fio derruba o Shizuku.
+- **`VERSION`:** todo commit que muda o app sobe o patch. O `versionCode` é `major×1000000 + minor×1000 + patch`. O `ready-apk/<pacote>-<versão>.apk` recebe todo APK assinado (local e da nuvem), e nada apaga os antigos.
+- **Toolchain do app:** Qt 6.12.1 (host e alvo da mesma versão, nunca `QT_NO_PACKAGE_VERSION_CHECK`), NDK r30 com o patch `~/android-sdk/termux-patch-ndk.sh` (troca o clang dele pelo `~/llvm-22`), minSdk 36, triplets `arm64-android36` e `arm64-termux`, vcpkg em `~/vcpkg` com a baseline do manifesto. Depois de trocar o compilador, compile com `-c`, porque o ninja não percebe a troca.
+- **Velocidade do build:** PCH, blocos unity (`build/<pasta>/unitybuild/`, que o `-c` preserva), ccache e o cache do ThinLTO (`<build>/thinlto-cache`). Um ThinLTO velho já gerou relocações `AARCH64_AUTH_RELR` que matam o app: `llvm-readelf -d <so> | grep AUTH` não pode imprimir nada, e o `-xc` corrige. O que limita o celular é o aquecimento, não a prioridade.
+- **Nuvem do OwlView:** os testes rodam lá, nunca no celular (lentos e esquentam). O `build-apk.yml` faz o APK sem assinatura (`MediaPlayerApp-unsigned`, `-debug`, `-relDbg`), e o `--cloud` recusa uma execução vermelha. Os caches dele são tão importantes quanto os daqui.
+- **Mudou o `buildapk/` do OwlView?** Recompile o ELF dele (`python3 buildapk/build_elf.py`, uns 5 min nativo). O worker só roda o ELF enquanto ele for mais novo que os fontes.
+- **Scripts do projeto ficam no projeto:** os do OwlView não chamam nada fora da pasta dele. O `.mcp.json` daqui, que aponta para o `buildmcp/` do OwlView, é a única exceção, pedida pelo usuário.
+- **No celular do usuário:** nunca capture a tela nem o Termux:X11 de verdade enquanto ele pode estar usando. O `pkill -f` nativo enxerga os processos do container: mate processos de teste por um arquivo de script.
+- **Prioridades do OwlView:** o `AutorTodo.md` (escrito pelo usuário) vem antes do `TODO.md`. Não edite o `AutorTodo.md` sem um pedido.
+
+### Contexto do Image Board Helper (`JoaoRoch4/ImageBoardHelper`, 2026-12-05)
+
+O outro projeto do usuário que conversa com o OwlView. O maestro não o compila, mas divide o celular e as ferramentas com ele.
+
+- **O que é:** um userscript (TypeScript em `src/`, gerado num `image-board-helper.user.js` commitado) no Firefox para Android com o Violentmonkey. Manda vídeos ao app por intent (`ACTION_VIEW`, extra `S.com.example.qtmediaplayer.extra.MODE` = `play`, `download` ou `reduce`) e pelo servidor do app em `127.0.0.1:8745` (`Authorization: Bearer <token>`, sem CORS). O contrato é o `types/qtmediaplayer.d.ts` dele, copiado byte a byte em `src/ts/contract.d.ts` do OwlView: mudou um lado, muda o outro junto. Hoje o intent ainda aponta para o app antigo, `com.example.qtmediaplayer`.
+- **O celular:** Oppo A5, Android 16 (ColorOS), Firefox Beta e Nightly. O container Fedora roda em proot no Termux do próprio aparelho.
+- **adb e Shizuku:** o adb é o caminho principal e o `rish` (Shizuku) a reserva. O servidor adb da porta 5037 pode ser o do Termux, que não tem mDNS: a descoberta usa um servidor próprio na 5038. Depois de reconstruir o container, a chave do adb é nova e o celular a recusa até um `adb -P 5038 pair`. A porta muda quando a depuração sem fio reinicia. O ColorOS congela o Shizuku ocioso, e cada chamada do `rish` sobe uma máquina Java (de 1 a 12 s): reaproveite uma sessão aberta.
+- **Ferramentas de lá que servem de modelo:** o `tools/phone-server.mts` (servidor nativo no Termux em `127.0.0.1:8730`, com token), o MCP `phone` e a sessão tmux `ibh` do Termux nativo para jobs longos. Não as chame daqui sem o usuário pedir: os scripts de um projeto ficam no projeto.
+- **Comandos no celular mexem no aparelho que o usuário está usando:** pergunte antes de abrir um app ou injetar um toque.
 
 ### Regras do app (iguais às do `buildApk.py`)
 

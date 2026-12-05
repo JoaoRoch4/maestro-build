@@ -76,7 +76,7 @@ O proxy recusa os downloads de arquivo do GitHub (os ports do vcpkg falham) e o 
 ## Pedidos em aberto
 
 - **Build no proot e no Termux nativo, com detecção** (o usuário, 2026-12-05, depois de "esquece termux docker"): "roda no proot outra versão no termux nativo. faz um build.py para detectar qual plataforma está chamando o build do maestro". Ainda não feito, e o desenho não foi conversado (um preset de Fedora voltaria; até 2026-12-05 havia um, ignorado como `build-fedora/` no `.gitignore`). Antes de começar, confirme com o usuário o que ele quer e onde roda cada versão.
-- **O maestro MCP** ("depois cria o maestro mcp"): converse o desenho antes.
+- **O maestro MCP** (o usuário, 2026-12-05: "faz igual no owlview e um mcp extra no programa em si mas também um sem o programa"): dois servidores. O **sem o programa** é o `maestromcp/` (Python com uv, no molde do `buildmcp` do OwlView; `maestromcp/README.md`), registrado como `maestro-standalone`: lê o que o maestro deixa no disco, compila o próprio maestro no Termux nativo e acompanha o `maestro.yml`. O **no programa** é o `maestro mcp` (C++, JSON-RPC pelo reflect-cpp), para os builds do projeto: em andamento.
 - **LLVM 23** ("tenta a 23"): a receita do Termux não fecha na nuvem (os builtins saem sem o sufixo `-android`). O plano para o proot e o Termux nativo, com os pontos de parada e as decisões abertas, está em `docs/llvm23-plano.md`. Não troque o LLVM sem o usuário pedir.
 
 ---

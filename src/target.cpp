@@ -155,7 +155,12 @@ std::vector<Target> targets_for(const Options& options, bool on_pc) {
           for_here(kApkRelDebug, on_pc)};
 }
 
-std::optional<Target> target_named(std::string_view preset) {
+std::optional<Target> target_named(std::string_view preset, bool cloud) {
+  if (cloud) {
+    for (const Target& there : {kCloud, kCloudDebug, kCloudRelDebug}) {
+      if (there.preset == preset) return there;
+    }
+  }
   for (const Target& here :
        {kApk, kApkMax, kApkDebug, kApkRelDebug, kTermux, kTermuxMax,
         kTermuxDebug, kTermuxRelDebug, kTermuxPreview}) {

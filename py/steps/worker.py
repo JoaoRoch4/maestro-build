@@ -16,7 +16,6 @@ from .freememory import FreeMemory
 from .gradle import INFO_GRADLE, VERBOSE_GRADLE, Gradle
 from .phone import ALERTS, Adb, Battery, Phone, Rish
 from .runlog import RunLog
-from .signing import Signer
 from .stamped import Stamped, clock, length
 from .targets import PREVIEW_LOG, TERMUX_LOG, Target
 from .variant import choose
@@ -228,7 +227,7 @@ class Worker:
     def install_and_open(self, target: Target, open_it: bool) -> None:
         """The APK's steps after the build: sign, install, open, log."""
         args = self.args
-        Signer(target).sign()
+        maestro_step("sign", target.preset)  # src/signstep.cpp
         if args.no_install:
             return
         serial = Adb.serial(args.port, prompt=not args.native_rerun)

@@ -21,6 +21,7 @@
 #include "readyapk.h"
 #include "runs.h"
 #include "settings.h"
+#include "signstep.h"
 #include "steps.h"
 #include "target.h"
 #include "testrun.h"
@@ -165,7 +166,7 @@ int Session::run_one(const Simple& command) {
 int Session::run_one(const StepRun& command) {
   constexpr std::string_view kUsage =
       "maestro step vcpkg <preset> | target <preset> [--clean] [--jobs N] "
-      "[--verbose] | gradle-stop <preset>";
+      "[--verbose] | gradle-stop <preset> | sign <preset>";
   auto project = enter_project();
   if (!project) return fail(project.error());
   if (command.args.empty()) return fail(std::format("no preset: {}", kUsage));
@@ -188,6 +189,18 @@ int Session::run_one(const StepRun& command) {
         build_jobs(on_pc, available_mb(), std::thread::hardware_concurrency());
     code = VcpkgStep(runner_, *project, *presets, !on_pc, through_native)
                .run(preset, Presets::process_env, jobs, std::cout);
+  } else if (command.name == "sign") {
+    // A cloud APK is signed here too.
+    const std::optional<Target> target = target_named(preset, /*cloud=*/true);
+    if (!target || !target->uses_gradle()) {
+      return fail(std::format("no APK with the preset {}", preset));
+    }
+    const std::string home =
+        on_pc ? host_.home() : std::string(Host::kTermuxHome);
+    code = SignStep(runner_, *project, *target, home, on_pc, through_native)
+                   .run(std::cout)
+               ? 0
+               : 1;
   } else if (command.name == "target" || command.name == "gradle-stop") {
     const std::optional<Target> target = target_named(preset);
     if (!target) {

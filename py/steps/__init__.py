@@ -119,8 +119,8 @@ arquivo"; one buildApk.py until that morning, then modules of functions):
   variant.py: Variant (the app or the debuggable APK beside it);
 - boost.py: Boost (the other apps frozen while building);
 - gradle.py: Gradle (the Kotlin daemons and the Gradle clients; stopping
-  the daemon is `maestro step gradle-stop`); x11.py: TermuxX11; signing.py: Signer;
-  cloud.py: CloudBuild (--cloud);
+  the daemon is `maestro step gradle-stop`); x11.py: TermuxX11; signing
+  the APK is `maestro step sign`; cloud.py: CloudBuild (--cloud);
 - runlog.py: RunLog (the run's log); tee.py: Tee; stamped.py: Stamped
   (every line starts with the hour and the run's time); linecolor.py:
   LineColor (the screen's colors: each line's time since the one before,

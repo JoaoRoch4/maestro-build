@@ -14,6 +14,7 @@
 #include "jobs.h"
 #include "kotlindaemons.h"
 #include "linecolor.h"
+#include "lintstep.h"
 #include "menu_model.h"
 #include "options.h"
 #include "packages.h"
@@ -220,9 +221,16 @@ int Session::run_one(const StepRun& command) {
       "[--verbose] | gradle-stop <preset> | sign <preset> | install <preset> "
       "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
       "--log-only] | boost [--browsers-on] | unboost | unfreeze | battery "
-      "[--force] | free-memory [--browsers-on] | x11 <preset> [--preview]";
+      "[--force] | free-memory [--browsers-on] | x11 <preset> [--preview] | "
+      "lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
+      "[--only TEXT]... [--only-checks] [--jobs N] | pyright";
   auto project = enter_project();
   if (!project) return fail(project.error());
+  if (command.name == "pyright") {
+    const bool ok = LintStep::pyright(runner_, *project, std::cout);
+    std::cout.flush();
+    return ok ? 0 : 1;
+  }
   if (command.name == "battery" || command.name == "free-memory") {
     const std::string_view flag =
         command.name == "battery" ? "--force" : "--browsers-on";
@@ -263,6 +271,46 @@ int Session::run_one(const StepRun& command) {
         build_jobs(on_pc, available_mb(), std::thread::hardware_concurrency());
     code = VcpkgStep(runner_, *project, *presets, !on_pc, through_native)
                .run(preset, Presets::process_env, jobs, std::cout);
+  } else if (command.name == "lint") {
+    const std::optional<Target> target = target_named(preset);
+    if (!target) {
+      return fail(std::format("no build here with the preset {}", preset));
+    }
+    LintRequest request;
+    for (std::size_t i = 1; i < command.args.size(); ++i) {
+      const std::string& arg = command.args[i];
+      const bool has_value = i + 1 < command.args.size();
+      if (arg == "--check") {
+        request.check = true;
+      } else if (arg == "--qml") {
+        request.qml = true;
+      } else if (arg == "--ast" || arg == "--ir" || arg == "--asm") {
+        request.outputs.push_back(arg.substr(2));
+      } else if (arg == "--doc") {
+        request.doc = true;
+      } else if (arg == "--only-checks") {
+        request.only_checks = true;
+      } else if (arg == "--only" && has_value) {
+        request.only.push_back(command.args[++i]);
+      } else if (arg == "--jobs" && has_value) {
+        int jobs = 0;
+        const std::string& value = command.args[++i];
+        const auto [end, parsed] =
+            std::from_chars(value.data(), value.data() + value.size(), jobs);
+        if (parsed != std::errc() || end != value.data() + value.size() ||
+            jobs < 1) {
+          return fail(std::format("--jobs {}: not a count", value));
+        }
+        request.jobs = jobs;
+      } else {
+        return fail(std::format("{} is not the step's: {}", arg, kUsage));
+      }
+    }
+    code = LintStep(runner_, *project, target->build_dir,
+                    fs::path(Host::kTermuxHome))
+                   .run(request, std::cout)
+               ? 0
+               : 1;
   } else if (command.name == "x11") {
     const std::optional<Target> target = target_named(preset);
     if (!target || !target->is_termux()) {

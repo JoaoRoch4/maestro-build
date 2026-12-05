@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 import os
 import signal
 import subprocess
@@ -22,8 +21,6 @@ from unittest import mock
 
 from steps import cloud, runner, stop
 from steps.gradle import Gradle
-from steps.checks import Job, Sources, ToolRunner, check_jobs, cpp
-from steps.checks.astdump import AstDump
 from steps import cli, common, targets
 from steps.cli import CommandLine, make_parser
 from steps.common import native, termux, worker_command
@@ -115,30 +112,6 @@ class WatchTest(unittest.TestCase):
         self.assertIn("X Build", steps[1])
         self.assertNotIn("Refreshing run status every 15 seconds.\n", shown)
         self.assertEqual(shown.count("JOBS\n"), 1)
-
-
-class SourcesTest(unittest.TestCase):
-    def test_a_database_through_another_path_to_the_project(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            real = Path(folder, "project")
-            (real / "src").mkdir(parents=True)
-            (real / "src/a.cpp").write_text('#include "a.h"\n')
-            (real / "src/a.h").write_text("")
-            link = Path(folder, "link")
-            link.symlink_to(real)
-            build = real / "build"
-            build.mkdir()
-            (build / "compile_commands.json").write_text(json.dumps([{
-                "directory": str(link / "build"), "file": "../src/a.cpp",
-                "command": "ccache clang++ -c ../src/a.cpp -o a.o"}]))
-            cwd = os.getcwd()
-            os.chdir(real)
-            try:
-                sources = Sources(Path("build"))
-            finally:
-                os.chdir(cwd)
-            self.assertEqual([Path(p).name for p in sources.entries], ["a.cpp"])
-            self.assertEqual([Path(p).name for p in sources.headers], ["a.h"])
 
 
 class DetachTest(unittest.TestCase):
@@ -461,49 +434,6 @@ class TermuxTest(unittest.TestCase):
         self.assertIn("ubuntu-24.04-arm", workflow)
 
 
-class CheckJobsTest(unittest.TestCase):
-    def test_files_at_once_by_free_memory(self) -> None:
-        for free, jobs in ((0, 1), (1199, 1), (1900, 2), (2100, 2),
-                           (9000, 3)):
-            with mock.patch.object(cpp, "available_mb", return_value=free):
-                self.assertEqual(check_jobs(), jobs, free)
-
-    def test_results_kept_as_they_come(self) -> None:
-        # A run killed midway (lmkd) keeps what was checked before.
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / "src").mkdir()
-            for name in ("a", "b"):
-                (root / f"src/{name}.cpp").write_text("")
-            build = root / "build"
-            build.mkdir()
-            (build / "compile_commands.json").write_text(json.dumps([
-                {"directory": str(build), "file": f"../src/{name}.cpp",
-                 "command": f"clang++ -c ../src/{name}.cpp -o {name}.o"}
-                for name in ("a", "b")]))
-            calls: list[str] = []
-
-            class Killed(ToolRunner):  # Killed at the second file.
-                def run(self, job: Job, scratch: str) -> tuple[int, str]:
-                    calls.append(job.path)
-                    if len(calls) > 1:
-                        raise KeyboardInterrupt
-                    return 0, ""
-
-            cwd = os.getcwd()
-            os.chdir(root)
-            try:
-                # A runner of its own: the stop it gets stays with it.
-                with mock.patch.object(cpp, "TOOLS", Killed()), \
-                        self.assertRaises(KeyboardInterrupt):
-                    cpp.CppChecks(Path("build"), False, ["ast"], [],
-                                  False).run(1)
-                state = json.loads((build / "lint/state.json").read_text())
-            finally:
-                os.chdir(cwd)
-            self.assertEqual(list(state), ["ast:src/a.cpp"])
-
-
 class WorkerCommandTest(unittest.TestCase):
     def test_this_python_on_main_py(self) -> None:
         for pc in (False, True):
@@ -512,42 +442,6 @@ class WorkerCommandTest(unittest.TestCase):
                 self.assertEqual(command[0], sys.executable)
                 self.assertEqual(Path(command[1]).name, "main.py")
                 self.assertTrue(Path(command[1]).is_file())
-
-
-class AstDumpTest(unittest.TestCase):
-    """The AST keeps the file's own declarations, readable."""
-
-    def test_keeps_the_files_own_declarations(self) -> None:
-        with tempfile.TemporaryDirectory() as root:
-            src = os.path.join(root, "src")
-            qt = "/qt/include/QtCore/qobject.h"
-            dump = "\n".join([
-                "TranslationUnitDecl 0x1 <<invalid sloc>> <invalid sloc>",
-                f"|-CXXRecordDecl 0x2 <{qt}:10:1, line:20:1> line:10:7 class QObject",
-                f"|-CXXRecordDecl 0x3 <{src}/a.h:3:1, line:9:1> line:3:7 class A",
-                "| |-AccessSpecDecl 0x4 </qt/include/QtCore/qtmetamacros.h:139:18> public",
-                "| |-VarDecl 0x5 <line:143:5> col:30 staticMetaObject",
-                f"| `-CXXMethodDecl 0x6 <{src}/a.h:5:3, col:20> col:8 run 'void ()'",
-                # Only a line: still a.h, the last file printed.
-                "|-FunctionDecl 0x7 prev 0x6 <line:12:1, col:9> col:6 helper",
-                f"|-FunctionDecl 0x8 <{src}/a.cpp:4:1, line:6:1> line:4:9 A::run",
-                "| `-CompoundStmt 0x9 <col:15, line:6:1>",
-                f"`-CXXRecordDecl 0xa <{src}/b.h:1:1> col:7 class B",
-                ""])
-            out = io.StringIO()
-            kept = AstDump(os.path.join(src, "a.cpp"), root).filter(
-                io.StringIO(dump), out)
-            text = out.getvalue()
-        self.assertEqual(kept, 3)
-        self.assertIn("class A", text)
-        self.assertIn("<src/a.h:3:1, line:9:1>", text)
-        self.assertIn("run 'void ()'", text)
-        self.assertIn("helper", text)
-        self.assertIn("<src/a.cpp:4:1, line:6:1>", text)
-        self.assertNotIn("QObject", text)
-        self.assertNotIn("staticMetaObject", text)  # Q_OBJECT's.
-        self.assertNotIn("class B", text)
-        self.assertNotIn("0x", text)
 
 
 class PcTest(unittest.TestCase):
@@ -768,15 +662,18 @@ class AllCycleTest(unittest.TestCase):
     def test_checks_stop_gradle_once(self) -> None:
         from steps.worker import Worker
         with tempfile.TemporaryDirectory() as folder, \
-                mock.patch("steps.worker.Lint") as lint, \
+                mock.patch("steps.worker.maestro_step") as step, \
                 mock.patch.object(Gradle, "stop") as stop_gradle:
-            lint.return_value.run.return_value = None
             args = make_parser().parse_args(["-A", "-C"])
             worker = Worker(args, [APK_MAX, APK_DEBUG, APK_RELDEBUG],
                             Path(folder) / "run.log")
             for each in worker.targets:
                 worker.lint(each)
         stop_gradle.assert_called_once_with()
+        # Each target's checks, by maestro's C++.
+        self.assertEqual([call.args[:3] for call in step.call_args_list],
+                         [("lint", each.preset, "--check")
+                          for each in (APK_MAX, APK_DEBUG, APK_RELDEBUG)])
 
 
 # VcpkgInputsTest, ConfigureTest, GradlePropertiesTest and the Maven tree

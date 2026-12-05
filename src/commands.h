@@ -73,6 +73,7 @@ enum class Word {
   kTail,     /**< tail: follows the newest run's log (buildApk.py's -T). */
   kStop,     /**< stop: stops the newest run (-K). */
   kUnfreeze, /**< unfreeze: only undoes a dead run's boost (-u). */
+  kMcp,      /**< mcp: maestro's MCP server on stdio (mcp.h). */
 };
 
 /** One of the words that take nothing (Word). */

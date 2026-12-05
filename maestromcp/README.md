@@ -51,3 +51,12 @@ maestromcp/server.py --upgrade`). Roda no Python 3.15 do uv, como o
 - O servidor de verdade pelo stdio: `uv run --script maestromcp/tests/smoke.py`
   (`--network` também chama o `cloud_runs`).
 - Tipos: pyright strict, 0 erros.
+
+## O outro: `maestro mcp`
+
+O servidor dentro do programa (`src/mcp.cpp`), registrado no `.mcp.json`
+como `maestro` (o `maestro` instalado no PATH). Ferramentas: `status`,
+`build` (as letras do build, sempre em segundo plano com `-B`), `again`,
+`log` (com `offset`, e `which=test` para os testes), `stop`, `unfreeze`,
+`test` (na nuvem por padrão, `local` com `only`), `project` e `usage`. Cada
+uma roda o próprio maestro, então as recusas e as regras são as dele.

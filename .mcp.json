@@ -19,6 +19,13 @@
         "--script",
         "maestromcp/server.py"
       ]
+    },
+    "maestro": {
+      "type": "stdio",
+      "command": "maestro",
+      "args": [
+        "mcp"
+      ]
     }
   }
 }

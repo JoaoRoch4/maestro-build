@@ -66,6 +66,8 @@ class Session : public Reporter {
   // terminal (LineColor), until Ctrl+C, which ends the following and not the
   // run.
   int tail();
+  // maestro's MCP server on stdio (mcp.h), until the client goes.
+  int mcp();
   // The newest run still going, stopped.
   static int stop();
   // Kotlin's compile daemons, stopped unless a Gradle build is running;

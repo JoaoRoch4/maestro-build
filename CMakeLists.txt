@@ -97,6 +97,7 @@ add_library(maestro_core STATIC
   src/jobs.cpp
   src/kotlindaemons.cpp
   src/linecolor.cpp
+  src/mcp.cpp
   src/lintstep.cpp
   src/menu_model.cpp
   src/options.cpp
@@ -185,6 +186,7 @@ add_executable(maestro_gtests
   tests/gtest_cmakestep.cpp
   tests/gtest_devicesteps.cpp
   tests/gtest_front.cpp
+  tests/gtest_mcp.cpp
   tests/gtest_phone.cpp
   tests/gtest_signstep.cpp
   tests/gtest_codeindexstep.cpp

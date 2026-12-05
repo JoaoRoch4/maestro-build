@@ -57,6 +57,9 @@ class Session : public Reporter {
   // help and usage print; tail and stop are C++ (Runs), unfreeze is still
   // py/'s.
   int run_one(const Simple& command);
+  // step: one build step in C++, for py/'s worker (`maestro step vcpkg
+  // <preset>`).
+  int run_one(const StepRun& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
   // The newest run's log as it grows (tail -F), its lines painted on a

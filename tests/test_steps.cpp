@@ -36,15 +36,19 @@ TEST_CASE("the steps run from maestro's py/ through uv, never ./buildApk.py",
           "[steps]") {
   const std::vector<std::string> args = {"--max-optimization", "--jobs", "2"};
   // In the project (env -C): main.py takes the cwd as the project's root.
-  CHECK(Steps("/p", Steps::python_for(nullptr, true), "/m/py").command(args) ==
+  CHECK(Steps("/p", Steps::python_for(nullptr, true), "/m/py", "/b/maestro")
+            .command(args) ==
         std::vector<std::string>{
             "env", "-C", "/p", "UV_PROJECT_ENVIRONMENT=/m/py/.venv-termux",
-            "UV_PYTHON_DOWNLOADS=never", "uv", "run", "--quiet", "--project",
-            "/m/py", "--python", std::string(Steps::kTermuxPython), "python",
+            "UV_PYTHON_DOWNLOADS=never", "MAESTRO_BIN=/b/maestro",
+            "MAESTRO_PROJECT=/p", "uv", "run", "--quiet", "--project", "/m/py",
+            "--python", std::string(Steps::kTermuxPython), "python",
             "/m/py/main.py", "--max-optimization", "--jobs", "2"});
-  CHECK(Steps("/p", Steps::python_for(nullptr, false), "/m/py").command({}) ==
-        std::vector<std::string>{
-            "env", "-C", "/p", "UV_PROJECT_ENVIRONMENT=/m/py/.venv-linux", "uv",
-            "run", "--quiet", "--project", "/m/py", "--python", "3.15",
-            "python", "/m/py/main.py"});
+  CHECK(Steps("/p", Steps::python_for(nullptr, false), "/m/py", "/b/maestro")
+            .command({}) == std::vector<std::string>{
+                                "env", "-C", "/p",
+                                "UV_PROJECT_ENVIRONMENT=/m/py/.venv-linux",
+                                "MAESTRO_BIN=/b/maestro", "MAESTRO_PROJECT=/p",
+                                "uv", "run", "--quiet", "--project", "/m/py",
+                                "--python", "3.15", "python", "/m/py/main.py"});
 }

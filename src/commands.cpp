@@ -18,6 +18,8 @@ constexpr std::string_view kBuildShort = "B";
 // test is also the build's word for -T (a start of test-after): `maestro B
 // -x test` reads as a build, then the tests, which is what -T does.
 constexpr std::string_view kTest = "test";
+// A single step, for py/'s worker: everything after it is the step's.
+constexpr std::string_view kStep = "step";
 
 struct NamedWord {
   std::string_view name;
@@ -52,7 +54,8 @@ constexpr std::string_view kRepeatUsage =
 
 bool is_command(std::string_view arg) {
   return arg == kChange || arg == kRepeat || arg == kBuild ||
-         arg == kBuildShort || arg == kTest || word_of(arg).has_value();
+         arg == kBuildShort || arg == kTest || arg == kStep ||
+         word_of(arg).has_value();
 }
 
 // Whether arg leaves its option waiting for a value in the next argument:
@@ -98,6 +101,8 @@ class LineParser {
         build();
       } else if (word == kTest) {
         error = test();
+      } else if (word == kStep) {
+        error = step();
       } else if (auto simple = word_of(word)) {
         error = plain(word, *simple);
       } else {
@@ -154,6 +159,16 @@ class LineParser {
       }
     }
     commands_.emplace_back(command);
+    return std::nullopt;
+  }
+
+  std::optional<std::string> step() {
+    if (!more()) return "step: which one? maestro step <name> <args…>";
+    StepRun command{.name = args_[index_++], .args = {}};
+    command.args.assign(args_.begin() + static_cast<std::ptrdiff_t>(index_),
+                        args_.end());
+    index_ = args_.size();
+    commands_.emplace_back(std::move(command));
     return std::nullopt;
   }
 

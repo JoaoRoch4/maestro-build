@@ -6,21 +6,27 @@
 
 #include "buildcleanup.h"
 #include "buildlayout.h"
+#include "cmakestep.h"
 #include "codeindexstep.h"
+#include "gradlestep.h"
+#include "jobs.h"
 #include "kotlindaemons.h"
 #include "linecolor.h"
 #include "menu_model.h"
 #include "options.h"
 #include "packages.h"
+#include "phone.h"
 #include "presets.h"
 #include "process.h"
 #include "project.h"
 #include "readyapk.h"
 #include "runs.h"
 #include "settings.h"
+#include "signstep.h"
 #include "steps.h"
 #include "target.h"
 #include "testrun.h"
+#include "vcpkgstep.h"
 
 namespace maestro {
 
@@ -156,6 +162,130 @@ int Session::run_one(const Simple& command) {
   // unfreeze: py/'s until its stage (the boost) is C++.
   const std::vector<std::string> unfreeze = {"--unfreeze"};
   return steps(*project, unfreeze);
+}
+
+int Session::run_one(const StepRun& command) {
+  constexpr std::string_view kUsage =
+      "maestro step vcpkg <preset> | target <preset> [--clean] [--jobs N] "
+      "[--verbose] | gradle-stop <preset> | sign <preset> | install <preset> "
+      "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
+      "--log-only]";
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  if (command.args.empty()) return fail(std::format("no preset: {}", kUsage));
+  const std::string& preset = command.args.front();
+  auto presets = Presets::read(*project);
+  if (!presets) return fail(presets.error());
+  const bool on_pc = host_.on_pc();
+#ifdef __ANDROID__
+  const bool through_native = false;  // Termux itself.
+#else
+  const bool through_native = !on_pc;  // The container, around Termux.
+#endif
+  // Termux's ~/.gradle on the phone (seen from the container too).
+  const fs::path gradle_home =
+      (on_pc ? fs::path(host_.home()) : fs::path(Host::kTermuxHome)) /
+      ".gradle";
+  int code = 1;
+  if (command.name == "vcpkg") {
+    const int jobs =
+        build_jobs(on_pc, available_mb(), std::thread::hardware_concurrency());
+    code = VcpkgStep(runner_, *project, *presets, !on_pc, through_native)
+               .run(preset, Presets::process_env, jobs, std::cout);
+  } else if (command.name == "install") {
+    const std::optional<Target> target = target_named(preset, /*cloud=*/true);
+    if (!target || !target->uses_gradle()) {
+      return fail(std::format("no APK with the preset {}", preset));
+    }
+    InstallRequest request;
+    for (std::size_t i = 1; i < command.args.size(); ++i) {
+      const std::string& arg = command.args[i];
+      if (arg == "--no-prompt") {
+        request.prompt = false;
+      } else if (arg == "--open") {
+        request.open = true;
+      } else if (arg == "--log") {
+        request.log = true;
+      } else if (arg == "--connect-only") {
+        request.connect_only = true;
+      } else if (arg == "--log-only") {
+        request.log_only = true;
+      } else if (arg == "--port" && i + 1 < command.args.size()) {
+        request.port = command.args[++i];
+      } else {
+        return fail(std::format("{} is not the step's: {}", arg, kUsage));
+      }
+    }
+    auto packages = read_packages(*project);
+    if (!packages) return fail(packages.error());
+    const Variant variant = target->variant();
+    // The port typed on this terminal, when there is one to ask on.
+    Adb::Ask ask;
+    if (isatty(STDIN_FILENO) == 1) {
+      ask = []() -> std::optional<std::string> {
+        std::string line;
+        if (!std::getline(std::cin, line)) return std::nullopt;
+        return line;
+      };
+    }
+    code = InstallStep(runner_, PhoneAccess{on_pc, through_native}, std::cout,
+                       std::move(ask))
+                   .run(target->signed_apk(), variant.package(*packages),
+                        variant.activity(*packages), request)
+               ? 0
+               : 1;
+  } else if (command.name == "sign") {
+    // A cloud APK is signed here too.
+    const std::optional<Target> target = target_named(preset, /*cloud=*/true);
+    if (!target || !target->uses_gradle()) {
+      return fail(std::format("no APK with the preset {}", preset));
+    }
+    const std::string home =
+        on_pc ? host_.home() : std::string(Host::kTermuxHome);
+    code = SignStep(runner_, *project, *target, home, on_pc, through_native)
+                   .run(std::cout)
+               ? 0
+               : 1;
+  } else if (command.name == "target" || command.name == "gradle-stop") {
+    const std::optional<Target> target = target_named(preset);
+    if (!target) {
+      return fail(std::format("no build here with the preset {}", preset));
+    }
+    if (command.name == "gradle-stop") {
+      GradleStep(runner_, *project, target->build_dir, gradle_home)
+          .stop(std::cout);
+      code = 0;
+    } else {
+      BuildRequest request;
+      for (std::size_t i = 1; i < command.args.size(); ++i) {
+        const std::string& arg = command.args[i];
+        if (arg == "--clean") {
+          request.clean = true;
+        } else if (arg == "--verbose") {
+          request.verbose = true;
+        } else if (arg == "--jobs" && i + 1 < command.args.size()) {
+          int jobs = 0;
+          const std::string& value = command.args[++i];
+          const auto [end, parsed] =
+              std::from_chars(value.data(), value.data() + value.size(), jobs);
+          if (parsed != std::errc() || end != value.data() + value.size() ||
+              jobs < 1) {
+            return fail(std::format("--jobs {}: not a count", value));
+          }
+          request.jobs = jobs;
+        } else {
+          return fail(std::format("{} is not the step's: {}", arg, kUsage));
+        }
+      }
+      code = CMakeStep(runner_, *project, *presets, *target, on_pc,
+                       through_native, gradle_home)
+                 .run(request, std::cout);
+    }
+  } else {
+    return fail(std::format("no step {} in C++: {}", command.name, kUsage));
+  }
+  std::cout.flush();
+  return code;
 }
 
 int Session::build(const std::vector<std::string>& args, bool repeated) {

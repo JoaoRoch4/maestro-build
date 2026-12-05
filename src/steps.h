@@ -57,14 +57,25 @@ class Steps : public Reporter {
   static std::filesystem::path home_for(const char* override);
 
   /** The steps in home (a py/), run in project on where's Python. */
+  /**
+   * The steps in home (a py/), run in project on where's Python. maestro:
+   * this program (self_path()), which the worker runs for the steps that
+   * are C++ (`maestro step …`, through MAESTRO_BIN).
+   */
   Steps(std::filesystem::path project, StepsPython where,
-        std::filesystem::path home);
+        std::filesystem::path home,
+        std::filesystem::path maestro = self_path());
+
+  /** This program's own path (/proc/self/exe), or "maestro" without one. */
+  static std::filesystem::path self_path();
 
   /**
    * The command that runs them with args (their --long options) in the
    * project's root, which they take as theirs (main.py reads the cwd):
-   * `env -C <project> UV_PROJECT_ENVIRONMENT=… uv run --project <home>
-   * --python … python <home>/main.py args…`.
+   * `env -C <project> UV_PROJECT_ENVIRONMENT=… MAESTRO_BIN=<maestro>
+   * MAESTRO_PROJECT=<project> uv run --project <home> --python … python
+   * <home>/main.py args…`: the worker's `maestro step` builds the same
+   * project.
    */
   std::vector<std::string> command(std::span<const std::string> args) const;
 
@@ -78,6 +89,7 @@ class Steps : public Reporter {
   std::filesystem::path project_;
   StepsPython where_;
   std::filesystem::path home_;
+  std::filesystem::path maestro_;
 };
 
 }  // namespace maestro

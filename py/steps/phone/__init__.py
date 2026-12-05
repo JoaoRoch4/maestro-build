@@ -5,7 +5,8 @@ arquivo", 2026-10-25; buildapk/phone.py until then):
 - adb.py: Adb (Termux's adb over wireless debugging, how it connects);
 - rish.py: Rish (Shizuku's shell, when adb is down);
 - alerts.py: Alerts (the notifications and the voice; ALERTS is the run's);
-- device.py: Phone (installing, opening and following the app).
+- device.py: Phone (a shell on the phone, for the boost); installing,
+  opening and following the app are `maestro step install` (C++).
 """
 
 from ..variant import LEGACY_PACKAGE

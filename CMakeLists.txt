@@ -93,6 +93,7 @@ add_library(maestro_core STATIC
   src/front.cpp
   src/gradlestep.cpp
   src/signstep.cpp
+  src/buildview.cpp
   src/host.cpp
   src/jobs.cpp
   src/kotlindaemons.cpp
@@ -166,6 +167,7 @@ set(MAESTRO_TEST_LIBS maestro_app maestro_tls_align Catch2::Catch2
 add_executable(maestro_tests
   tests/test_buildcleanup.cpp
   tests/test_buildlayout.cpp
+  tests/test_buildview.cpp
   tests/test_kotlindaemons.cpp
   tests/test_libraries.cpp
   tests/test_linecolor.cpp

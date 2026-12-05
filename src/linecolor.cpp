@@ -49,34 +49,6 @@ bool two_digits(std::string_view text, std::size_t at, std::int64_t& value) {
 
 bool space(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
 
-// A stamped line: `HH:MM:SS +<run>  <text>`, its hour in seconds, the run's
-// time and the text without the newline.
-struct Stamp {
-  std::int64_t hours = 0;
-  std::int64_t minutes = 0;
-  std::int64_t seconds = 0;
-  std::string_view run;
-  std::string_view text;
-};
-
-std::optional<Stamp> stamp_of(std::string_view body) {
-  Stamp stamp;
-  if (!two_digits(body, 0, stamp.hours) || body.size() < 8 || body[2] != ':' ||
-      !two_digits(body, 3, stamp.minutes) || body[5] != ':' ||
-      !two_digits(body, 6, stamp.seconds)) {
-    return std::nullopt;
-  }
-  std::size_t at = 8;
-  if (at >= body.size() || body[at] != ' ') return std::nullopt;
-  while (at < body.size() && body[at] == ' ') ++at;
-  const std::size_t run = at;
-  while (at < body.size() && !space(body[at])) ++at;
-  if (at == run || body.substr(at, 2) != "  ") return std::nullopt;
-  stamp.run = body.substr(run, at - run);
-  stamp.text = body.substr(at + 2);
-  return stamp;
-}
-
 // The text in its kind's color.
 void text_in(std::ostream& out, LineColor::Kind kind, std::string_view text) {
   switch (kind) {
@@ -108,6 +80,24 @@ bool LineColor::wanted() {
 #else
   return isatty(STDOUT_FILENO) == 1;
 #endif
+}
+
+std::optional<LineColor::Stamp> LineColor::split(std::string_view body) {
+  Stamp stamp;
+  if (!two_digits(body, 0, stamp.hours) || body.size() < 8 || body[2] != ':' ||
+      !two_digits(body, 3, stamp.minutes) || body[5] != ':' ||
+      !two_digits(body, 6, stamp.seconds)) {
+    return std::nullopt;
+  }
+  std::size_t at = 8;
+  if (at >= body.size() || body[at] != ' ') return std::nullopt;
+  while (at < body.size() && body[at] == ' ') ++at;
+  const std::size_t run = at;
+  while (at < body.size() && !space(body[at])) ++at;
+  if (at == run || body.substr(at, 2) != "  ") return std::nullopt;
+  stamp.run = body.substr(run, at - run);
+  stamp.text = body.substr(at + 2);
+  return stamp;
 }
 
 LineColor::Kind LineColor::kind(std::string_view text) {
@@ -151,7 +141,7 @@ void LineColor::paint(std::ostream& out, std::string_view line) {
   std::string_view body = line;
   while (body.ends_with('\n')) body.remove_suffix(1);
   const std::string_view end = line.substr(body.size());
-  const std::optional<Stamp> stamp = stamp_of(body);
+  const std::optional<Stamp> stamp = split(body);
   if (!stamp) {
     text_in(out, kind(body), body);
     out << end;

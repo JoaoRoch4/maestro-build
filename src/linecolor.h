@@ -37,6 +37,18 @@ class LineColor : public MaestroBase {
     kWarning, /**< The word warning, or Kotlin's `w: `: yellow. */
   };
 
+  /** A stamped line's parts: `HH:MM:SS <run's time>  <text>`. */
+  struct Stamp {
+    std::int64_t hours = 0;   /**< The hour of the day. */
+    std::int64_t minutes = 0; /**< Its minute. */
+    std::int64_t seconds = 0; /**< Its second. */
+    std::string_view run;     /**< The run's time so far, m:ss or h:mm:ss. */
+    std::string_view text;    /**< The rest, without the newline. */
+  };
+
+  /** A line without its newline split into its stamp; nullopt unstamped. */
+  static std::optional<Stamp> split(std::string_view body);
+
   /**
    * Whether stdout gets colors: a terminal, and no NO_COLOR. Without them
    * `maestro tail` leaves tail's lines as they are.

@@ -106,6 +106,13 @@ std::vector<Target> targets_for(const Options& options, bool on_pc);
  */
 std::optional<Target> target_named(std::string_view preset, bool cloud = false);
 
+/**
+ * A cloud target by its preset and its workflow's input variant (release,
+ * debug, relDbg, max): `termux` here and in the cloud share their preset.
+ */
+std::optional<Target> cloud_target(std::string_view preset,
+                                   std::string_view cloud);
+
 }  // namespace maestro
 
 #endif  // MAESTRO_TARGET_H

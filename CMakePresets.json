@@ -20,6 +20,7 @@
                 "VCPKG_TARGET_TRIPLET": "arm64-termux",
                 "VCPKG_HOST_TRIPLET": "arm64-termux",
                 "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
+                "VCPKG_OVERLAY_PORTS": "${sourceDir}/ports",
                 "MAESTRO_TERMUX": "ON"
             }
         }

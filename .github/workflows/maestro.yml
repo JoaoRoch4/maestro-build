@@ -29,6 +29,7 @@ on:
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
       - 'triplets/**'
+      - 'ports/**'
       - '.github/**'
 
 concurrency:
@@ -49,12 +50,17 @@ jobs:
       # unpacked from (LLVM 22.1.8, 2026-11-29). A new LLVM is a new run
       # here and on the phone together, with the preset's compiler path.
       LLVM_RUN: '46313440712'
-      CACHE: ${{ github.workspace }}/../ci-cache
     steps:
       - uses: actions/checkout@v7
 
+      # Outside the checkout, by an absolute path: actions/cache refuses a
+      # path with '..' in it, and only warns (with ${{ github.workspace }}/../
+      # ci-cache, OwlView's, no cache was saved until 2026-12-05). The
+      # runner context isn't there in the job's env, so a step sets it.
       - name: Where the caches go
-        run: mkdir -p "$CACHE"
+        run: |
+          echo "CACHE=$RUNNER_TEMP/ci-cache" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ci-cache"
 
       # The LLVM's .deb files (about 210 MB), compiled once by termux-llvm:
       # its artifact lasts 30 days, this cache while runs keep using it

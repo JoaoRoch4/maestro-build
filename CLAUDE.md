@@ -24,7 +24,7 @@ O maestro compila o projeto lembrado, que hoje é o `~/projects/OwlView` (o play
 
 ## Build e testes
 
-O binário de verdade é o do **Termux nativo** (preset `termux`: o clang 22 de `~/llvm-22`, a **libc++** e o vcpkg com o triplet `arm64-termux` de `triplets/`, cópia byte a byte do `~/vcpkg-triplets` do celular, em `build-termux/`). No proot, rode pelo `native` e sempre com `&&`. Um `cmake --install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` do Termux:
+O binário de verdade é o do **Termux nativo** (preset `termux`: o clang 22 de `~/llvm-22`, a **libc++** e o vcpkg com o triplet `arm64-termux` de `triplets/`, cópia byte a byte do `~/vcpkg-triplets` do celular, e os overlays de `ports/`, em `build-termux/`). O triplet não muda; um port que precise de ajuste para o Termux ganha um overlay em `ports/` (o `quickjs-ng`, por causa da `libm` que só existe em `/system/lib64`). No proot, rode pelo `native` e sempre com `&&`. Um `cmake --install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` do Termux:
 
 ```sh
 native sh -c "cmake --preset termux"   # só na primeira vez, ou depois de mudar os presets

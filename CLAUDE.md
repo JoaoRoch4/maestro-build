@@ -24,7 +24,7 @@ O maestro compila o projeto lembrado, que hoje é o `~/projects/OwlView` (o play
 
 ## Build e testes
 
-O binário de verdade é o do **Termux nativo** (preset `termux`: o clang 22 de `~/llvm-22`, a **libc++** e o vcpkg com o triplet `arm64-termux`, em `build-termux/`). No proot, rode pelo `native` e sempre com `&&`. Um `cmake --install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` do Termux:
+O binário de verdade é o do **Termux nativo** (preset `termux`: o clang 22 de `~/llvm-22`, a **libc++** e o vcpkg com o triplet `arm64-termux` de `triplets/`, cópia byte a byte do `~/vcpkg-triplets` do celular, em `build-termux/`). No proot, rode pelo `native` e sempre com `&&`. Um `cmake --install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` do Termux:
 
 ```sh
 native sh -c "cmake --preset termux"   # só na primeira vez, ou depois de mudar os presets
@@ -33,14 +33,13 @@ native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -
 
 - **Um teste só:** cada tag do Catch2 é um label do ctest (`ctest --test-dir build-termux -L options`); os do GoogleTest têm o label `gtest`; `-R <regex>` filtra pelo nome. Direto: `build-termux/maestro_tests "[menu]"` ou `build-termux/maestro_gtests --gtest_filter='TestRunCloud.*'`. São binários do Bionic: rode-os pelo `native`.
 - **Dois executáveis de teste, cada um com o seu `main`:** `maestro_tests` (Catch2, `tests/test_*.cpp`, a lógica pura) e `maestro_gtests` (GoogleTest com gmock, `tests/gtest_*.cpp`, o que roda programas contra um `Runner` falso). Um arquivo de teste novo entra na lista dele no `CMakeLists.txt`, assim como um `.cpp` novo em `src/`.
-- **A nuvem** (preset `ci`, `.github/workflows/maestro.yml`) usa as ferramentas do celular, como os workflows do OwlView: o clang 22 do apt.llvm.org (o celular usa o `~/llvm-22`) sobre a **libc++ 21**, a mesma versão da do Termux, e as bibliotecas do vcpkg compiladas pelo clang 21, como o clang do Termux as compila lá (`triplets/`: o triplet `x64-linux-libcxx21` e o `libcxx21.cmake`, que aponta qualquer clang para os headers e a biblioteca da libc++ 21). Um passo confere que o `_LIBCPP_VERSION` é 210000.
+- **A nuvem** (`.github/workflows/maestro.yml`, que chama o `.github/termux/build.sh`) usa as ferramentas do celular, como o `build-termux.yml` do OwlView. Ela roda no `termux-docker` aarch64 de um runner arm64, com os pacotes do Termux (`.github/termux/packages.txt`), o vcpkg no commit do celular e o **mesmo preset `termux`**, sem mudar nada. O LLVM do preset é o do celular: os `.deb` da execução `LLVM_RUN` do `JoaoRoch4/termux-llvm`, desempacotados pelo `.github/termux/extract.sh` (cópia do de lá) em `~/llvm-<major>`, como no celular. Um passo confere que o `_LIBCPP_VERSION` é 210000, o da libc++ do Termux.
   - Ela só roda num push para a `main` (ou à mão, `gh workflow run maestro.yml --ref <branch>`): os PRs não passam por ela.
-  - **Os caches são o que a deixa rápida:** os `.deb` do apt, o ccache e as bibliotecas do vcpkg pelos hashes ABI, cada um podado pelo `.github/prune-caches.sh`. Mudar uma ferramenta muda o prefixo das chaves (hoje `x64-linux-libcxx21-clang22`), sempre nos três lugares de cada cache: o `key`, o `restore-keys` e o argumento do `prune-caches.sh`.
-- **Erros que só a libc++ dá** (até 2026-12-05 a nuvem usava a libstdc++, e estes chegaram à `main`):
+  - **Os caches são o que a deixa rápida:** o LLVM (compilado uma vez pelo `termux-llvm`, horas, e guardado aqui pela chave `termux-llvm-aarch64-<run>`), a ferramenta do vcpkg, as bibliotecas do vcpkg pelos hashes ABI e o ccache, os dois últimos podados pelo `.github/prune-caches.sh`. Ao mudar um prefixo de chave, mude-o nos três lugares de cada cache: o `key`, o `restore-keys` e o argumento do `prune-caches.sh`. O artifact do `termux-llvm` dura 30 dias, e o GitHub apaga um cache que ninguém restaurou por 7 dias: sem os dois, o LLVM precisa ser compilado de novo.
+  - **Trocar o LLVM** é trocar o `LLVM_RUN` do workflow, o `~/llvm-<major>` do celular e o caminho do compilador no preset, juntos, num commit só.
+- **Erros que só a libc++ dá** (até 2026-12-05 a nuvem compilava no Ubuntu com a libstdc++, e estes chegaram à `main`):
   - o `rep` do `std::filesystem::file_time_type` é `__int128`, e o `std::to_string`/`std::format` de um `.count()` dele não compila: converta antes com `duration_cast<std::chrono::nanoseconds>`;
   - a libc++ 21 do Termux não tem o `std::chrono::clock_cast`: use `fs::file_time_type::clock::to_sys(...)`.
-
-  A nuvem não é o Bionic: antes de dar por pronto um trabalho que mexa em `<chrono>`, `<filesystem>` ou `<format>`, compile no Termux também.
 - **Estilo e clangd:** o `.clang-format` é um `-dump-config` do estilo Google (o hook formata o que o Claude edita). O `.clangd` aponta para `build-termux/`, cujos caminhos `/data/data/com.termux/…` também existem no container.
 
 ## Arquitetura

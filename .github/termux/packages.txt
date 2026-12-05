@@ -1,0 +1,24 @@
+# Termux's packages maestro builds with, installed in termux-docker by
+# .github/termux/build.sh: the phone's own (OwlView's .github/termux/
+# packages.txt without Qt). clang is Termux's, which builds vcpkg's
+# libraries (triplets/termux-toolchain.cmake); maestro itself is built by
+# the phone's LLVM from JoaoRoch4/termux-llvm (extract.sh needs dpkg-deb, from
+# Termux's base, and patchelf). ndk-sysroot has Bionic's headers and libc++'s.
+binutils
+ccache
+clang
+cmake
+curl
+git
+lld
+llvm
+make
+ndk-sysroot
+ninja
+patchelf
+perl
+pkg-config
+python
+termux-exec
+unzip
+zip

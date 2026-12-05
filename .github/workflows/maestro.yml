@@ -2,14 +2,17 @@ name: maestro
 
 # maestro (OwlView's buildApk.py in C++, with a menu for the arrow keys and
 # touch) built and tested in the cloud on the phone's own tools, as OwlView's
-# workflows (the user, 2026-12-05): clang 22 from apt.llvm.org, as the
-# phone's ~/llvm-22, on libc++ 21, Termux's C++ library, with vcpkg's
-# libraries built by clang 21, as Termux's clang builds them there
-# (triplets/); vcpkg at the phone's commit (.github/vcpkg-commit); the
-# Catch2 and GoogleTest tests through ctest, 4 jobs. Until then the runner's
-# libstdc++, and two errors only libc++ gives reached main. On
-# the phone: the preset termux, through `native`:
-#   native sh -c 'cmake --preset termux && cmake --build --preset termux'
+# build-termux.yml builds the app for Termux:X11 (the user, 2026-12-05: "usa
+# o llvm 22 do termux", "compila uma vez na nuvem e guarda o cache"):
+# termux-docker's aarch64 image on GitHub's arm64 runner, Termux's packages,
+# vcpkg at the phone's commit with the triplet arm64-termux (triplets/,
+# the phone's own), and the preset termux unchanged, whose compiler is the
+# phone's LLVM: JoaoRoch4/termux-llvm's run LLVM_RUN, compiled there once (it
+# takes hours) and kept in this repository's cache. .github/termux/build.sh
+# does the work; the Catch2 and GoogleTest tests run through ctest. Until
+# 2026-12-05 the cloud built on Ubuntu with libstdc++, and two errors only
+# the phone's libc++ gives reached main. On the phone, through `native`:
+#   native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -j 3 && cmake --install build-termux"
 # A repository of its own since 2026-12-03, public: the runners are free and
 # have 4 vCPUs.
 on:
@@ -36,161 +39,137 @@ permissions:
 
 jobs:
   maestro:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    runs-on: ubuntu-24.04-arm
+    # The first run builds every vcpkg library with Termux's clang.
+    timeout-minutes: 150
     env:
-      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/vcpkg-archives,readwrite'
-      VCPKG_DISABLE_METRICS: '1'
+      # The termux-llvm run whose .deb files the phone's ~/llvm-22 was
+      # unpacked from (LLVM 22.1.8, 2026-11-29). A new LLVM is a new run
+      # here and on the phone together, with the preset's compiler path.
+      LLVM_RUN: '46313440712'
+      CACHE: ${{ github.workspace }}/../ci-cache
     steps:
       - uses: actions/checkout@v7
 
-      - name: The runner's image
-        id: image
-        run: echo "id=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Where the caches go
+        run: mkdir -p "$CACHE"
 
-      - name: LLVM's apt repository (clang 22)
-        run: .github/llvm-apt.sh 22
-
-      # clang 21 and libc++ 21 (triplets/libcxx21.cmake): only the source;
-      # CC and CXX stay clang 22's.
-      - name: LLVM's apt repository (clang 21 and libc++ 21)
-        run: .github/llvm-apt.sh 21 --no-env
-
-      - name: Ubuntu packages' cache
-        id: apt-cache
+      # The LLVM's .deb files (about 210 MB), compiled once by termux-llvm:
+      # its artifact lasts 30 days, this cache while runs keep using it
+      # (GitHub drops a cache nobody restored for 7 days).
+      - name: The phone's LLVM (cache)
+        id: llvm
         uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/apt-debs
-          key: apt-maestro-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
+          path: ${{ env.CACHE }}/llvm-debs
+          key: termux-llvm-aarch64-${{ env.LLVM_RUN }}
 
-      - name: Ubuntu packages (.github/apt/maestro.txt)
+      - name: The phone's LLVM (termux-llvm's artifact)
+        if: steps.llvm.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          .github/apt-install.sh .github/apt/maestro.txt "$RUNNER_TEMP/apt-debs"
-          du -sh "$RUNNER_TEMP/apt-debs"
+          gh run download "$LLVM_RUN" -R JoaoRoch4/termux-llvm \
+            -n "llvm-aarch64-$LLVM_RUN" -D "$CACHE/llvm-debs"
+          ls -l "$CACHE/llvm-debs"
 
-      # Saved right away, as tests.yml does: actions/cache's post step only
-      # runs when the whole job passes.
-      - name: Save the Ubuntu packages' cache
-        if: ${{ !cancelled() && steps.apt-cache.outputs.cache-hit != 'true' }}
+      # Saved right away: a build that fails later still keeps it.
+      - name: Save the LLVM's cache
+        if: steps.llvm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: ${{ runner.temp }}/apt-debs
-          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+          path: ${{ env.CACHE }}/llvm-debs
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
 
-      # The phone's two compilers: clang 22 for maestro, clang 21 for vcpkg's
-      # libraries. Their C++ library is checked after the configure.
-      - name: The compilers
-        run: |
-          clang++-22 --version | head -n 1
-          clang++-21 --version | head -n 1
+      # The newest archives any run saved (never this key itself: the save
+      # after the build names them by their libraries' ABI hashes).
+      - name: vcpkg's binary cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CACHE }}/vcpkg-archives
+          key: termux-vcpkg-maestro-newest
+          restore-keys: termux-vcpkg-maestro-
 
-      - name: ccache's settings
-        run: |
-          {
-            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
-            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
-            echo "CCACHE_NOHASHDIR=1"
-            echo "CCACHE_COMPILERCHECK=content"
-            echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime"
-            echo "CCACHE_MAXSIZE=1G"
-          } >> "$GITHUB_ENV"
+      - name: vcpkg's tool
+        id: tool
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CACHE }}/vcpkg-tool
+          key: termux-vcpkg-tool-${{ hashFiles('.github/vcpkg-commit') }}
 
       - name: ccache's cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-maestro-x64-linux-libcxx21-clang22-${{ github.run_id }}
-          restore-keys: ccache-maestro-x64-linux-libcxx21-clang22-
+          path: ${{ env.CACHE }}/ccache
+          key: termux-ccache-maestro-${{ github.run_id }}
+          restore-keys: termux-ccache-maestro-
 
-      # At the phone's commit (.github/vcpkg-commit), which is also
-      # vcpkg-configuration.json's baseline.
-      - name: vcpkg
+      # termux-docker runs as Termux's own user: the mounted folders must be
+      # writable from there.
+      - name: Build and test in termux-docker (preset termux)
+        timeout-minutes: 120
         run: |
-          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
-          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(cat .github/vcpkg-commit)"
-          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
-          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
-          mkdir -p vcpkg-archives
-          # Downloads GitHub refuses the runners (.github/vcpkg-downloads/README.md).
-          mkdir -p "$RUNNER_TEMP/vcpkg/downloads"
-          cp .github/vcpkg-downloads/*.patch "$RUNNER_TEMP/vcpkg/downloads/"
+          chmod -R a+rwX "$GITHUB_WORKSPACE" "$CACHE"
+          home=/data/data/com.termux/files/home
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:$home/maestro-build" \
+            -v "$(realpath "$CACHE"):$home/ci-cache" \
+            termux/termux-docker:aarch64 \
+            bash "$home/maestro-build/.github/termux/build.sh" "$LLVM_RUN"
 
-      - name: vcpkg's binary cache
-        uses: actions/cache/restore@v6
-        with:
-          path: vcpkg-archives
-          key: vcpkg-maestro-x64-linux-libcxx21-clang22-newest
-          restore-keys: vcpkg-maestro-x64-linux-libcxx21-clang22-
+      # Also after a failed build: what vcpkg and the compiler did is kept.
+      - name: The caches' owner back
+        if: ${{ !cancelled() }}
+        run: sudo chown -R "$(id -u):$(id -g)" "$CACHE" "$GITHUB_WORKSPACE"
 
-      - name: Configure
-        id: configure
-        run: cmake --preset ci
-
-      # The libraries this run installed, by their ABI hashes (as tests.yml
-      # does). Also after a failed configure: vcpkg installs at project(),
-      # before find_package(), so its libraries are kept even then.
+      # The libraries this run installed, by their ABI hashes (as OwlView's
+      # tests.yml does): the archives of any other ABI go, and what is left
+      # is saved under a key of those hashes. Also after a failed build:
+      # vcpkg installs at the configure.
       - name: The libraries' ABI hashes
         id: abi
         if: ${{ !cancelled() }}
         run: |
-          status=build-ci/vcpkg_installed/vcpkg/status
+          status=build-termux/vcpkg_installed/vcpkg/status
           [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
           abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
           test -n "$abis"
-          find vcpkg-archives -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
+          find "$CACHE/vcpkg-archives" -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
             grep -qxF "$(basename "$zip" .zip)" <<< "$abis" || rm -- "$zip"
           done
-          du -sh vcpkg-archives
-          echo "key=vcpkg-maestro-x64-linux-libcxx21-clang22-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          du -sh "$CACHE/vcpkg-archives"
+          echo "key=termux-vcpkg-maestro-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Save vcpkg's binary cache
         if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
         uses: actions/cache/save@v6
         with:
-          path: vcpkg-archives
+          path: ${{ env.CACHE }}/vcpkg-archives
           key: ${{ steps.abi.outputs.key }}
 
-      - name: Prune the old vcpkg-maestro-x64-linux-libcxx21-clang22-*
+      - name: Prune the old termux-vcpkg-maestro-*
         if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/prune-caches.sh vcpkg-maestro-x64-linux-libcxx21-clang22- "${{ steps.abi.outputs.key }}"
+        run: .github/prune-caches.sh termux-vcpkg-maestro- "${{ steps.abi.outputs.key }}"
 
-      # maestro's flags (triplets/libcxx21.cmake, in the cache) take clang 22
-      # to libc++ 21's headers, as Termux's clang 22 takes Termux's: not
-      # libc++ 22's, nor the runner's libstdc++.
-      - name: libc++ 21, as the phone's
-        run: |
-          flags=$(sed -n 's/^CMAKE_CXX_FLAGS:STRING=//p' build-ci/CMakeCache.txt)
-          echo "CMAKE_CXX_FLAGS: $flags"
-          # shellcheck disable=SC2086 # The flags are words.
-          version=$(echo '#include <version>' | clang++-22 $flags -dM -E -x c++ - |
-            sed -n 's/^#define _LIBCPP_VERSION //p')
-          echo "_LIBCPP_VERSION: ${version:-none}"
-          test "$version" = 210000
-
-      - name: Build
-        id: build
-        timeout-minutes: 25
-        run: |
-          ccache --zero-stats
-          cmake --build --preset ci
-          ccache --show-stats
+      - name: Save vcpkg's tool
+        if: ${{ !cancelled() && steps.tool.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CACHE }}/vcpkg-tool
+          key: ${{ steps.tool.outputs.cache-primary-key }}
 
       # Also after a failed build: what compiled is kept.
       - name: Save ccache's cache
-        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-maestro-x64-linux-libcxx21-clang22-${{ github.run_id }}
+          path: ${{ env.CACHE }}/ccache
+          key: termux-ccache-maestro-${{ github.run_id }}
 
-      - name: Prune the old ccache-maestro-x64-linux-libcxx21-clang22-*
-        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+      - name: Prune the old termux-ccache-maestro-*
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/prune-caches.sh ccache-maestro-x64-linux-libcxx21-clang22- "ccache-maestro-x64-linux-libcxx21-clang22-${{ github.run_id }}"
-
-      - name: Tests
-        timeout-minutes: 10
-        run: ctest --preset ci
+        run: .github/prune-caches.sh termux-ccache-maestro- "termux-ccache-maestro-${{ github.run_id }}"

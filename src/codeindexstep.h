@@ -15,8 +15,9 @@ namespace maestro {
  * The project's code index brought up to date after a good build (the
  * user, 2026-12-05: "nos dois", with OwlView's docmcp, which also does it
  * between builds when that is cheap). It runs the project's own
- * `codeindex index` on the build's folder, whose compile database the
- * build has just made, so the docmcp server answers from a current index.
+ * `codeindex index`, which reads the build whose compile database is the
+ * newest (the one just made), so the docmcp server answers from a current
+ * index.
  *
  * It never makes the first index (that one is by hand, as the docmcp's
  * rule says), never fails the build, and stays out of cloud and Termux:X11
@@ -39,7 +40,7 @@ class CodeIndexStep : public MaestroBase {
   std::optional<std::string> skip_reason(const Target& target) const;
 
   /**
-   * Runs `codeindex index` for target's build when skip_reason() allows:
+   * Runs `codeindex index` after target's build when skip_reason() allows:
    * the line that says what it did, or why it didn't.
    */
   std::string run(const Target& target);

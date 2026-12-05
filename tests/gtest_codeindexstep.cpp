@@ -55,12 +55,10 @@ class CodeIndexStepTest : public testing::Test {
     std::ofstream(path_ / relative) << "";
   }
 
-  // What a ready project has: the binary, the database, the build's
-  // compile database.
+  // What a ready project has: the binary and the database.
   void ready(std::string_view binary = CodeIndexStep::kPhoneBinary) const {
     touch(binary);
     touch(CodeIndexStep::kDatabase);
-    touch("build/clangd/compile_commands.json");
   }
 
   fs::path path_;
@@ -77,10 +75,10 @@ constexpr std::string_view kReport =
     R"("seconds":14.25,"removed":[],"errors":[],"interrupted":false,)"
     R"("warnings":[]})";
 
-TEST_F(CodeIndexStepTest, RunsOnTheBuildsFolderWithThePhonesBinary) {
+TEST_F(CodeIndexStepTest, RunsThePhonesBinaryOnTheNewestBuild) {
   ready();
-  const Argv argv = {(path_ / CodeIndexStep::kPhoneBinary).string(), "index",
-                     "--build", "build"};
+  // No --build: codeindex takes the newest compile database.
+  const Argv argv = {(path_ / CodeIndexStep::kPhoneBinary).string(), "index"};
   EXPECT_CALL(runner_, capture(argv))
       .WillOnce(
           Return(said(std::format("[1/3] src/a.cpp 4.1 s\n{}\n", kReport))));
@@ -91,8 +89,7 @@ TEST_F(CodeIndexStepTest, RunsOnTheBuildsFolderWithThePhonesBinary) {
 
 TEST_F(CodeIndexStepTest, ThePcsBinaryOnAPc) {
   ready(CodeIndexStep::kPcBinary);
-  const Argv argv = {(path_ / CodeIndexStep::kPcBinary).string(), "index",
-                     "--build", "build"};
+  const Argv argv = {(path_ / CodeIndexStep::kPcBinary).string(), "index"};
   EXPECT_CALL(runner_, capture(argv))
       .WillOnce(Return(said(std::string(kReport))));
   CodeIndexStep(runner_, path_, true).run(kApk);
@@ -109,8 +106,7 @@ TEST_F(CodeIndexStepTest, NeverRunsWhereItCantHelp) {
   EXPECT_EQ(step.skip_reason(kApk),
             "no index yet: the first one is by hand (codeindex index)");
   touch(CodeIndexStep::kDatabase);
-  EXPECT_EQ(step.skip_reason(kApk), "no build/clangd/compile_commands.json");
-  touch("build/clangd/compile_commands.json");
+  EXPECT_EQ(step.skip_reason(kApk), std::nullopt);
   EXPECT_EQ(step.skip_reason(kTermux), "not an APK build");
   EXPECT_EQ(step.skip_reason(kCloud), "a cloud build");
 }

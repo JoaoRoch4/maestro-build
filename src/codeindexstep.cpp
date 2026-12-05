@@ -64,11 +64,6 @@ std::optional<std::string> CodeIndexStep::skip_reason(
   if (!fs::is_regular_file(project_ / kDatabase, error)) {
     return "no index yet: the first one is by hand (codeindex index)";
   }
-  const fs::path commands =
-      project_ / target.build_dir / "clangd" / "compile_commands.json";
-  if (!fs::is_regular_file(commands, error)) {
-    return std::format("no {}/clangd/compile_commands.json", target.build_dir);
-  }
   return std::nullopt;
 }
 
@@ -76,8 +71,10 @@ std::string CodeIndexStep::run(const Target& target) {
   if (auto why = skip_reason(target)) {
     return std::format("codeindex: not updated: {}", *why);
   }
-  const std::vector<std::string> argv = {binary().string(), "index", "--build",
-                                         target.build_dir};
+  // No --build: codeindex takes the build whose compile database is the
+  // newest (build/build-*/clangd since OwlView's build/ folder of
+  // 2026-12-03), which is this one's.
+  const std::vector<std::string> argv = {binary().string(), "index"};
   auto done = runner_.capture(argv);
   if (!done) return std::format("codeindex: didn't start: {}", done.error());
   return summary(*done);

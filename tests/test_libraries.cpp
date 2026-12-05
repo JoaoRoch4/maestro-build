@@ -63,21 +63,3 @@ TEST_CASE("cpp-httplib is built on OpenSSL", "[libraries]") {
   const httplib::Client client("https://127.0.0.1:1");
   CHECK(client.is_valid());
 }
-
-TEST_CASE("QuickJS evaluates modern JavaScript", "[libraries]") {
-  const std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> runtime(
-      JS_NewRuntime(), &JS_FreeRuntime);
-  REQUIRE(runtime);
-  const std::unique_ptr<JSContext, decltype(&JS_FreeContext)> context(
-      JS_NewContext(runtime.get()), &JS_FreeContext);
-  REQUIRE(context);
-  // JS_Eval wants the code followed by a NUL, which a literal has.
-  constexpr std::string_view kCode = "[1, 2, 3].map((n) => n * 2).at(-1)";
-  const JSValue value = JS_Eval(context.get(), kCode.data(), kCode.size(),
-                                "<test>", JS_EVAL_TYPE_GLOBAL);
-  int32_t result = 0;
-  const int status = JS_ToInt32(context.get(), &result, value);
-  JS_FreeValue(context.get(), value);
-  CHECK(status == 0);
-  CHECK(result == 6);
-}

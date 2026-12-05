@@ -1,8 +1,9 @@
 name: typescript
 
 # src/ts (the user, 2026-12-05: "adiciona o typescript no projeto"): its
-# types, its tests, and the committed dist/ as tsc makes it, which maestro
-# will run in quickjs-ng; OwlView's tests.yml checks its src/ts the same way
+# types, its tests, and the committed dist/ as tsc makes it, which the phone
+# runs on Termux's Node ("usa o npm mesmo"); OwlView's tests.yml checks its
+# src/ts the same way
 # (its protocol job). A workflow of its own, with its own paths: a change
 # only here never starts maestro.yml's build in termux-docker. Locally, in
 # the container: cd src/ts && npm ci && npm run check && npm test.
@@ -39,7 +40,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Types (TypeScript 7, strict; the build's ES2023 without Node)
+      - name: Types (TypeScript 7, strict; the build's ES2023 for Node)
         run: npm run -s check
 
       - name: dist/ is what tsc makes of the .mts files

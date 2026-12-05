@@ -44,10 +44,9 @@ find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(libgit2 CONFIG REQUIRED)
 # For agents (the same day: "ponte de debug pra agentes igual no owlview e
 # mcp"): an HTTP server and client on OpenSSL (cpp-httplib, whose target
-# defines CPPHTTPLIB_OPENSSL_SUPPORT), and a JavaScript engine for src/ts's
-# tsc output (quickjs-ng: its package exports the target qjs, no namespace).
+# defines CPPHTTPLIB_OPENSSL_SUPPORT). src/ts's TypeScript runs on Termux's
+# Node, not in maestro ("usa o npm mesmo").
 find_package(httplib CONFIG REQUIRED)
-find_package(qjs CONFIG REQUIRED)
 find_package(Catch2 3 CONFIG REQUIRED)
 # Beside Catch2, for what runs git, gh and the steps against a fake Runner
 # (the user, 2026-12-01): GoogleTest with gmock.
@@ -69,7 +68,7 @@ target_include_directories(maestro_pch SYSTEM INTERFACE
 target_link_libraries(maestro_pch INTERFACE reflectcpp::reflectcpp fmt::fmt
   utf8cpp::utf8cpp indicators::indicators ftxui::screen ftxui::dom
   ftxui::component ssh OpenSSL::SSL OpenSSL::Crypto CURL::libcurl
-  unofficial::sqlite3::sqlite3 libgit2::libgit2package httplib::httplib qjs)
+  unofficial::sqlite3::sqlite3 libgit2::libgit2package httplib::httplib)
 # Without the PCH's timestamp in it, ccache can reuse the objects built with it
 # (its documentation asks for this with clang); it also needs the presets'
 # CCACHE_SLOPPINESS, as the app's build does.

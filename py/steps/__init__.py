@@ -130,8 +130,8 @@ arquivo"; one buildApk.py until that morning, then modules of functions):
   and its logs) is C++: `maestro step target <preset>`;
 - the phone is C++: `maestro step install` (adb), `battery`,
   `free-memory`;
-- checks/: Job, CompileCommand, Sources, ToolRunner, CppChecks, QmlLint,
-  PyrightCheck, CheckOptions, Lint;
+- checks/: CheckOptions (what the command line asks; the checks are
+  `maestro step lint` and `maestro step pyright`);
 - common.py: what every class uses (Failure, running a command, the
   timed step, Termux's paths, the free memory), plain functions.
 buildapk/build_elf.py compiles it all into buildApk-termux.

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 
-from .job import OUTPUTS
+# The readable outputs, in order (their files: src/cppchecks.h).
+OUTPUTS = ("ast", "ir", "asm")
+
+CHECK_JOBS = 3  # Files at once at most (--jobs sets it; src/cppchecks.h).
 
 
 class CheckOptions:

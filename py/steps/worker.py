@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from .boost import Boost
-from .checks import CheckOptions, Lint
+from .checks import CheckOptions
 from .common import JDK, PREFIX, TERMUX_HOME, Failure, maestro_step, on_pc
 from .gradle import INFO_GRADLE, VERBOSE_GRADLE, Gradle
 from .runlog import RunLog
@@ -214,7 +214,19 @@ class Worker:
                 not self.gradle_stopped):
             Gradle(target).stop()
             self.gradle_stopped = True
-        Lint(self.args, target).run()
+        # qmllint, the C++ checks and outputs, Doxygen: src/lintstep.cpp.
+        args, options = self.args, CheckOptions(self.args)
+        if not (options.on or options.outputs or args.doc):
+            return
+        maestro_step("lint", target.preset,
+                     *(["--check"] if options.on else []),
+                     *(["--qml"] if options.qml else []),
+                     *(f"--{kind}" for kind in options.outputs),
+                     *(["--doc"] if args.doc else []),
+                     *(word for text in (args.only or [])
+                       for word in ("--only", text)),
+                     *(["--only-checks"] if args.check_only else []),
+                     *(["--jobs", str(args.jobs)] if args.jobs else []))
 
     def install_all(self) -> None:
         """Every target's APK signed, then installed; opened only when the

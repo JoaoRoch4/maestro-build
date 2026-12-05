@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from .checks import PyrightCheck
+from .checks import CheckOptions
 from .cloud import CloudBuild
 from .common import (
     Failure, maestro_step, native, on_pc, running_natively, system,
@@ -88,7 +88,10 @@ class Front:
         container's), the cloud's build (gh), and adb (its port prompt
         needs this terminal)."""
         args = self.args
-        PyrightCheck(args).run()
+        # pyright (strict) on the project's Python: src/lintstep.cpp.
+        if (CheckOptions(args).on and not args.unfreeze and
+                CheckOptions(args).python):
+            maestro_step("pyright")
         # gh on either side: Termux has its own since 2026-11-25.
         if args.cloud:
             CloudBuild.build(self.targets)

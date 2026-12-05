@@ -1,6 +1,6 @@
 # Plano: LLVM 23 no proot e no Termux nativo
 
-2026-12-05. Pedido do usuário: "um plano para compilar o llvm 23 no proot e no termux" (a nuvem é outro trabalho, no `JoaoRoch4/termux-llvm`). Nada foi executado ainda: as decisões do fim estão abertas.
+2026-12-05. Pedido do usuário: "um plano para compilar o llvm 23 no proot e no termux" (a nuvem é outro trabalho, no `JoaoRoch4/termux-llvm`). Nada foi executado ainda; as decisões estão no fim.
 
 ## Resumo
 
@@ -35,8 +35,7 @@ A receita roda no Termux nativo, numa janela da sessão tmux, nunca no proot. Ca
 Primeiro o pacote pronto, e só depois a compilação. O Fedora 45 já traz o LLVM 23 (`llvm-libs-23.1.1`, [pacotes do Fedora](https://packages.fedoraproject.org/pkgs/llvm/llvm-libs/fedora-45.html); [mudança LLVM 23](https://fedoraproject.org/wiki/Changes/LLVM-23)). Compilar no proot custa caro: cada processo passa pelo ptrace, e a primeira compilação do WASM do Image Board Helper levou uns 25 min ali contra 12 no nativo.
 
 1. **Ver a versão do Fedora.** `cat /etc/fedora-release` e `dnf list --available 'clang*' 'llvm*'`.
-    - Fedora 45 ou mais novo: `dnf install clang lld clang-tools-extra` (o LLVM 23 vira o do sistema). Parar e perguntar antes, porque isso troca o clangd e o clang-format do proot que o OwlView usa hoje.
-    - Fedora 44 ou mais velho: o 23 não vem no dnf. Ir para o passo 2.
+    - O dnf oferece o 23 como pacote à parte (sem trocar o clang do sistema)? Instalar esse. Senão, ir para o passo 2: o clang do sistema não muda ("deixa os dois").
 2. **Compilar da fonte, só se o dnf não tiver.** Tag `llvmorg-23.1.7` (a mesma versão do Termux), clone raso. Projetos `clang;lld;clang-tools-extra`, runtimes `compiler-rt;libcxx;libcxxabi;libunwind`, alvo `AArch64` só, `Release`, `LLVM_PARALLEL_LINK_JOBS=1`, compilado pelo clang ou GCC do Fedora com `-j 3`. Instala em `~/opt/llvm-23`, sem tocar no `/usr`.
     - Parada: uma etapa leva mais que o dobro do medido no Termux? Parar e perguntar se vale continuar.
 3. **Conferir.** `clang++ --version`, um hello world com a libstdc++ e outro com `-stdlib=libc++`, e o `clangd --check` num fonte do maestro.
@@ -55,11 +54,11 @@ O que este plano não faz, e só faz com um pedido: trocar o `~/llvm-22` ou o ca
 
 O tempo do build inteiro no aparelho é desconhecido. O passo 3 dá a primeira medida, e ela entra no relatório antes do passo 4.
 
-## Decisões abertas
+## Decisões (o usuário, 2026-12-05)
 
-- [ ] Versão: 23.1.7, a mesma da tentativa na nuvem?
-- [ ] Termux: pode rodar o build longo no celular (horas, com ele quente e na tomada)?
-- [ ] Proot: trocar o clang do sistema pelo do dnf, ou instalar à parte em `~/opt/llvm-23`?
-- [ ] Quem executa: o Claude Code local, pelo `native` e uma janela tmux, seguindo este plano passo a passo?
+- Versão: 23.1.7 ("S").
+- Termux: o build longo pode rodar no celular ("Sim").
+- Proot: "Deixa os dois". O clang atual do sistema fica, e o LLVM 23 entra ao lado, em `~/opt/llvm-23` (o dnf só se ele instalar o 23 sem trocar o do sistema).
+- Quem executa: o Claude Code local, pelo `native` ("Native"), seguindo este plano passo a passo, com os pontos de parada.
 
 O que se sabe da receita do LLVM 23 no Termux (o defeito dos builtins, a execução 47543486015) vem da sessão local de 2026-12-05, não de uma página.

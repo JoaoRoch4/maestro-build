@@ -8,54 +8,60 @@ namespace maestro {
 
 namespace {
 
-// targets.py's presets, in its build dirs (the APK's own in build/).
-const Target kApk{"android", "build", "C++, QML, Gradle"};
-const Target kApkMax{"android-max", "build-max", "C++, QML, Gradle"};
+// targets.py's presets, each in its build dir: all of them in build/ since
+// 2026-12-03 (OwlView's CMakePresets.json binaryDir; the user: "crie uma
+// pasta build onde todos os build-* ficam e muda o build comum para
+// build-no-op"), the preset android's being build/build-no-op.
+const Target kApk{"android", "build/build-no-op", "C++, QML, Gradle"};
+const Target kApkMax{"android-max", "build/build-max", "C++, QML, Gradle"};
 // The debuggable APK (-D): the C++ in Debug.
-const Target kApkDebug{"android-debug", "build-debug",
+const Target kApkDebug{"android-debug", "build/build-debug",
                        "C++ (Debug), QML, Gradle", true};
 // A debuggable APK with its C++ optimized and full debug info (-X):
 // com.rocha.owlview.reldebug, a third app beside the other two.
-const Target kApkRelDebug{"android-relwithdebinfo", "build-relwithdebinfo",
-                          "C++ (RelWithDebInfo), QML, Gradle", true,
-                          ".reldebug"};
-const Target kTermux{"termux", "build-termux", "C++, QML"};
-const Target kTermuxMax{"termux-max", "build-termux-max", "C++, QML"};
+const Target kApkRelDebug{
+    "android-relwithdebinfo", "build/build-relwithdebinfo",
+    "C++ (RelWithDebInfo), QML, Gradle", true, ".reldebug"};
+const Target kTermux{"termux", "build/build-termux", "C++, QML"};
+const Target kTermuxMax{"termux-max", "build/build-termux-max", "C++, QML"};
 // -tD and -tX: Termux:X11's Debug and RelWithDebInfo builds.
-const Target kTermuxDebug{"termux-debug", "build-termux-debug",
+const Target kTermuxDebug{"termux-debug", "build/build-termux-debug",
                           "C++ (Debug), QML"};
-const Target kTermuxRelDebug{"termux-reldbg", "build-termux-reldbg",
+const Target kTermuxRelDebug{"termux-reldbg", "build/build-termux-reldbg",
                              "C++ (RelWithDebInfo), QML"};
-const Target kTermuxPreview{"termux-preview", "build-termux-preview",
+const Target kTermuxPreview{"termux-preview", "build/build-termux-preview",
                             "C++, QML"};
 // --cloud: the APK GitHub Actions built (build-apk.yml), its artifact
 // downloaded where unsigned_apk() looks; with -D, -X or --all the
 // debuggable ones too, each from a run with the input variant.
-const Target kCloud{"android-ci-max", "build-cloud", "GitHub Actions", false,
+const Target kCloud{"android-ci-max", "build/build-cloud",
+                    "GitHub Actions", false,
                     ".debug",         "release"};
-const Target kCloudDebug{"android-ci-debug", "build-cloud-debug",
+const Target kCloudDebug{"android-ci-debug", "build/build-cloud-debug",
                          "GitHub Actions",   true,
                          ".debug",           "debug"};
 const Target kCloudRelDebug{"android-ci-relwithdebinfo",
-                            "build-cloud-relwithdebinfo",
+                            "build/build-cloud-relwithdebinfo",
                             "GitHub Actions",
                             true,
                             ".reldebug",
                             "relDbg"};
 // --termux --cloud: the app for Termux:X11 built by build-termux.yml, its
 // executable downloaded into the dir run-termux.sh opens; one per preset.
-const Target kTermuxCloud{"termux",         "build-termux-cloud",
+const Target kTermuxCloud{"termux",         "build/build-termux-cloud",
                           "GitHub Actions", false,
                           ".debug",         "release"};
-const Target kTermuxCloudDebug{"termux-debug",   "build-termux-debug-cloud",
-                               "GitHub Actions", false,
-                               ".debug",         "debug"};
-const Target kTermuxCloudMax{"termux-max",     "build-termux-max-cloud",
+const Target kTermuxCloudDebug{
+    "termux-debug",   "build/build-termux-debug-cloud",
+    "GitHub Actions", false,
+    ".debug",         "debug"};
+const Target kTermuxCloudMax{"termux-max",     "build/build-termux-max-cloud",
                              "GitHub Actions", false,
                              ".debug",         "max"};
-const Target kTermuxCloudRelDebug{"termux-reldbg",  "build-termux-reldbg-cloud",
-                                  "GitHub Actions", false,
-                                  ".debug",         "relDbg"};
+const Target kTermuxCloudRelDebug{
+    "termux-reldbg",  "build/build-termux-reldbg-cloud",
+    "GitHub Actions", false,
+    ".debug",         "relDbg"};
 
 // for_here(): on the PC, an APK's preset is its pc-* twin, in the same dir.
 Target for_here(Target target, bool on_pc) {

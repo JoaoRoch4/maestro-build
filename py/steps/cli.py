@@ -17,13 +17,15 @@ from .targets import (
 USAGE = """\
 examples:
   ./buildApk.py                     build, sign, install, open the APK
-  ./buildApk.py -x                  the same with ThinLTO and -O3 (build-max/)
+  ./buildApk.py -x                  the same with ThinLTO and -O3
+                                    (build/build-max/)
   ./buildApk.py -xC                 -x, checked before installing (-C)
   ./buildApk.py -D                  the debuggable APK (…debug, debug key,
-                                    C++ in Debug, build-debug/), beside the app
+                                    C++ in Debug, build/build-debug/),
+                                    beside the app
   ./buildApk.py -X                  the same debuggable APK, its C++ optimized
                                     with debug info (RelWithDebInfo,
-                                    build-relwithdebinfo/)
+                                    build/build-relwithdebinfo/)
   ./buildApk.py -bxl                -x, no boost (-b), then follow the log (-l)
   ./buildApk.py -xw                 -x, the browsers and YouTube left running
                                     (-w)
@@ -34,7 +36,8 @@ examples:
   ./buildApk.py -xn                 build and sign only, no install
   ./buildApk.py -xj2                two jobs at once, compile and checks
   ./buildApk.py -xad                also the ASTs as text and the API docs
-  ./buildApk.py -xk                 only the checks, on build-max/ as it is
+  ./buildApk.py -xk                 only the checks, on build/build-max/ as
+                                    it is
   ./buildApk.py -xka -o ytdlp       only src/ytdlp.cpp: its checks and AST
   ./buildApk.py -xkNa -o ytdlp      only its AST, no checks (-N)
   ./buildApk.py -tl                 for Termux:X11, then follow its log
@@ -100,11 +103,11 @@ install, open
 ./buildApk.py --usage shows examples and every letter.""")
     flag = parser.add_argument
     flag("-t", "--termux", action="store_true",
-         help="build for Termux:X11 (preset termux, in build-termux/) and "
-         "open it there, instead of the APK")
+         help="build for Termux:X11 (preset termux, in build/build-termux/) "
+         "and open it there, instead of the APK")
     flag("-x", "--max-optimization", action="store_true",
          help="build with ThinLTO and -O3 (presets android-max and "
-         "termux-max, in build-max/ and build-termux-max/)")
+         "termux-max, in build/build-max/ and build/build-termux-max/)")
     flag("-c", "--clean", action="store_true",
          help="delete the build dir first, for a full rebuild")
     flag("-n", "--no-install", action="store_true",
@@ -185,14 +188,14 @@ install, open
          help="the debuggable APK instead of the app: package "
          "com.rocha.owlview.debug, \"OwlView (debug)\", signed "
          "with the debug key, its C++ in Debug with full debug info (preset "
-         "android-debug, in build-debug/), installed beside the app with "
-         "data of its own; with --termux, Termux:X11's Debug build "
+         "android-debug, in build/build-debug/), installed beside the app "
+         "with data of its own; with --termux, Termux:X11's Debug build "
          "(termux-debug)")
     flag("-X", "--rel-with-deb-info", action="store_true",
          help="the debuggable APK as --debuggable makes it (package "
          "com.rocha.owlview.debug, the debug key, beside the app), "
          "its C++ at -O2 with full debug info (RelWithDebInfo, preset "
-         "android-relwithdebinfo, in build-relwithdebinfo/), package "
+         "android-relwithdebinfo, in build/build-relwithdebinfo/), package "
          "com.rocha.owlview.reldebug; with --termux, Termux:X11's "
          "RelWithDebInfo build (termux-reldbg)")
     flag("-A", "--all", action="store_true",
@@ -203,9 +206,9 @@ install, open
          "none opened; with --cloud the three built by GitHub Actions at "
          "once")
     flag("-O", "--opt-off", action="store_true",
-         help="with --all, the app at its plain preset (android, in build/) "
-         "instead of --max-optimization's: quicker to build, slower on the "
-         "phone")
+         help="with --all, the app at its plain preset (android, in "
+         "build/build-no-op/) instead of --max-optimization's: quicker to "
+         "build, slower on the phone")
     flag("-K", "--stop", action="store_true",
          help="stop the newest run still going (its worker, ninja, the "
          "compilers and the check tools), the boost undone")

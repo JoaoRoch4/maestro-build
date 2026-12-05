@@ -20,6 +20,19 @@ TERMUX_LOG = Path(f"{PREFIX}/tmp/qtmediaplayer.log")
 PREVIEW_LOG = Path(f"{PREFIX}/tmp/qmlpreview.log")  # qml-preview.sh's.
 
 
+# Every build dir lives in build/ (the user's request, 2026-12-03: "crie uma
+# pasta build onde todos os build-* ficam e muda o build comum para
+# build-no-op"), the cloud's too (build/build-ci, build/build-linux-ci): the
+# preset android's (pc-android's on the PC) is build/build-no-op, every
+# other preset's build/build-<name>, as CMakePresets.json's binaryDir.
+BUILD_ROOT = Path("build")
+
+
+def build_dir(name: str) -> Path:
+    """A build dir by its name (build-max), in BUILD_ROOT."""
+    return BUILD_ROOT / name
+
+
 # What a preset's values take from the environment (the presets pc-*).
 ENV_MACRO = re.compile(r"\$env\{(\w+)\}")
 
@@ -127,6 +140,16 @@ class Target:
                              for name, value in resolved[key].items()}
         return resolved
 
+    def vcpkg_root(self) -> Path | None:
+        """The vcpkg of its toolchain (CMAKE_TOOLCHAIN_FILE is
+        <vcpkg>/scripts/buildsystems/vcpkg.cmake); None without one."""
+        toolchain = self.configure_preset()["cacheVariables"].get(
+            "CMAKE_TOOLCHAIN_FILE")
+        if not isinstance(toolchain, str) or not toolchain.endswith(
+                "vcpkg.cmake"):
+            return None
+        return Path(toolchain).parents[2]
+
     def cached(self, name: str) -> str | None:
         """A variable's value in its CMake cache; None without one."""
         if not self.cache.exists():
@@ -138,58 +161,60 @@ class Target:
         return None
 
 
-APK = Target("android", Path("build"), "C++, QML, Gradle")
+APK = Target("android", build_dir("build-no-op"), "C++, QML, Gradle")
 
 
-TERMUX = Target("termux", Path("build-termux"), "C++, QML")
+TERMUX = Target("termux", build_dir("build-termux"), "C++, QML")
 
 
-APK_MAX = Target("android-max", Path("build-max"), "C++, QML, Gradle")
+APK_MAX = Target("android-max", build_dir("build-max"), "C++, QML, Gradle")
 
 
-# The debuggable APK (-D): the C++ in Debug, in build-debug/.
-APK_DEBUG = Target("android-debug", Path("build-debug"), "C++ (Debug), QML, "
-                   "Gradle", debuggable=True)
+# The debuggable APK (-D): the C++ in Debug, in build/build-debug/.
+APK_DEBUG = Target("android-debug", build_dir("build-debug"),
+                   "C++ (Debug), QML, Gradle", debuggable=True)
 
 
 # A debuggable APK with its C++ optimized and full debug info (-X), in
-# build-relwithdebinfo/: com.rocha.owlview.reldebug (.relDbg until OwlView),
-# a third app beside the other two (2026-11-20).
-APK_RELDEBUG = Target("android-relwithdebinfo", Path("build-relwithdebinfo"),
+# build/build-relwithdebinfo/: com.rocha.owlview.reldebug (.relDbg until
+# OwlView), a third app beside the other two (2026-11-20).
+APK_RELDEBUG = Target("android-relwithdebinfo",
+                      build_dir("build-relwithdebinfo"),
                       "C++ (RelWithDebInfo), QML, Gradle", debuggable=True,
                       suffix=".reldebug")
 
 
-TERMUX_MAX = Target("termux-max", Path("build-termux-max"), "C++, QML")
+TERMUX_MAX = Target("termux-max", build_dir("build-termux-max"), "C++, QML")
 
 
 # -tD and -tX (2026-11-20): Termux:X11's Debug and RelWithDebInfo builds.
-TERMUX_DEBUG = Target("termux-debug", Path("build-termux-debug"),
+TERMUX_DEBUG = Target("termux-debug", build_dir("build-termux-debug"),
                       "C++ (Debug), QML")
 
 
-TERMUX_RELDEBUG = Target("termux-reldbg", Path("build-termux-reldbg"),
+TERMUX_RELDEBUG = Target("termux-reldbg", build_dir("build-termux-reldbg"),
                          "C++ (RelWithDebInfo), QML")
 
 
-TERMUX_PREVIEW = Target("termux-preview", Path("build-termux-preview"),
+TERMUX_PREVIEW = Target("termux-preview", build_dir("build-termux-preview"),
                         "C++, QML")
 
 
 # On the PC (on_pc()): the same four APKs from the presets pc-*, in the same
 # build dirs (the PC's own checkout).
-PC_APK = Target("pc-android", Path("build"), "C++, QML, Gradle")
+PC_APK = Target("pc-android", build_dir("build-no-op"), "C++, QML, Gradle")
 
 
-PC_APK_MAX = Target("pc-android-max", Path("build-max"), "C++, QML, Gradle")
+PC_APK_MAX = Target("pc-android-max", build_dir("build-max"),
+                    "C++, QML, Gradle")
 
 
-PC_APK_DEBUG = Target("pc-android-debug", Path("build-debug"),
+PC_APK_DEBUG = Target("pc-android-debug", build_dir("build-debug"),
                       "C++ (Debug), QML, Gradle", debuggable=True)
 
 
 PC_APK_RELDEBUG = Target("pc-android-relwithdebinfo",
-                         Path("build-relwithdebinfo"),
+                         build_dir("build-relwithdebinfo"),
                          "C++ (RelWithDebInfo), QML, Gradle", debuggable=True,
                          suffix=".reldebug")
 
@@ -205,39 +230,41 @@ def for_here(target: Target) -> Target:
 
 # --cloud: the APK GitHub Actions built (.github/workflows/build-apk.yml), its
 # artifact downloaded where unsigned_apk looks.
-CLOUD = Target("android-ci-max", Path("build-cloud"), "GitHub Actions",
+CLOUD = Target("android-ci-max", build_dir("build-cloud"), "GitHub Actions",
                cloud="release")
 
 
 # --cloud --all: the debuggable APKs too, each from a run with the input
 # variant (presets android-ci-debug and android-ci-relwithdebinfo), signed by
 # Gradle with the runner's debug key and here again with Termux's.
-CLOUD_DEBUG = Target("android-ci-debug", Path("build-cloud-debug"),
+CLOUD_DEBUG = Target("android-ci-debug", build_dir("build-cloud-debug"),
                      "GitHub Actions", debuggable=True, cloud="debug")
 
 
 CLOUD_RELDEBUG = Target("android-ci-relwithdebinfo",
-                        Path("build-cloud-relwithdebinfo"), "GitHub Actions",
+                        build_dir("build-cloud-relwithdebinfo"),
+                        "GitHub Actions",
                         debuggable=True, suffix=".reldebug", cloud="relDbg")
 
 
 # --termux --cloud (2026-11-20): the app for Termux:X11 built by
 # build-termux.yml in termux-docker, its executable downloaded into the build
 # dir run-termux.sh opens; one per termux preset.
-TERMUX_CLOUD = Target("termux", Path("build-termux-cloud"), "GitHub Actions",
-                      cloud="release")
+TERMUX_CLOUD = Target("termux", build_dir("build-termux-cloud"),
+                      "GitHub Actions", cloud="release")
 
 
-TERMUX_CLOUD_DEBUG = Target("termux-debug", Path("build-termux-debug-cloud"),
+TERMUX_CLOUD_DEBUG = Target("termux-debug",
+                            build_dir("build-termux-debug-cloud"),
                             "GitHub Actions", cloud="debug")
 
 
-TERMUX_CLOUD_MAX = Target("termux-max", Path("build-termux-max-cloud"),
+TERMUX_CLOUD_MAX = Target("termux-max", build_dir("build-termux-max-cloud"),
                           "GitHub Actions", cloud="max")
 
 
 TERMUX_CLOUD_RELDEBUG = Target("termux-reldbg",
-                               Path("build-termux-reldbg-cloud"),
+                               build_dir("build-termux-reldbg-cloud"),
                                "GitHub Actions", cloud="relDbg")
 
 

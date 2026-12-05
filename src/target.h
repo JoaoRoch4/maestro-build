@@ -14,6 +14,15 @@
 namespace maestro {
 
 /**
+ * The folder every build dir lives in, the cloud's too (targets.py's
+ * BUILD_ROOT, since 2026-12-03: the user, "crie uma pasta build onde todos
+ * os build-* ficam e muda o build comum para build-no-op").
+ */
+inline constexpr std::string_view kBuildRoot = "build";
+/** The everyday presets' build dir (android, pc-android), in kBuildRoot. */
+inline constexpr std::string_view kEverydayDir = "build-no-op";
+
+/**
  * The release APK (the user's app) or the debuggable one beside it (-D, -X),
  * each with its package, its key and its file. The packages are the
  * project's (read_packages()): the debuggable APK adds a suffix to the app's

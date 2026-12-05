@@ -19,8 +19,8 @@ using enum Stage;
 constexpr auto kOptions = std::to_array<OptionSpec>({
     {'t', "termux", "", false, "", "build for Termux:X11 instead of the APK",
      kOne},
-    {'x', "max-optimization", "", false, "", "ThinLTO and -O3 (build-max/)",
-     kOne},
+    {'x', "max-optimization", "", false, "",
+     "ThinLTO and -O3 (build/build-max/)", kOne},
     {'c', "clean", "", false, "", "delete the build dir first", kOne},
     {'n', "no-install", "", false, "", "stop after signing the APK", kOne},
     {'r', "no-run", "", false, "", "don't open the app after installing", kOne},

@@ -20,6 +20,10 @@ class Host : public MaestroBase {
   static constexpr std::string_view kTermuxPrefix =
       "/data/data/com.termux/files/usr";
 
+  /** Termux's home, where its ~/vcpkg and ~/.gradle are. */
+  static constexpr std::string_view kTermuxHome =
+      "/data/data/com.termux/files/home";
+
   Host();
 
   /**

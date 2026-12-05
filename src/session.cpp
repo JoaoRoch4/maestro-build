@@ -4,13 +4,18 @@
 
 #include <PCH.h>
 
+#include "buildcleanup.h"
+#include "buildlayout.h"
 #include "codeindexstep.h"
 #include "kotlindaemons.h"
 #include "linecolor.h"
 #include "menu_model.h"
 #include "options.h"
+#include "packages.h"
+#include "presets.h"
 #include "process.h"
 #include "project.h"
+#include "readyapk.h"
 #include "runs.h"
 #include "settings.h"
 #include "steps.h"
@@ -166,7 +171,13 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
                  words.empty() ? "build" : shell_join(words));
   }
   record(*project, words);
+  move_build_dirs(*project);
+  // Just before the steps, on the file clock: what they sign is newer.
+  const fs::file_time_type started = fs::file_time_type::clock::now();
   const int code = steps(*project, steps_args(options));
+  if (code == 0 && !options.has("background")) {
+    after_build(*project, options, started);
+  }
   // The code index after a build that went well (CodeIndexStep): a line
   // that says what it did, never the build's exit code. -k builds nothing.
   if (code == 0 && !options.has("check-only")) {
@@ -177,6 +188,75 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   // after a build that went well, as `maestro B ... test` runs it.
   if (code != 0 || !options.has("test-after")) return code;
   return TestRun(runner_, ui_, host_.termux()).run(RunTests{});
+}
+
+void Session::move_build_dirs(const fs::path& project) const {
+  try {
+    for (const std::string& moved : BuildLayout(project).migrate(std::cout)) {
+      std::println("build layout: {}", moved);
+    }
+  } catch (const fs::filesystem_error& error) {
+    // The steps still run: CMake makes each build dir anew where its
+    // preset says.
+    std::println(stderr, "maestro: build layout: {}", error.what());
+  }
+}
+
+void Session::after_build(const fs::path& project, const Options& options,
+                          fs::file_time_type started) const {
+  if (options.has("check-only")) return;
+  const std::vector<Target> targets = targets_for(options, host_.on_pc());
+  // What these say also goes to the run's log, after the steps' lines.
+  std::ostringstream said;
+  // ready-apk/: each APK signed by this run (signing.py's Signer, still
+  // py/'s, signs them; the copy is C++).
+  auto packages = read_packages(project);
+  for (const Target& target : targets) {
+    if (target.is_termux()) continue;
+    std::error_code error;
+    const fs::path signed_apk = project / target.signed_apk();
+    if (!fs::is_regular_file(signed_apk, error) ||
+        fs::last_write_time(signed_apk, error) < started || error) {
+      continue;
+    }
+    if (!packages) {
+      said << std::format("ready-apk: {}\n", packages.error());
+      break;
+    }
+    auto copy = ReadyApk(target, project, *packages).keep();
+    said << (copy ? std::format("ready: {}\n",
+                                fs::relative(*copy, project).string())
+                  : copy.error() + "\n");
+  }
+  // The leftovers: only what a build here leaves (worker.py's clean_up()).
+  if (!options.has("cloud")) {
+    std::set<fs::path> roots;
+    auto presets = Presets::read(project);
+    if (!presets) {
+      said << std::format("cleanup: {}\n", presets.error());
+    } else {
+      for (const Target& target : targets) {
+        auto root = presets->vcpkg_root(target.preset, Presets::process_env);
+        if (root && *root) roots.insert(**root);
+      }
+    }
+    // Termux's ~/.gradle on the phone (seen from the container too).
+    const fs::path home =
+        host_.on_pc() ? fs::path(host_.home()) : fs::path(Host::kTermuxHome);
+    said << "\n==> cleanup\n";
+    const auto begun = std::chrono::steady_clock::now();
+    BuildCleanup({roots.begin(), roots.end()}, home / ".gradle").run(said);
+    const std::chrono::duration<double> took =
+        std::chrono::steady_clock::now() - begun;
+    said << std::format("==> cleanup: {:.1f} s\n", took.count());
+  }
+  const std::string text = said.str();
+  if (text.empty()) return;
+  std::print("{}", text);
+  const std::optional<std::string> named = options.value("log-file");
+  const std::optional<fs::path> log =
+      named ? std::optional<fs::path>(*named) : Runs().newest_log();
+  if (log) std::ofstream(*log, std::ios::app) << text;
 }
 
 int Session::tail() {

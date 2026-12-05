@@ -89,7 +89,8 @@ class Front:
         needs this terminal)."""
         args = self.args
         PyrightCheck(args).run()
-        if args.cloud and not running_natively():
+        # gh on either side: Termux has its own since 2026-11-25.
+        if args.cloud:
             CloudBuild.build(self.targets)
         if not (args.termux or args.no_install or args.unfreeze or
                 args.check_only):

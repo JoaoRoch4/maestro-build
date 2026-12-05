@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 
+from ..common import TERMUX_HOME
 from .job import OUTPUTS, CompileCommand, Job
 
 SOURCES = (".c", ".cc", ".cpp", ".cxx")
@@ -28,6 +29,11 @@ CLANGD_FINDING = re.compile(r"^E\[[^\]]*\] (\[[^\]]+\] Line \d+:.*|.*Failed to "
 
 # clang-tidy and the analyzer: "path:line:col: warning: … [check]".
 COMPILER_FINDING = re.compile(r"^(\S+?:\d+:\d+: (?:warning|error): .*)$", re.M)
+
+
+# The compiler CMake found for a build, in its CMakeCXXCompiler.cmake.
+COMPILER_VERSION = re.compile(
+    r'^set\(CMAKE_CXX_COMPILER_VERSION "(\d+)\.', re.M)
 
 
 class Sources:
@@ -62,6 +68,30 @@ class Sources:
         self.configs = [os.path.join(self.source_dir, name)
                         for name in (".clang-tidy", ".clangd")] + [self.database]
         self._includes: dict[str, list[str]] = {}
+        self.llvm_bin = self._llvm_bin()
+
+    def _llvm_bin(self) -> str | None:
+        """The folder of the clang tools of the build's own compiler, when
+        Termux keeps that LLVM beside its own (~/llvm-<major>): the android
+        presets compile with the NDK's clang swapped for ~/llvm-22's
+        (2026-11-29), and Termux's clang-check 21 can't read the PCH of a
+        clang 22 ("uses a newer format", 2026-12-03). None, and so the
+        tools on PATH, where there is no such folder: the termux presets
+        (Termux's clang), the PC, and once Termux ships that LLVM itself."""
+        made = sorted(Path(self.build_dir, "CMakeFiles").glob(
+            "*/CMakeCXXCompiler.cmake"), key=lambda path: path.stat().st_mtime)
+        if not made:
+            return None
+        version = COMPILER_VERSION.search(made[-1].read_text(errors="replace"))
+        if version is None:
+            return None
+        folder = os.path.join(TERMUX_HOME, f"llvm-{version.group(1)}", "bin")
+        return folder if os.path.isdir(folder) else None
+
+    def tool(self, name: str) -> str:
+        """A clang tool (clangd, clang-tidy, clang-check) by the build's
+        compiler: llvm_bin's, or PATH's."""
+        return os.path.join(self.llvm_bin, name) if self.llvm_bin else name
 
     def rel(self, path: str) -> str:
         return os.path.relpath(path, self.source_dir)
@@ -109,7 +139,8 @@ class Sources:
             if check:
                 work += [
                     Job("clangd", path,
-                        ["clangd", f"--check={path}", "--check-locations=false",
+                        [self.tool("clangd"), f"--check={path}",
+                         "--check-locations=false",
                          f"--compile-commands-dir={self.clangd_dir}"],
                         directory, None),
                     # Without clang-analyzer-*: clang-check --analyze below
@@ -117,19 +148,22 @@ class Sources:
                     # finding from clang-tidy (2026-10-25); twice cost about
                     # a third of the checks' time.
                     Job("clang-tidy", path,
-                        ["clang-tidy", "--quiet", "--checks=-clang-analyzer-*",
+                        [self.tool("clang-tidy"), "--quiet",
+                         "--checks=-clang-analyzer-*",
                          "-p", self.clangd_dir, path],
                         directory, None),
                     # The analyzer's report as text: no .plist files.
                     Job("clang-check", path,
-                        ["clang-check", "--analyze", "-p", self.clangd_dir,
+                        [self.tool("clang-check"), "--analyze", "-p",
+                         self.clangd_dir,
                          "--extra-arg=-Xclang",
                          "--extra-arg=-analyzer-output=text", path],
                         None, None),
                 ]
             compile_args = CompileCommand(entry).without_output()
             commands = {
-                "ast": ["clang-check", "--ast-dump", "-p", self.clangd_dir,
+                "ast": [self.tool("clang-check"), "--ast-dump", "-p",
+                        self.clangd_dir,
                         "--extra-arg=-fno-color-diagnostics", path],
                 "ir": [*compile_args, "-S", "-emit-llvm", "-o", "-"],
                 "asm": [*compile_args, "-S", "-fno-lto", "-o", "-"],
@@ -140,7 +174,8 @@ class Sources:
                 work.append(Job(kind, path, commands[kind], directory, out))
         if check:
             work += [Job("clangd", path,
-                         ["clangd", f"--check={path}", "--check-locations=false",
+                         [self.tool("clangd"), f"--check={path}",
+                          "--check-locations=false",
                           f"--compile-commands-dir={self.clangd_dir}"],
                          self.source_dir, None)
                      for path in self.headers]

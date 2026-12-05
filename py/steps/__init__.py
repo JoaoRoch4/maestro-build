@@ -1,7 +1,7 @@
 """Builds the APK from the C++ and QML sources and updates it on the phone.
 
 With --termux it builds the app for Termux:X11 instead (preset termux, in
-build-termux/: Termux's own Qt, as a Linux app) and opens it there with
+build/build-termux/: Termux's own Qt, as a Linux app) and opens it there with
 run-termux.sh; sign and install don't apply.
 
 Steps, each timed:
@@ -18,7 +18,8 @@ Steps, each timed:
   vcpkg      vcpkg.json's libraries, built by Termux's vcpkg for the preset's
              triplet (arm64-android36 with the NDK; arm64-termux for --termux)
              into <build dir>/vcpkg_installed, when the manifest or the preset
-             changed since the last install.
+             changed since the last install; each port's buildtrees/ and
+             packages/ emptied once installed (--clean-*-after-build).
              The preset's toolchain (vcpkg.cmake) runs the same install at
              every CMake run, but only into a log file: here it shows, and
              CMake then finds everything installed;
@@ -56,18 +57,24 @@ Steps, each timed:
              the script stops;
   open       am start; with --termux, run-termux.sh on Termux:X11.
 
+After them, in maestro's C++ (src/session.cpp), once a followed run went
+well: each APK it signed copied to ready-apk/ (src/readyapk.cpp) and the
+build's leftovers removed (src/buildcleanup.cpp). Before them, the build
+dirs of the old layout moved into build/ (src/buildlayout.cpp).
+
 With --rel-with-deb-info (-X) it builds a debuggable APK of its own
 (com.rocha.owlview.reldebug, .relDbg from 2026-11-20 until OwlView; the debug
 key, beside the app and --debuggable's) from the preset
 android-relwithdebinfo: the C++ at -O2 with full debug info, in
-build-relwithdebinfo/. CMakeLists.txt names its package for Gradle, whose
+build/build-relwithdebinfo/. CMakeLists.txt names its package for Gradle, whose
 debug build type makes both debuggable APKs.
 
 With --termux, --debuggable (-tD) and --rel-with-deb-info (-tX) pick
 Termux:X11's Debug and RelWithDebInfo builds (presets termux-debug and
 termux-reldbg); with --cloud (-tg, -tDg, -txg, -tXg) GitHub Actions builds
 one of the four in termux-docker on an arm64 runner (build-termux.yml), and
-its executable lands in build-termux[-<preset>]-cloud/, opened from there.
+its executable lands in build/build-termux[-<preset>]-cloud/, opened from
+there.
 
 With --all (-A) it makes every version, three apps side by side: the app,
 --debuggable's and --rel-with-deb-info's, each signed with its key and
@@ -76,9 +83,9 @@ at once (build-apk.yml's input variant: release, debug, relDbg). With
 --termux, Termux's four builds, none opened (-tAg: the four from the cloud).
 
 With --max-optimization it builds from the presets android-max or termux-max
-(ThinLTO, -O3, tuned for the phone's cores) in build-max/ or
-build-termux-max/, leaving the everyday build dir and its compile database
-alone; the first such build compiles everything.
+(ThinLTO, -O3, tuned for the phone's cores) in build/build-max/ or
+build/build-termux-max/, leaving the everyday build dir (build/build-no-op/)
+and its compile database alone; the first such build compiles everything.
 
 All of it runs in native Termux. Started in the Fedora container, it connects
 adb there first (the port prompt needs this terminal; the connection, made on
@@ -93,7 +100,7 @@ with the presets pc-*, without the battery check or the boost; on Windows
 With --cloud the phone doesn't build: GitHub Actions does
 (.github/workflows/build-apk.yml, preset android-ci), and this script, in the
 container where gh is, waits for the run of GitHub's main, downloads its
-unsigned APK into build-cloud/, then signs it on the phone with the release
+unsigned APK into build/build-cloud/, then signs it on the phone with the release
 key, installs and opens it.
 
 Every run's whole output also goes to logs/buildApk-<preset>-<date>.log (the

@@ -17,6 +17,7 @@
 #include "kotlindaemons.h"
 #include "linecolor.h"
 #include "lintstep.h"
+#include "mcp.h"
 #include "menu_model.h"
 #include "options.h"
 #include "packages.h"
@@ -208,6 +209,8 @@ int Session::run_one(const Simple& command) {
     case Word::kStop:
     case Word::kUnfreeze:
       break;
+    case Word::kMcp:
+      return mcp();
   }
   auto project = enter_project();
   if (!project) return fail(project.error());
@@ -572,6 +575,24 @@ int Session::tail() {
     return 0;
   }
   return *code;
+}
+
+int Session::mcp() {
+  // The protocol keeps the real stdout; maestro's own lines (a project
+  // remembered the first time) go to stderr from now on, out of its way.
+  const int protocol = ::dup(STDOUT_FILENO);
+  if (protocol < 0 || ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
+    return fail(std::format("mcp: no stdout: {}", std::strerror(errno)));
+  }
+  McpServer server(runner_, self_path(), [this] { return enter_project(); });
+  return server.serve(std::cin, [protocol](std::string_view text) {
+    while (!text.empty()) {
+      const ssize_t wrote = ::write(protocol, text.data(), text.size());
+      if (wrote < 0 && errno == EINTR) continue;
+      if (wrote <= 0) return;
+      text.remove_prefix(static_cast<std::size_t>(wrote));
+    }
+  });
 }
 
 int Session::stop() {

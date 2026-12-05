@@ -9,6 +9,23 @@
         "--script",
         "../OwlView/buildmcp/server.py"
       ]
+    },
+    "maestro-standalone": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--script",
+        "maestromcp/server.py"
+      ]
+    },
+    "maestro": {
+      "type": "stdio",
+      "command": "maestro",
+      "args": [
+        "mcp"
+      ]
     }
   }
 }

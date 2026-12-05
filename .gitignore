@@ -11,3 +11,6 @@ node_modules/
 # Emacs: a buffer's lock link and its autosave.
 .#*
 \#*#
+# maestromcp: the self-builds' logs, and Python's caches.
+/logs/
+__pycache__/

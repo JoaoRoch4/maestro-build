@@ -33,6 +33,7 @@ constexpr auto kWords = std::to_array<NamedWord>({
     {"tail", Word::kTail},
     {"stop", Word::kStop},
     {"unfreeze", Word::kUnfreeze},
+    {"mcp", Word::kMcp},
 });
 
 std::optional<Word> word_of(std::string_view arg) {

@@ -33,12 +33,14 @@ native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -
 
 - **Um teste só:** cada tag do Catch2 é um label do ctest (`ctest --test-dir build-termux -L options`); os do GoogleTest têm o label `gtest`; `-R <regex>` filtra pelo nome. Direto: `build-termux/maestro_tests "[menu]"` ou `build-termux/maestro_gtests --gtest_filter='TestRunCloud.*'`. São binários do Bionic: rode-os pelo `native`.
 - **Dois executáveis de teste, cada um com o seu `main`:** `maestro_tests` (Catch2, `tests/test_*.cpp`, a lógica pura) e `maestro_gtests` (GoogleTest com gmock, `tests/gtest_*.cpp`, o que roda programas contra um `Runner` falso). Um arquivo de teste novo entra na lista dele no `CMakeLists.txt`, assim como um `.cpp` novo em `src/`.
-- **A nuvem** (preset `ci`, `.github/workflows/maestro.yml`) compila no Ubuntu com o clang 22 e a **libstdc++**, e só roda num push para a `main` (ou à mão): os PRs não passam por ela.
-- **libc++ ≠ libstdc++:** um build verde no CI não garante o do celular. Já aconteceu de só a libc++ falhar:
+- **A nuvem** (preset `ci`, `.github/workflows/maestro.yml`) usa as ferramentas do celular, como os workflows do OwlView: o clang 22 do apt.llvm.org (o celular usa o `~/llvm-22`) sobre a **libc++ 21**, a mesma versão da do Termux, e as bibliotecas do vcpkg compiladas pelo clang 21, como o clang do Termux as compila lá (`triplets/`: o triplet `x64-linux-libcxx21` e o `libcxx21.cmake`, que aponta qualquer clang para os headers e a biblioteca da libc++ 21). Um passo confere que o `_LIBCPP_VERSION` é 210000.
+  - Ela só roda num push para a `main` (ou à mão, `gh workflow run maestro.yml --ref <branch>`): os PRs não passam por ela.
+  - **Os caches são o que a deixa rápida:** os `.deb` do apt, o ccache e as bibliotecas do vcpkg pelos hashes ABI, cada um podado pelo `.github/prune-caches.sh`. Mudar uma ferramenta muda o prefixo das chaves (hoje `x64-linux-libcxx21-clang22`), sempre nos três lugares de cada cache: o `key`, o `restore-keys` e o argumento do `prune-caches.sh`.
+- **Erros que só a libc++ dá** (até 2026-12-05 a nuvem usava a libstdc++, e estes chegaram à `main`):
   - o `rep` do `std::filesystem::file_time_type` é `__int128`, e o `std::to_string`/`std::format` de um `.count()` dele não compila: converta antes com `duration_cast<std::chrono::nanoseconds>`;
-  - a libc++ 22 não tem o `std::chrono::clock_cast`: use `fs::file_time_type::clock::to_sys(...)`.
+  - a libc++ 21 do Termux não tem o `std::chrono::clock_cast`: use `fs::file_time_type::clock::to_sys(...)`.
 
-  Antes de dar por pronto um trabalho que mexa em `<chrono>`, `<filesystem>` ou `<format>`, compile no Termux.
+  A nuvem não é o Bionic: antes de dar por pronto um trabalho que mexa em `<chrono>`, `<filesystem>` ou `<format>`, compile no Termux também.
 - **Estilo e clangd:** o `.clang-format` é um `-dump-config` do estilo Google (o hook formata o que o Claude edita). O `.clangd` aponta para `build-termux/`, cujos caminhos `/data/data/com.termux/…` também existem no container.
 
 ## Arquitetura

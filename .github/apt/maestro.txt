@@ -3,3 +3,6 @@ ninja-build ccache
 # clang 22 from apt.llvm.org (.github/llvm-apt.sh adds it), as the phone's
 # ~/llvm-22.
 clang-22
+# And the phone's other half (triplets/): clang 21, as Termux's, for vcpkg's
+# libraries, and libc++ 21, Termux's C++ library, for those and maestro.
+clang-21 libc++-21-dev libc++abi-21-dev

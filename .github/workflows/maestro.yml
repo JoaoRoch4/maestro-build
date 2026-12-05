@@ -1,9 +1,13 @@
 name: maestro
 
 # maestro (OwlView's buildApk.py in C++, with a menu for the arrow keys and
-# touch) built and tested in the cloud: clang 22 from apt.llvm.org, as the
-# phone's ~/llvm-22; vcpkg at the phone's commit (.github/vcpkg-commit); the
-# Catch2 and GoogleTest tests through ctest, 4 jobs. On
+# touch) built and tested in the cloud on the phone's own tools, as OwlView's
+# workflows (the user, 2026-12-05): clang 22 from apt.llvm.org, as the
+# phone's ~/llvm-22, on libc++ 21, Termux's C++ library, with vcpkg's
+# libraries built by clang 21, as Termux's clang builds them there
+# (triplets/); vcpkg at the phone's commit (.github/vcpkg-commit); the
+# Catch2 and GoogleTest tests through ctest, 4 jobs. Until then the runner's
+# libstdc++, and two errors only libc++ gives reached main. On
 # the phone: the preset termux, through `native`:
 #   native sh -c 'cmake --preset termux && cmake --build --preset termux'
 # A repository of its own since 2026-12-03, public: the runners are free and
@@ -19,6 +23,7 @@ on:
       - 'CMakePresets.json'
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
+      - 'triplets/**'
       - '.github/**'
 
 concurrency:
@@ -46,6 +51,11 @@ jobs:
       - name: LLVM's apt repository (clang 22)
         run: .github/llvm-apt.sh 22
 
+      # clang 21 and libc++ 21 (triplets/libcxx21.cmake): only the source;
+      # CC and CXX stay clang 22's.
+      - name: LLVM's apt repository (clang 21 and libc++ 21)
+        run: .github/llvm-apt.sh 21 --no-env
+
       - name: Ubuntu packages' cache
         id: apt-cache
         uses: actions/cache/restore@v6
@@ -67,9 +77,12 @@ jobs:
           path: ${{ runner.temp }}/apt-debs
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
-      # <print> needs libstdc++ 14: the GCC whose library clang picked.
-      - name: The compiler and its C++ library
-        run: clang++-22 -v -x c++ -fsyntax-only /dev/null 2>&1 | grep -E 'clang version|Selected GCC'
+      # The phone's two compilers: clang 22 for maestro, clang 21 for vcpkg's
+      # libraries. Their C++ library is checked after the configure.
+      - name: The compilers
+        run: |
+          clang++-22 --version | head -n 1
+          clang++-21 --version | head -n 1
 
       - name: ccache's settings
         run: |
@@ -86,8 +99,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/ccache
-          key: ccache-maestro-x64-linux-clang22-${{ github.run_id }}
-          restore-keys: ccache-maestro-x64-linux-clang22-
+          key: ccache-maestro-x64-linux-libcxx21-clang22-${{ github.run_id }}
+          restore-keys: ccache-maestro-x64-linux-libcxx21-clang22-
 
       # At the phone's commit (.github/vcpkg-commit), which is also
       # vcpkg-configuration.json's baseline.
@@ -106,8 +119,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: vcpkg-archives
-          key: vcpkg-maestro-x64-linux-clang22-newest
-          restore-keys: vcpkg-maestro-x64-linux-clang22-
+          key: vcpkg-maestro-x64-linux-libcxx21-clang22-newest
+          restore-keys: vcpkg-maestro-x64-linux-libcxx21-clang22-
 
       - name: Configure
         id: configure
@@ -128,7 +141,7 @@ jobs:
             grep -qxF "$(basename "$zip" .zip)" <<< "$abis" || rm -- "$zip"
           done
           du -sh vcpkg-archives
-          echo "key=vcpkg-maestro-x64-linux-clang22-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "key=vcpkg-maestro-x64-linux-libcxx21-clang22-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Save vcpkg's binary cache
         if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
@@ -137,11 +150,24 @@ jobs:
           path: vcpkg-archives
           key: ${{ steps.abi.outputs.key }}
 
-      - name: Prune the old vcpkg-maestro-x64-linux-clang22-*
+      - name: Prune the old vcpkg-maestro-x64-linux-libcxx21-clang22-*
         if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/prune-caches.sh vcpkg-maestro-x64-linux-clang22- "${{ steps.abi.outputs.key }}"
+        run: .github/prune-caches.sh vcpkg-maestro-x64-linux-libcxx21-clang22- "${{ steps.abi.outputs.key }}"
+
+      # maestro's flags (triplets/libcxx21.cmake, in the cache) take clang 22
+      # to libc++ 21's headers, as Termux's clang 22 takes Termux's: not
+      # libc++ 22's, nor the runner's libstdc++.
+      - name: libc++ 21, as the phone's
+        run: |
+          flags=$(sed -n 's/^CMAKE_CXX_FLAGS:STRING=//p' build-ci/CMakeCache.txt)
+          echo "CMAKE_CXX_FLAGS: $flags"
+          # shellcheck disable=SC2086 # The flags are words.
+          version=$(echo '#include <version>' | clang++-22 $flags -dM -E -x c++ - |
+            sed -n 's/^#define _LIBCPP_VERSION //p')
+          echo "_LIBCPP_VERSION: ${version:-none}"
+          test "$version" = 210000
 
       - name: Build
         id: build
@@ -157,13 +183,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/ccache
-          key: ccache-maestro-x64-linux-clang22-${{ github.run_id }}
+          key: ccache-maestro-x64-linux-libcxx21-clang22-${{ github.run_id }}
 
-      - name: Prune the old ccache-maestro-x64-linux-clang22-*
+      - name: Prune the old ccache-maestro-x64-linux-libcxx21-clang22-*
         if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/prune-caches.sh ccache-maestro-x64-linux-clang22- "ccache-maestro-x64-linux-clang22-${{ github.run_id }}"
+        run: .github/prune-caches.sh ccache-maestro-x64-linux-libcxx21-clang22- "ccache-maestro-x64-linux-libcxx21-clang22-${{ github.run_id }}"
 
       - name: Tests
         timeout-minutes: 10

@@ -25,7 +25,7 @@
         },
         {
             "name": "ci",
-            "displayName": "maestro in the cloud (.github/workflows/maestro.yml), clang 22 from apt.llvm.org",
+            "displayName": "maestro in the cloud (.github/workflows/maestro.yml), as the phone: clang 22 from apt.llvm.org on libc++ 21, vcpkg's libraries with clang 21 (triplets/)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build-ci",
             "environment": {
@@ -37,7 +37,9 @@
                 "CMAKE_CXX_COMPILER": "clang++-22",
                 "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
                 "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
-                "VCPKG_TARGET_TRIPLET": "x64-linux"
+                "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/triplets/libcxx21.cmake",
+                "VCPKG_TARGET_TRIPLET": "x64-linux-libcxx21",
+                "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets"
             }
         }
     ],

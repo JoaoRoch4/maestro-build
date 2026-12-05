@@ -268,8 +268,8 @@ void GradleStep::summary(std::ostream& out,
     const std::optional<fs::path> log = newest_daemon_log();
     std::error_code error;
     const bool fresh =
-        // file_clock::to_sys, not std::chrono::clock_cast: libc++ 22 still
-        // lacks clock_cast (libstdc++ has it).
+        // file_clock::to_sys, not std::chrono::clock_cast: Termux's libc++
+        // 21 lacks clock_cast (libstdc++ has it).
         log && fs::file_time_type::clock::to_sys(
                    fs::last_write_time(*log, error)) >= since;
     if (!fresh) {

@@ -79,6 +79,7 @@ add_library(maestro_core STATIC
   src/menu_model.cpp
   src/options.cpp
   src/packages.cpp
+  src/phone.cpp
   src/presets.cpp
   src/process.cpp
   src/project.cpp
@@ -156,6 +157,7 @@ target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
                                             Catch2::Catch2WithMain)
 add_executable(maestro_gtests
   tests/gtest_cmakestep.cpp
+  tests/gtest_phone.cpp
   tests/gtest_signstep.cpp
   tests/gtest_codeindexstep.cpp
   tests/gtest_testrun.cpp

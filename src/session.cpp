@@ -15,6 +15,7 @@
 #include "menu_model.h"
 #include "options.h"
 #include "packages.h"
+#include "phone.h"
 #include "presets.h"
 #include "process.h"
 #include "project.h"
@@ -166,7 +167,9 @@ int Session::run_one(const Simple& command) {
 int Session::run_one(const StepRun& command) {
   constexpr std::string_view kUsage =
       "maestro step vcpkg <preset> | target <preset> [--clean] [--jobs N] "
-      "[--verbose] | gradle-stop <preset> | sign <preset>";
+      "[--verbose] | gradle-stop <preset> | sign <preset> | install <preset> "
+      "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
+      "--log-only]";
   auto project = enter_project();
   if (!project) return fail(project.error());
   if (command.args.empty()) return fail(std::format("no preset: {}", kUsage));
@@ -189,6 +192,48 @@ int Session::run_one(const StepRun& command) {
         build_jobs(on_pc, available_mb(), std::thread::hardware_concurrency());
     code = VcpkgStep(runner_, *project, *presets, !on_pc, through_native)
                .run(preset, Presets::process_env, jobs, std::cout);
+  } else if (command.name == "install") {
+    const std::optional<Target> target = target_named(preset, /*cloud=*/true);
+    if (!target || !target->uses_gradle()) {
+      return fail(std::format("no APK with the preset {}", preset));
+    }
+    InstallRequest request;
+    for (std::size_t i = 1; i < command.args.size(); ++i) {
+      const std::string& arg = command.args[i];
+      if (arg == "--no-prompt") {
+        request.prompt = false;
+      } else if (arg == "--open") {
+        request.open = true;
+      } else if (arg == "--log") {
+        request.log = true;
+      } else if (arg == "--connect-only") {
+        request.connect_only = true;
+      } else if (arg == "--log-only") {
+        request.log_only = true;
+      } else if (arg == "--port" && i + 1 < command.args.size()) {
+        request.port = command.args[++i];
+      } else {
+        return fail(std::format("{} is not the step's: {}", arg, kUsage));
+      }
+    }
+    auto packages = read_packages(*project);
+    if (!packages) return fail(packages.error());
+    const Variant variant = target->variant();
+    // The port typed on this terminal, when there is one to ask on.
+    Adb::Ask ask;
+    if (isatty(STDIN_FILENO) == 1) {
+      ask = []() -> std::optional<std::string> {
+        std::string line;
+        if (!std::getline(std::cin, line)) return std::nullopt;
+        return line;
+      };
+    }
+    code = InstallStep(runner_, PhoneAccess{on_pc, through_native}, std::cout,
+                       std::move(ask))
+                   .run(target->signed_apk(), variant.package(*packages),
+                        variant.activity(*packages), request)
+               ? 0
+               : 1;
   } else if (command.name == "sign") {
     // A cloud APK is signed here too.
     const std::optional<Target> target = target_named(preset, /*cloud=*/true);

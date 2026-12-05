@@ -160,15 +160,19 @@ def load_pc_environment() -> None:
              os.environ.get("PATH", "")])
 
 
-def maestro_step(*args: str) -> None:
+def maestro_step(*args: str, terminal: bool = False) -> None:
     """A step that is maestro's C++ now (`maestro step <name> <args…>`):
     maestro handed its own path over (MAESTRO_BIN), and the step prints
-    itself, its output streamed to the run's log as any other."""
+    itself, its output streamed to the run's log as any other. terminal:
+    on this terminal instead (the front's adb prompt)."""
     maestro = os.environ.get("MAESTRO_BIN")
     if not maestro:
         raise Failure(f"the step {args[0]} is maestro's C++ now: run the "
                       "build from maestro (no MAESTRO_BIN here)")
-    if stream([maestro, "step", *args])[0] != 0:
+    command = [maestro, "step", *args]
+    code = (subprocess.run(command, check=False).returncode if terminal
+            else stream(command)[0])
+    if code != 0:
         raise Failure(f"maestro step {' '.join(args)} failed (see above)")
 
 

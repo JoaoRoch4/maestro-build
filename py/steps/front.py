@@ -13,10 +13,10 @@ from pathlib import Path
 from .checks import PyrightCheck
 from .cloud import CloudBuild
 from .common import (
-    Failure, native, on_pc, running_natively, system, worker_command,
+    Failure, maestro_step, native, on_pc, running_natively, system,
+    worker_command,
 )
 from .linecolor import LineColor
-from .phone import Adb, Phone
 from .runlog import RunLog
 from .stop import RunStopper
 from .targets import PREVIEW_LOG, TERMUX_LOG, Target
@@ -36,7 +36,7 @@ class Front:
         self.args = args
         self.targets = targets
         self.target = targets[0]
-        self.serial: str | None = None
+        self.connected = False  # adb, before the worker.
 
     def launch(self) -> int:
         """The run; its exit code (the worker's, when it was followed)."""
@@ -94,7 +94,16 @@ class Front:
             CloudBuild.build(self.targets)
         if not (args.termux or args.no_install or args.unfreeze or
                 args.check_only):
-            self.serial = Adb.serial(args.port)
+            # adb connected here, where its port prompt has a terminal
+            # (src/phone.cpp); the worker finds the connection.
+            try:
+                maestro_step("install", self.targets[0].preset,
+                             "--connect-only",
+                             *(["--port", args.port] if args.port else []),
+                             terminal=True)
+                self.connected = True
+            except Failure:
+                self.connected = False
 
     def follow(self, worker: subprocess.Popen[bytes], run_log: Path,
                offset: int) -> int | None:
@@ -150,7 +159,13 @@ class Front:
         """--log: the app's log, after a worker that succeeded."""
         if self.args.termux:
             RunLog.follow(PREVIEW_LOG if self.args.preview else TERMUX_LOG)
-        elif self.serial:
-            Phone(self.serial).follow_log()
+        elif self.connected:
+            try:
+                maestro_step("install", self.targets[0].preset, "--log-only",
+                             terminal=True)
+            except KeyboardInterrupt:
+                print()
+            except Failure as failure:
+                print(f"maestro: {failure}", file=sys.stderr)
         else:
             print("maestro: --log needs adb", file=sys.stderr)

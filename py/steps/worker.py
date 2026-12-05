@@ -11,10 +11,10 @@ from pathlib import Path
 
 from .boost import Boost
 from .checks import CheckOptions, Lint
-from .common import JDK, PREFIX, TERMUX_HOME, Failure, maestro_step, on_pc, step
+from .common import JDK, PREFIX, TERMUX_HOME, Failure, maestro_step, on_pc
 from .freememory import FreeMemory
 from .gradle import INFO_GRADLE, VERBOSE_GRADLE, Gradle
-from .phone import ALERTS, Adb, Battery, Phone, Rish
+from .phone import Battery, Phone
 from .runlog import RunLog
 from .stamped import Stamped, clock, length
 from .targets import PREVIEW_LOG, TERMUX_LOG, Target
@@ -230,25 +230,18 @@ class Worker:
         maestro_step("sign", target.preset)  # src/signstep.cpp
         if args.no_install:
             return
-        serial = Adb.serial(args.port, prompt=not args.native_rerun)
-        if serial is None and not Rish.works():
-            # Not Android's installer: it calls Play Protect.
-            ALERTS.no_access("O APK está pronto, mas não dá para instalar.")
-            if on_pc():
-                raise Failure(
-                    "no adb to install with: give the wireless debugging "
-                    "port (-P PORT, Developer options > Wireless debugging) "
-                    "and run again: what is built stays built")
-            raise Failure(
-                "no adb and no Shizuku to install with. Start Shizuku "
-                "(then `native --adb` finds the wireless debugging port by "
-                "itself) and run again: what is built stays built")
-        phone = Phone(serial)
-        phone.install(target.signed_apk)
-        if open_it and not args.no_run:
-            with step("open"):
-                if not phone.open():
-                    raise Failure("could not open the app")
-        # The front follows it, once the worker is over (see Front).
-        if args.log and not args.native_rerun:
-            phone.follow_log()
+        # adb or rish, install, open and the log: src/phone.cpp. The front
+        # follows the log once the worker is over (see Front), so not in the
+        # native re-run.
+        follow = args.log and not args.native_rerun
+        try:
+            maestro_step("install", target.preset,
+                         *(["--port", args.port] if args.port else []),
+                         *(["--no-prompt"] if args.native_rerun else []),
+                         *(["--open"] if open_it and not args.no_run
+                           else []),
+                         *(["--log"] if follow else []))
+        except KeyboardInterrupt:
+            if not follow:
+                raise
+            print()  # Ctrl+C ends the log, as it always did.

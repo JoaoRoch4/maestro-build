@@ -173,4 +173,14 @@ std::optional<Target> target_named(std::string_view preset, bool cloud) {
   return std::nullopt;
 }
 
+std::optional<Target> cloud_target(std::string_view preset,
+                                   std::string_view cloud) {
+  for (const Target& there :
+       {kCloud, kCloudDebug, kCloudRelDebug, kTermuxCloud, kTermuxCloudDebug,
+        kTermuxCloudMax, kTermuxCloudRelDebug}) {
+    if (there.preset == preset && there.cloud == cloud) return there;
+  }
+  return std::nullopt;
+}
+
 }  // namespace maestro

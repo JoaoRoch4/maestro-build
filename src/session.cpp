@@ -7,6 +7,7 @@
 #include "boost.h"
 #include "buildcleanup.h"
 #include "buildlayout.h"
+#include "cloudstep.h"
 #include "cmakestep.h"
 #include "codeindexstep.h"
 #include "devicesteps.h"
@@ -223,9 +224,29 @@ int Session::run_one(const StepRun& command) {
       "--log-only] | boost [--browsers-on] | unboost | unfreeze | battery "
       "[--force] | free-memory [--browsers-on] | x11 <preset> [--preview] | "
       "lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
-      "[--only TEXT]... [--only-checks] [--jobs N] | pyright";
+      "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
+      "<preset>:<variant>...";
   auto project = enter_project();
   if (!project) return fail(project.error());
+  if (command.name == "cloud") {
+    // Each target as <preset>:<variant>: termux is a preset here and there.
+    std::vector<Target> targets;
+    for (const std::string& arg : command.args) {
+      const auto colon = arg.find(':');
+      const std::optional<Target> target =
+          colon == std::string::npos
+              ? std::nullopt
+              : cloud_target(arg.substr(0, colon), arg.substr(colon + 1));
+      if (!target) {
+        return fail(std::format("no cloud build {}: {}", arg, kUsage));
+      }
+      targets.push_back(*target);
+    }
+    if (targets.empty()) return fail(std::format("no target: {}", kUsage));
+    const bool ok = CloudStep(runner_, *project, std::cout).build(targets);
+    std::cout.flush();
+    return ok ? 0 : 1;
+  }
   if (command.name == "pyright") {
     const bool ok = LintStep::pyright(runner_, *project, std::cout);
     std::cout.flush();

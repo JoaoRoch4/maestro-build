@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 from .checks import CheckOptions
-from .cloud import CloudBuild
 from .common import (
     Failure, maestro_step, native, on_pc, running_natively, system,
     worker_command,
@@ -94,7 +93,10 @@ class Front:
             maestro_step("pyright")
         # gh on either side: Termux has its own since 2026-11-25.
         if args.cloud:
-            CloudBuild.build(self.targets)
+            # Found or started, watched, logged, downloaded:
+            # src/cloudstep.cpp.
+            maestro_step("cloud", *(f"{target.preset}:{target.cloud}"
+                                    for target in self.targets))
         if not (args.termux or args.no_install or args.unfreeze or
                 args.check_only):
             # adb connected here, where its port prompt has a terminal

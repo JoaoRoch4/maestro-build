@@ -139,7 +139,7 @@ class Worker:
             Boost.restore_leftover()
             return
         if args.cloud:
-            # Built and downloaded by the front (CloudBuild).
+            # Built and downloaded by the front (`maestro step cloud`).
             for each in self.targets:
                 wanted = (each.build_dir / "MediaPlayerApp" if each.is_termux
                           else each.unsigned_apk)

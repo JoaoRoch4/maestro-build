@@ -15,11 +15,10 @@ import sys
 import tempfile
 import time
 import unittest
-from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from steps import cloud, runner, stop
+from steps import runner, stop
 from steps.gradle import Gradle
 from steps import cli, common, targets
 from steps.cli import CommandLine, make_parser
@@ -77,41 +76,6 @@ class CommandLineTest(unittest.TestCase):
         args = parser.parse_args(["-xka", "-o", "ytdlp", "-o", "x.py"])
         self.assertEqual(args.only, ["ytdlp", "x.py"])
         self.assertTrue(args.check_only and args.ast)
-
-
-class WatchTest(unittest.TestCase):
-    def test_each_step_once_as_it_ends(self) -> None:
-        def frame(done: int, failed: int = -1) -> list[str]:
-            steps = ["Set up job", "Build", "Upload"]
-            lines = ["Refreshing run status every 15 seconds.\n", "\n",
-                     "* main Build APK · 1\n", "Triggered via push now\n",
-                     "JOBS\n", "* apk (ID 9)\n"]
-            for i, name in enumerate(steps):
-                mark = "✓" if i < done else "X" if i == failed else "*"
-                lines.append(f"  {mark} {name}\n")
-            return lines
-
-        shown: list[str] = []
-        frames = frame(0) + frame(1) + frame(1) + frame(1, failed=1)
-
-        def fake(args: list[str], show: Callable[[str], bool] = lambda _: True,
-                 cwd: Path | None = None) -> tuple[int, list[str]]:
-            del args, cwd
-            for line in frames:
-                if show(line):
-                    shown.append(line)
-            return 1, frames
-
-        with mock.patch.object(cloud, "stream", fake), \
-                mock.patch("builtins.print") as printed:
-            self.assertEqual(cloud.CloudBuild.watch("1"), 1)
-        steps = [str(call.args[0]) for call in printed.call_args_list
-                 if " ✓ " in str(call.args[0]) or " X " in str(call.args[0])]
-        self.assertEqual(len(steps), 2)  # Set up job ✓, Build X: once each.
-        self.assertIn("✓ Set up job", steps[0])
-        self.assertIn("X Build", steps[1])
-        self.assertNotIn("Refreshing run status every 15 seconds.\n", shown)
-        self.assertEqual(shown.count("JOBS\n"), 1)
 
 
 class DetachTest(unittest.TestCase):
@@ -327,22 +291,6 @@ class AllTest(unittest.TestCase):
                     mock.patch("sys.stderr"), self.assertRaises(SystemExit):
                 runner.main(Path.cwd())
 
-    def test_the_cloud_runs_told_apart_by_their_title(self) -> None:
-        runs = [{"databaseId": 1, "displayTitle": "Fix the rail",
-                 "conclusion": "success"},
-                {"databaseId": 2, "displayTitle": "Build APK (debug)",
-                 "conclusion": ""},
-                {"databaseId": 3, "displayTitle": "Build APK (relDbg)",
-                 "conclusion": ""}]
-        for target, wanted in ((CLOUD, 1), (CLOUD_DEBUG, 2),
-                               (CLOUD_RELDEBUG, 3)):
-            self.assertEqual([r["databaseId"] for r in
-                              cloud.CloudBuild.runs_of(target, runs)],
-                             [wanted])
-        self.assertEqual(cloud.CloudBuild.dispatch_inputs(CLOUD), [])
-        self.assertEqual(cloud.CloudBuild.dispatch_inputs(CLOUD_RELDEBUG),
-                         ["-f", "variant=relDbg"])
-
     def test_the_workflow_knows_each_variant(self) -> None:
         root = project_root()
         workflow = (root / ".github/workflows/build-apk.yml").read_text()
@@ -408,16 +356,9 @@ class TermuxTest(unittest.TestCase):
             self.assertEqual(target.workflow, "build-termux.yml")
             self.assertEqual(artifact(target),
                              f"MediaPlayerApp-termux-{cloud_name}")
-            self.assertEqual(cloud.run_title(target),
-                             f"Build Termux ({cloud_name})")
-            self.assertEqual(cloud.CloudBuild.dispatch_inputs(target),
-                             ["-f", f"variant={cloud_name}"])
             self.assertEqual(targets.artifact_file(target).name,
                              f"MediaPlayerApp-{target.preset}.tar.gz")
-        self.assertEqual(cloud.CloudBuild.label(targets.TERMUX_CLOUD_MAX),
-                         "cloud (termux, max)")
-        self.assertEqual(cloud.CloudBuild.label(CLOUD), "cloud")
-        self.assertEqual(cloud.CloudBuild.label(CLOUD_DEBUG), "cloud (debug)")
+        # The runs' titles, inputs and labels: tests/gtest_cloudstep.cpp.
 
     def test_the_debuggable_apks_alone_from_the_cloud(self) -> None:
         self.assertEqual(self.target("-Dg"), CLOUD_DEBUG)

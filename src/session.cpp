@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "codeindexstep.h"
 #include "kotlindaemons.h"
 #include "linecolor.h"
 #include "menu_model.h"
@@ -13,6 +14,7 @@
 #include "runs.h"
 #include "settings.h"
 #include "steps.h"
+#include "target.h"
 #include "testrun.h"
 
 namespace maestro {
@@ -165,6 +167,12 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   }
   record(*project, words);
   const int code = steps(*project, steps_args(options));
+  // The code index after a build that went well (CodeIndexStep): a line
+  // that says what it did, never the build's exit code. -k builds nothing.
+  if (code == 0 && !options.has("check-only")) {
+    ui_.say(CodeIndexStep(runner_, *project, host_.on_pc())
+                .run(target_for(options, host_.on_pc())));
+  }
   // -T (test-after, the word test-after or test in a build): maestro test
   // after a build that went well, as `maestro B ... test` runs it.
   if (code != 0 || !options.has("test-after")) return code;

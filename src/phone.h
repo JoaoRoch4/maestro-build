@@ -189,6 +189,16 @@ class Phone : public MaestroBase {
   std::ostream& out_;
 };
 
+/** A shell command run on the phone as the shell user; what it printed. */
+using PhoneShell = std::function<std::string(const std::string&)>;
+
+/**
+ * The phone's shell for the boost (device.py's Phone.shell()): adb when
+ * connected, else rish, saying adb is down; nullopt with neither. The
+ * shell keeps runner, adb and its serial: it lives no longer than they.
+ */
+std::optional<PhoneShell> phone_shell(Runner& runner, Adb& adb, Alerts& alerts);
+
 /** What `maestro step install` is asked, after the APK is signed. */
 struct InstallRequest {
   std::string port;   /**< --port: wireless debugging's, if given. */

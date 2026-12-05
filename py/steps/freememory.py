@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from .boost import ALWAYS_FREEZE, BROWSERS_ON_ALSO
 from .common import TERMUX_HOME, Failure, stream, step, termux
 
 # The browsers -w leaves running, besides YouTube and YouTube Music: every
-# Firefox and Chrome (FreeMemory.py spares what plays sound by itself).
-BROWSERS = (*ALWAYS_FREEZE, "com.android.chrome")
+# Firefox and Chrome (FreeMemory.py spares what plays sound by itself). The
+# boost's lists (src/boost.h: kAlwaysFreeze, kBrowsersOnAlso) are the same.
+BROWSERS = ("org.mozilla.firefox", "org.mozilla.firefox_beta",
+            "org.mozilla.fenix", "org.mozilla.focus", "com.android.chrome")
+BROWSERS_ON_ALSO = ("com.google.android.youtube",
+                    "com.google.android.apps.youtube.music")
 
 
 class FreeMemory:

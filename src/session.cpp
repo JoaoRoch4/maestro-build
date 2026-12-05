@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "boost.h"
 #include "buildcleanup.h"
 #include "buildlayout.h"
 #include "cmakestep.h"
@@ -31,6 +32,55 @@
 namespace maestro {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+// Where maestro runs, for the phone's commands.
+PhoneAccess phone_access(bool on_pc) {
+#ifdef __ANDROID__
+  return {on_pc, false};  // Termux itself.
+#else
+  return {on_pc, !on_pc};  // The container, around Termux.
+#endif
+}
+
+// The steps boost [--browsers-on], unboost and unfreeze (Boost), in the
+// project at root. Without adb or Shizuku there is no boost, and the build
+// goes on: never a failure.
+int boost_step(Runner& runner, bool on_pc, const fs::path& root,
+               std::string_view name, bool browsers_on) {
+  const PhoneAccess access = phone_access(on_pc);
+  Alerts alerts(runner, access, std::cout);
+  Adb adb(runner, access, alerts, std::cout, {});
+  const std::optional<PhoneShell> shell = phone_shell(runner, adb, alerts);
+  if (!shell) {
+    if (name == "boost") {
+      std::cout << "\n(no adb or Shizuku: building without the boost)\n";
+      alerts.no_access("Compilando sem congelar os outros apps.");
+    }
+    std::cout.flush();
+    return 0;
+  }
+  // The project's app, a prefix that keeps its debuggable ones too; none
+  // in a project with no app to read.
+  std::vector<std::string> own;
+  if (auto packages = read_packages(root)) own.push_back(packages->app);
+  Boost boost(
+      *shell, root, std::move(own), [] { return available_mb(); },
+      [] { return cpu_max_mhz(); },
+      [&runner](int seconds) { runner.sleep(seconds); });
+  if (name == "boost") {
+    boost.boost(browsers_on, std::cout);
+  } else if (name == "unboost") {
+    boost.unboost(std::cout);
+  } else {
+    boost.restore_leftover(std::cout);
+  }
+  std::cout.flush();
+  return 0;
+}
+
+}  // namespace
 
 Session::Session(Host host, Ui& ui, Runner& runner)
     : host_(std::move(host)), ui_(ui), runner_(runner) {
@@ -159,9 +209,8 @@ int Session::run_one(const Simple& command) {
   if (!project) return fail(project.error());
   if (command.word == Word::kTail) return tail();
   if (command.word == Word::kStop) return stop();
-  // unfreeze: py/'s until its stage (the boost) is C++.
-  const std::vector<std::string> unfreeze = {"--unfreeze"};
-  return steps(*project, unfreeze);
+  // unfreeze: a boost a dead run left behind, undone (Boost).
+  return boost_step(runner_, host_.on_pc(), *project, "unfreeze", false);
 }
 
 int Session::run_one(const StepRun& command) {
@@ -169,19 +218,25 @@ int Session::run_one(const StepRun& command) {
       "maestro step vcpkg <preset> | target <preset> [--clean] [--jobs N] "
       "[--verbose] | gradle-stop <preset> | sign <preset> | install <preset> "
       "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
-      "--log-only]";
+      "--log-only] | boost [--browsers-on] | unboost | unfreeze";
   auto project = enter_project();
   if (!project) return fail(project.error());
+  if (command.name == "boost" || command.name == "unboost" ||
+      command.name == "unfreeze") {
+    const bool browsers_on =
+        command.args == std::vector<std::string>{"--browsers-on"};
+    if (!command.args.empty() && !browsers_on) {
+      return fail(std::format("{}: {}", command.args.front(), kUsage));
+    }
+    return boost_step(runner_, host_.on_pc(), *project, command.name,
+                      browsers_on);
+  }
   if (command.args.empty()) return fail(std::format("no preset: {}", kUsage));
   const std::string& preset = command.args.front();
   auto presets = Presets::read(*project);
   if (!presets) return fail(presets.error());
   const bool on_pc = host_.on_pc();
-#ifdef __ANDROID__
-  const bool through_native = false;  // Termux itself.
-#else
-  const bool through_native = !on_pc;  // The container, around Termux.
-#endif
+  const bool through_native = phone_access(on_pc).through_native;
   // Termux's ~/.gradle on the phone (seen from the container too).
   const fs::path gradle_home =
       (on_pc ? fs::path(host_.home()) : fs::path(Host::kTermuxHome)) /

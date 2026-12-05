@@ -14,7 +14,7 @@ from .checks import CheckOptions, Lint
 from .common import JDK, PREFIX, TERMUX_HOME, Failure, maestro_step, on_pc
 from .freememory import FreeMemory
 from .gradle import INFO_GRADLE, VERBOSE_GRADLE, Gradle
-from .phone import Battery, Phone
+from .phone import Battery
 from .runlog import RunLog
 from .stamped import Stamped, clock, length
 from .targets import PREVIEW_LOG, TERMUX_LOG, Target
@@ -139,7 +139,7 @@ class Worker:
         """What the arguments ask, in order."""
         args, target = self.args, self.target
         if args.unfreeze:
-            Boost.restore_leftover(Phone.shell())
+            Boost.restore_leftover()
             return
         if args.cloud:
             # Built and downloaded by the front (CloudBuild).

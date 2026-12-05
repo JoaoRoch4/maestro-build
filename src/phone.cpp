@@ -347,6 +347,20 @@ bool Phone::follow_log() {
   return true;
 }
 
+std::optional<PhoneShell> phone_shell(Runner& runner, Adb& adb,
+                                      Alerts& alerts) {
+  if (const std::optional<std::string> serial = adb.connect()) {
+    return [&runner, &adb, serial = *serial](const std::string& command) {
+      return quiet(runner, 120, adb.command(serial, {"shell", command})).out;
+    };
+  }
+  alerts.no_adb("the boost goes on through rish (Shizuku), if it answers");
+  if (!Rish(runner).works()) return std::nullopt;
+  return [&runner](const std::string& command) {
+    return Rish(runner).run(command);
+  };
+}
+
 InstallStep::InstallStep(Runner& runner, PhoneAccess access, std::ostream& out,
                          Adb::Ask ask)
     : runner_(runner),

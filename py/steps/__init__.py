@@ -117,7 +117,8 @@ arquivo"; one buildApk.py until that morning, then modules of functions):
   stop.py: RunStopper (Ctrl+C and -K: the worker's whole group);
 - targets.py: Target (a preset, its build dir, APK and preset values);
   variant.py: Variant (the app or the debuggable APK beside it);
-- boost.py: Boost (the other apps frozen while building);
+- boost.py: Boost (the `with` around the build; the boost itself is
+  `maestro step boost`);
 - gradle.py: Gradle (the Kotlin daemons and the Gradle clients; stopping
   the daemon is `maestro step gradle-stop`); x11.py: TermuxX11; signing
   the APK is `maestro step sign`; cloud.py: CloudBuild (--cloud);
@@ -126,7 +127,7 @@ arquivo"; one buildApk.py until that morning, then modules of functions):
   LineColor (the screen's colors: each line's time since the one before,
   and its kind); the build itself (clean, vcpkg, configure, the APK step
   and its logs) is C++: `maestro step target <preset>`;
-- phone/: Battery, Adb, Rish, Alerts, Phone;
+- phone/: Battery (adb and the install are `maestro step install`);
 - checks/: Job, CompileCommand, Sources, ToolRunner, CppChecks, QmlLint,
   PyrightCheck, CheckOptions, Lint;
 - common.py: what every class uses (Failure, running a command, the

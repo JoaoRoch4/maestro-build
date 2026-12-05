@@ -22,7 +22,6 @@ from unittest import mock
 
 from steps import cloud, runner, stop
 from steps.gradle import Gradle
-from steps.boost import KEEP_PREFIXES, Boost
 from steps.checks import Job, Sources, ToolRunner, check_jobs, cpp
 from steps.checks.astdump import AstDump
 from steps import cli, common, targets
@@ -216,20 +215,6 @@ class VariantTest(unittest.TestCase):
         self.assertNotEqual(APK.signed_apk.name, APK_DEBUG.signed_apk.name)
         self.assertIn("/debug/", str(APK_DEBUG.unsigned_apk))
         self.assertIn("/release/", str(APK.unsigned_apk))
-
-    def test_the_boost_never_freezes_either_app(self) -> None:
-        """The app before OwlView (com.example.qtmediaplayer) stays installed
-        beside it, with the user's playlists: a build freezes neither, nor
-        the project's own app and its debuggable ones."""
-        self.assertIn("com.example.qtmediaplayer", KEEP_PREFIXES)
-        apps = {"com.rocha.owlview", "com.rocha.owlview.debug", "com.game"}
-        with fake_project():
-            self.assertEqual(Boost.own(), ("com.rocha.owlview",))
-            self.assertEqual(Boost.to_freeze(apps, apps, set(), Boost.own()),
-                             ["com.game"])
-        # A project with no app to read keeps nothing of its own.
-        with fake_project({"README.md": ""}):
-            self.assertEqual(Boost.own(), ())
 
     def test_its_preset_is_a_debug_build(self) -> None:
         cwd = os.getcwd()

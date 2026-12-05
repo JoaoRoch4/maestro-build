@@ -69,6 +69,18 @@ class Session : public Reporter {
   // said through the Ui, so it can run while the menu is on the screen.
   void stop_idle_kotlin() const;
 
+  // Before a build: the build dirs of the layout before 2026-12-03 moved
+  // into build/ (BuildLayout), once.
+  void move_build_dirs(const std::filesystem::path& project) const;
+  // After a build that went well and was followed to its end (not
+  // --background, whose worker still runs): each APK it signed copied to
+  // ready-apk/ (ReadyApk), then the build's leftovers removed
+  // (BuildCleanup), unless it built nothing here (the cloud, -k). started:
+  // when the steps began, so an APK signed by an earlier run isn't copied
+  // again.
+  void after_build(const std::filesystem::path& project, const Options& options,
+                   std::filesystem::file_time_type started) const;
+
   // Every build here and the last one anywhere, for again -C and -L.
   void record(const std::filesystem::path& project,
               const std::vector<std::string>& words) const;

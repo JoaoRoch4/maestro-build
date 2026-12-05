@@ -64,6 +64,8 @@ endif()
 
 # Everything without a terminal or a phone: the program and the tests link it.
 add_library(maestro_core STATIC
+  src/buildcleanup.cpp
+  src/buildlayout.cpp
   src/codeindexstep.cpp
   src/commands.cpp
   src/host.cpp
@@ -71,8 +73,11 @@ add_library(maestro_core STATIC
   src/linecolor.cpp
   src/menu_model.cpp
   src/options.cpp
+  src/packages.cpp
+  src/presets.cpp
   src/process.cpp
   src/project.cpp
+  src/readyapk.cpp
   src/reporter.cpp
   src/runs.cpp
   src/settings.cpp
@@ -130,6 +135,8 @@ enable_testing()
 set(MAESTRO_TEST_LIBS maestro_app maestro_tls_align Catch2::Catch2
                       GTest::gtest GTest::gmock)
 add_executable(maestro_tests
+  tests/test_buildcleanup.cpp
+  tests/test_buildlayout.cpp
   tests/test_kotlindaemons.cpp
   tests/test_linecolor.cpp
   tests/test_menu.cpp

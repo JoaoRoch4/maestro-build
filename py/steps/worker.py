@@ -144,13 +144,14 @@ class Worker:
             Boost.restore_leftover(Phone.shell())
             return
         if args.cloud:
-            # Built and downloaded on the container's side (CloudBuild).
+            # Built and downloaded by the front (CloudBuild).
             for each in self.targets:
                 wanted = (each.build_dir / "MediaPlayerApp" if each.is_termux
                           else each.unsigned_apk)
                 if not wanted.exists():
-                    raise Failure(f"no cloud build ({wanted}): run it from "
-                                  "the container, where gh is")
+                    raise Failure(f"no cloud build ({wanted}): the front "
+                                  "downloads it (maestro -g, not the worker "
+                                  "alone)")
             if args.termux:
                 self.open_termux()
             else:

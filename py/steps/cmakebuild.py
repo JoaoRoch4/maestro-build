@@ -61,7 +61,7 @@ class CMakeBuild:
             # Everything but unitybuild/: the unity blocks and their compile
             # times (cmake/unity_blocks.py), so the clean build packs the same
             # blocks and ccache finds them (the user, 2026-11-23: "guarda
-            # dentro da pasta de build tipo build-max/unitybuild").
+            # dentro da pasta de build tipo build/build-max/unitybuild").
             command = native("find", str(folder), "-mindepth", "1",
                              "-maxdepth", "1", "!", "-name", KEEP_ON_CLEAN,
                              "-exec", "rm", "-rf", "{}", "+")
@@ -75,8 +75,10 @@ class CMakeBuild:
         target = self.target
         settings = target.configure_preset()
         variables = settings["cacheVariables"]
-        # CMAKE_TOOLCHAIN_FILE is <vcpkg>/scripts/buildsystems/vcpkg.cmake.
-        root = Path(variables["CMAKE_TOOLCHAIN_FILE"]).parents[2]
+        root = target.vcpkg_root()
+        if root is None:
+            raise Failure(f"preset {target.preset}: its CMAKE_TOOLCHAIN_FILE "
+                          "is not vcpkg's vcpkg.cmake")
         vcpkg = root / "vcpkg"
         triplet = variables["VCPKG_TARGET_TRIPLET"]
         host = variables["VCPKG_HOST_TRIPLET"]
@@ -118,6 +120,12 @@ class CMakeBuild:
                 *(f"--overlay-triplets={folder}" for folder in overlays),
                 *(f"--overlay-ports={folder}" for folder in ports),
                 "--x-wait-for-lock",
+                # Each port's buildtrees/ and packages/ emptied once it is
+                # installed, restored from the binary cache too (1.4 GB of
+                # packages/ for android-max, 2026-12-04); downloads/ stays,
+                # and a port that fails keeps its logs.
+                "--clean-buildtrees-after-build",
+                "--clean-packages-after-build",
                 f"--x-install-root={target.vcpkg_installed}"))
             if code != 0:
                 raise Failure("vcpkg install failed (see the output above)")

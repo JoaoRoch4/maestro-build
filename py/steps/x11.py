@@ -13,8 +13,8 @@ class TermuxX11:
 
     @staticmethod
     def open(build_dir: Path, preview: bool = False) -> None:
-        """build_dir: the folder the build just went to (build-termux,
-        build-termux-max), which run-termux.sh opens."""
+        """build_dir: the folder the build just went to (build/build-termux,
+        build/build-termux-max), which run-termux.sh opens."""
         script = "qml-preview.sh" if preview else "run-termux.sh"
         with step("open on Termux:X11"):
             command = native("env", f"MEDIAPLAYER_BUILD={build_dir}", "sh", script)

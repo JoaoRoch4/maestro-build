@@ -137,53 +137,54 @@ TEST_CASE("the preset the options name", "[options]") {
     REQUIRE_FALSE(check(options, on_pc).has_value());
     return target_for(options, on_pc);
   };
-  // The app's own build/ (buildapk/targets.py's APK): maestro has a name of
-  // its own, so the build-standard/ of 2026-11-17 never came.
-  CHECK(target({}) == Target{"android", "build", "C++, QML, Gradle"});
+  // Every build dir in build/ (buildapk/targets.py's BUILD_ROOT, since
+  // 2026-12-03); the everyday one is build/build-no-op.
+  CHECK(target({}) ==
+        Target{"android", "build/build-no-op", "C++, QML, Gradle"});
   CHECK(target({"-x"}).preset == "android-max");
-  CHECK(target({"-x"}).build_dir == "build-max");
+  CHECK(target({"-x"}).build_dir == "build/build-max");
   CHECK(target({"-t"}).preset == "termux");
-  CHECK(target({"-tx"}).build_dir == "build-termux-max");
+  CHECK(target({"-tx"}).build_dir == "build/build-termux-max");
   CHECK(target({"-p"}).preset == "termux-preview");
-  CHECK(target({"-D"}) == Target{"android-debug", "build-debug",
+  CHECK(target({"-D"}) == Target{"android-debug", "build/build-debug",
                                  "C++ (Debug), QML, Gradle", true});
   CHECK(target({"-X"}) ==
-        Target{"android-relwithdebinfo", "build-relwithdebinfo",
+        Target{"android-relwithdebinfo", "build/build-relwithdebinfo",
                "C++ (RelWithDebInfo), QML, Gradle", true, ".reldebug"});
   CHECK(target({"-tD"}) ==
-        Target{"termux-debug", "build-termux-debug", "C++ (Debug), QML"});
-  CHECK(target({"-tX"}) == Target{"termux-reldbg", "build-termux-reldbg",
+        Target{"termux-debug", "build/build-termux-debug", "C++ (Debug), QML"});
+  CHECK(target({"-tX"}) == Target{"termux-reldbg", "build/build-termux-reldbg",
                                   "C++ (RelWithDebInfo), QML"});
-  CHECK(target({"-g"}) == Target{"android-ci-max", "build-cloud",
+  CHECK(target({"-g"}) == Target{"android-ci-max", "build/build-cloud",
                                  "GitHub Actions", false, ".debug", "release"});
-  CHECK(target({"-gD"}) == Target{"android-ci-debug", "build-cloud-debug",
+  CHECK(target({"-gD"}) == Target{"android-ci-debug", "build/build-cloud-debug",
                                   "GitHub Actions", true, ".debug", "debug"});
   CHECK(target({"-gX"}) ==
-        Target{"android-ci-relwithdebinfo", "build-cloud-relwithdebinfo",
+        Target{"android-ci-relwithdebinfo", "build/build-cloud-relwithdebinfo",
                "GitHub Actions", true, ".reldebug", "relDbg"});
-  CHECK(target({"-tg"}) == Target{"termux", "build-termux-cloud",
+  CHECK(target({"-tg"}) == Target{"termux", "build/build-termux-cloud",
                                   "GitHub Actions", false, ".debug",
                                   "release"});
-  CHECK(target({"-tgx"}).build_dir == "build-termux-max-cloud");
-  CHECK(target({"-tgD"}).build_dir == "build-termux-debug-cloud");
+  CHECK(target({"-tgx"}).build_dir == "build/build-termux-max-cloud");
+  CHECK(target({"-tgD"}).build_dir == "build/build-termux-debug-cloud");
   CHECK(target({"-tgX"}).cloud == "relDbg");
   CHECK(target({"-x"}, true).preset == "pc-android-max");
   CHECK(target({"-X"}, true).preset == "pc-android-relwithdebinfo");
-  CHECK(target({}, true).build_dir == "build");
+  CHECK(target({}, true).build_dir == "build/build-no-op");
   CHECK(target({"-t"}).uses_gradle() == false);
   CHECK(target({"-t"}).is_termux());
   CHECK(target({"-tg"}).is_termux());
   CHECK_FALSE(target({"-g"}).is_termux());
   CHECK(target({}).unsigned_apk() ==
-        "build/android-build/build/outputs/apk/release/"
+        "build/build-no-op/android-build/build/outputs/apk/release/"
         "android-build-release-unsigned.apk");
   CHECK(target({"-D"}).unsigned_apk() ==
-        "build-debug/android-build/build/outputs/apk/debug/"
+        "build/build-debug/android-build/build/outputs/apk/debug/"
         "android-build-debug.apk");
   CHECK(target({}).signed_apk() ==
-        "build/android-build/MediaPlayerApp-signed.apk");
+        "build/build-no-op/android-build/MediaPlayerApp-signed.apk");
   CHECK(target({"-X"}).signed_apk() ==
-        "build-relwithdebinfo/android-build/"
+        "build/build-relwithdebinfo/android-build/"
         "MediaPlayerApp-reldebug-signed.apk");
 }
 
@@ -219,7 +220,7 @@ TEST_CASE("all (--all): every version, in cli.py's order", "[options]") {
   Options options = parsed({"-Atg"});
   REQUIRE_FALSE(check(options, false).has_value());
   CHECK(targets_for(options, false).back().build_dir ==
-        "build-termux-reldbg-cloud");
+        "build/build-termux-reldbg-cloud");
 }
 
 TEST_CASE("the variant: the app, or the debuggable APK beside it",

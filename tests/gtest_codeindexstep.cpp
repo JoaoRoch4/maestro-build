@@ -65,9 +65,10 @@ class CodeIndexStepTest : public testing::Test {
   StrictMock<FakeRunner> runner_;
 };
 
-const Target kApk{"android", "build", "C++, QML, Gradle"};
-const Target kTermux{"termux", "build-termux", "C++, QML"};
-const Target kCloud{"android-ci-max", "build-cloud", "GitHub Actions", false,
+const Target kApk{"android", "build/build-no-op", "C++, QML, Gradle"};
+const Target kTermux{"termux", "build/build-termux", "C++, QML"};
+const Target kCloud{"android-ci-max", "build/build-cloud",
+                    "GitHub Actions", false,
                     ".debug",         "max"};
 
 constexpr std::string_view kReport =

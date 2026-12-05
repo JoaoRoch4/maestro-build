@@ -84,14 +84,14 @@ class CloudBuild:
         Actions (its workflow): every run found or started first, so they
         build at once, then each watched to its end and its artifact
         downloaded: an APK where unsigned_apk looks (the phone signs it), or
-        the Termux executable into its build dir. Runs in the container,
-        where gh is."""
+        the Termux executable into its build dir. Runs in the front, in
+        the container or in Termux: both have gh, logged in."""
         if shutil.which("gh") is None:
             raise Failure("--cloud needs gh (GitHub's CLI), logged in")
         remote = cls.commit()
         found = [(target, cls.run(target, remote)) for target in targets]
         for target, run_id in found:
-            cls.finish(target, run_id)
+            cls.finish(target, run_id, remote)
 
     @classmethod
     def commit(cls) -> str:
@@ -155,8 +155,10 @@ class CloudBuild:
         return run_id
 
     @classmethod
-    def finish(cls, target: Target, run_id: str) -> None:
-        """The run watched to its end, its log kept, its APK downloaded."""
+    def finish(cls, target: Target, run_id: str, remote: str) -> None:
+        """The run watched to its end, its log kept, its APK downloaded,
+        with the version of the commit it built (remote's VERSION) beside
+        it, for maestro's copy in ready-apk/ (src/readyapk.cpp)."""
         label = cls.label(target)
         with step(f"{label}: the build"):
             watched = cls.watch(run_id)
@@ -175,6 +177,9 @@ class CloudBuild:
                 raise Failure(f"couldn't download {name} of run {run_id}")
             if not file.exists():
                 raise Failure(f"no {file.name} in the artifact")
+            if version := cls.git_out("show", f"{remote}:VERSION"):
+                (target.build_dir / "VERSION").write_text(
+                    version.strip() + "\n", encoding="utf-8")
             size_mb = file.stat().st_size / 1e6
             if target.is_termux:
                 # The executable alone (build.sh): where run-termux.sh looks.

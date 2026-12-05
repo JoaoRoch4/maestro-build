@@ -160,10 +160,8 @@
 #include <curl/curl.h>  // IWYU pragma: export
 #include <git2.h>       // IWYU pragma: export
 #include <sqlite3.h>    // IWYU pragma: export
-// For agents: an HTTP server and client (cpp-httplib, on OpenSSL) and a
-// JavaScript engine for src/ts's tsc output (quickjs-ng).
+// For agents: an HTTP server and client (cpp-httplib, on OpenSSL).
 #include <httplib.h>  // IWYU pragma: export
-#include <quickjs.h>  // IWYU pragma: export
 
 // The tests' frameworks, only in the test programs (MAESTRO_PCH_TESTS):
 // Catch2, and GoogleTest with gmock beside it (MAESTRO_WITH_GTEST; both

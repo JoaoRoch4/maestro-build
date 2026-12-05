@@ -1,8 +1,8 @@
 // maestro's exit codes as an agent reads them (src/reporter.h, src/main.cpp):
 // what a debug bridge or an MCP server will say of a run. The first module of
 // src/ts (the user, 2026-12-05: "adiciona o typescript no projeto"), built as
-// OwlView's: tsc's output in dist/ is committed, so maestro's build needs no
-// Node, and quickjs-ng (vcpkg.json) is the engine to run it in maestro.
+// OwlView's: tsc's output in dist/ is committed, and the phone runs it on
+// Termux's Node ("usa o npm mesmo"), with no tsc there.
 
 /** argparse's code for arguments maestro refuses (Reporter::kRefused). */
 export const REFUSED = 2

@@ -21,7 +21,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
-      # src/ts has typescript.yml (until maestro embeds its dist/).
+      # src/ts has typescript.yml: it runs on Node, not in maestro.
       - '!src/ts/**'
       - 'tests/**'
       - 'CMakeLists.txt'
@@ -29,7 +29,6 @@ on:
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
       - 'triplets/**'
-      - 'ports/**'
       - '.github/**'
 
 concurrency:

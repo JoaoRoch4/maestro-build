@@ -5,8 +5,10 @@
 #include <PCH.h>
 
 #include "host.h"
+#include "process.h"
 #include "queries.h"
 #include "session.h"
+#include "ui.h"
 
 namespace maestro {
 
@@ -31,7 +33,12 @@ int Maestro::run() const noexcept {
 int Maestro::run_args(std::vector<std::string> args) const {
   const Host host;
   if (const std::optional<int> code = Queries(host).answer(args)) return *code;
-  Session session(host);
+  // The terminal's threads (the menu and the questions on one std::jthread,
+  // the spinner on another) live as long as the session; this thread does
+  // the work.
+  TerminalUi ui;
+  SystemRunner runner;
+  Session session(host, ui, runner);
   return session.run_line(std::move(args));
 }
 

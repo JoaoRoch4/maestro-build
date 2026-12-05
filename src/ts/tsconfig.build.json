@@ -1,14 +1,14 @@
 {
-  // dist/, which maestro will run in quickjs-ng (vcpkg.json): ES2023, which
-  // quickjs-ng implements, and no Node types, so nothing an engine without
-  // Node lacks (Buffer, process, the node: modules) type-checks.
+  // dist/, which the phone runs on Termux's Node (the user, 2026-12-05: "usa
+  // o npm mesmo"), committed so it needs no tsc there: ES2023, with Node's
+  // types.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "target": "es2023",
     "lib": ["es2023"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    "types": [],
+    "types": ["node"],
     "noEmit": false,
     // A module importing './x.mts' (what Node runs in the tests) names
     // './x.mjs' in its output, the file beside it in dist/.

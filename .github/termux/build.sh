@@ -35,8 +35,20 @@ source_dir=$HOME/maestro-build
 cache=$HOME/ci-cache
 
 echo "==> Termux's packages"
-# yes dies of SIGPIPE once pkg is done: not a failure under pipefail.
-(yes || true) | pkg update -o Dpkg::Options::=--force-confnew >/dev/null
+# Termux's origin repository (behind Cloudflare), not a mirror pkg picks at
+# random: a mirror in the middle of its sync failed a run (2026-12-05: "File
+# has unexpected size ... Mirror sync in progress?"). pkg reads the group
+# from chosen_mirrors; a second try covers a hiccup of the origin itself.
+rm -rf "$PREFIX/etc/termux/chosen_mirrors"
+ln -s "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
+for attempt in 1 2 3; do
+  # yes dies of SIGPIPE once pkg is done: not a failure under pipefail.
+  (yes || true) | pkg update -o Dpkg::Options::=--force-confnew >/dev/null &&
+    break
+  [ "$attempt" -lt 3 ] || exit 1
+  echo "pkg update failed: again in 30 s"
+  sleep 30
+done
 grep -v '^#' "$source_dir/.github/termux/packages.txt" | xargs pkg install -y \
   >/dev/null
 clang --version | head -n 1

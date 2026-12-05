@@ -1,64 +1,135 @@
 # CLAUDE.md
 
-Este arquivo orienta o Claude Code (claude.ai/code) ao trabalhar com o código deste repositório.
+O `maestro` é o `buildApk.py` do OwlView reescrito em C++23: compila, assina e instala o APK do projeto lembrado (hoje o `~/projects/OwlView`). Sem argumentos, abre um menu FTXUI (setas e toque). Fala com o adbd por TLS (OpenSSL), sem o binário `adb`. Desde 2026-12-05 é todo C++: não há `py/`, e o maestro **nunca** chama o `./buildApk.py`.
 
-O `maestro` é o `buildApk.py` do OwlView reescrito em C++23. Ele compila, assina e instala o APK do projeto lembrado. Sem argumentos, abre um menu FTXUI que funciona pelas setas e pelo toque. Tem um cliente adb próprio sobre TLS, com OpenSSL. A intenção, as etapas do porte e cada decisão (com o pedido do usuário que a motivou) estão em `docs/design.md`; leia-o antes de mudar o comportamento e atualize-o quando decidir algo. Desde 2026-12-05 tudo é C++: a ponte `py/` saiu, e o maestro **nunca** chama o `./buildApk.py`.
+Fale português com o usuário. Código, comentários e documentação do código em inglês; um comentário que cita um pedido do usuário leva a data e as palavras dele em português. Commits e `docs/design.md` em português.
 
-## O OwlView e o `buildApk.py`
+---
 
-O maestro compila o projeto lembrado, que hoje é o `~/projects/OwlView` (o player Qt Quick `com.rocha.owlview`). Leia o `CLAUDE.md` do OwlView e o `buildapk/CLAUDE.md` dele antes de mexer num passo.
+## Regras duras
 
-- **A referência é o Python do OwlView:** o `buildApk.py` é só o lançador, e o código está no pacote `buildapk/` (uma classe por arquivo: `front.py`, `worker.py`, `boost.py`, `layout.py`, `readyapk.py`, `cleanup.py`, `checks/`, `phone/`…). Cada classe C++ daqui é o porte de um desses arquivos, com a mesma ordem dos passos, as mesmas condições e as mesmas mensagens. O `buildApk.py` continua em uso, e quando ele muda no OwlView (ex.: o layout `build/`, o `ready-apk/` e a limpeza, em 2026-12-03 e 2026-12-04), o maestro porta a mudança. Para saber o que um passo deve fazer, leia o arquivo Python correspondente.
-- **O que o maestro lê do projeto:**
-  - o `CMakePresets.json`, com a herança, pela classe `Presets`: o vcpkg, os triplets, o ambiente e o `binaryDir`;
-  - o `OWL_APP_ID` de `src/core/addresses.h` (`src/packages.cpp`): o pacote que ele instala e abre;
-  - o `VERSION`, que dá o nome do APK em `ready-apk/`;
-  - o `run-termux.sh` e o `qml-preview.sh`, para o Termux:X11;
-  - o `tests/` e a execução `Tests` (`tests.yml`) do GitHub, para o `maestro test`;
-  - o `codeindex/`, para o índice depois de um build bom.
+Cada uma existe porque já custou caro. Na sessão de 2026-12-05 um agente passou horas montando a nuvem num `termux-docker`, deixou a `main` vermelha e o usuário encerrou: "mais atrapalhou do que ajudou".
 
-  As pastas de build ficam em `build/build-<nome>` (a do dia a dia é a `build/build-no-op`), e os logs em `logs/`.
-- **Pastas compartilhadas:** o maestro e o `buildApk.py` usam as mesmas pastas de build, o mesmo vcpkg e o mesmo carimbo `.buildApk-installed`. A limpeza não apaga nada enquanto um `vcpkg` roda, porque o outro pode estar usando.
-- **O `native`** (`~/projects/native-run`): o front lança o worker com ele. O `native` não tem stdin, por isso o menu e os prompts ficam do lado do container. O `native --adb` dá a porta do adb.
-- **Os testes do OwlView rodam na nuvem**, porque no celular são lentos e esquentam o aparelho; por isso `maestro test` usa a nuvem por padrão (`-l` roda local). O `buildmcp/` do OwlView (o MCP `owlview-build`) lê o código 2 de uma recusa.
+1. **Onde se compila de verdade:** no **Termux nativo** do celular (clang 22 do `~/llvm-22` + **libc++** do Termux, preset `termux`) e no workflow `maestro.yml`. O proot Fedora serve para editar, ler e rodar o menu; o build vai pelo `native` (`native sh -c "…"`). Um build no proot, com a libstdc++ do Fedora, **não prova** que compila no celular.
+2. **Nada de plataforma de build nova sem perguntar.** Nenhum container, imagem, runner, preset, toolchain, triplet ou LLVM novo, nem troca de onde a nuvem roda. O usuário, 2026-12-05: "esquece termux docker".
+3. **Nada de dependência nova sem perguntar:** porta do vcpkg, pacote do Termux, pacote npm, ferramenta. Tirar uma também se pergunta.
+4. **Travou, pare e pergunte.** Se a correção pede mexer em algo fora do que foi pedido (o workflow, o triplet, o compilador, outro repositório), ou se a segunda tentativa falhou, explique o que viu numa mensagem curta e pergunte. Não abra um desvio por conta própria.
+5. **Build sempre encadeado com `&&`:** `cmake --build … && ctest … && cmake --install …`. Um `install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` e parece que deu certo.
+6. **Os caches da nuvem são sagrados** (o usuário: "esse cache é muito importante"). Não apague, não renomeie a chave sem mudar os três lugares (o `key`, o `restore-keys` e o argumento do `prune-caches.sh`), não tire o salvamento depois de uma falha. Recompilar o LLVM leva horas.
+7. **Push, PR e merge** (o usuário, 2026-12-05: "pode dar push sem pedir, mas se for na main faça com garantia de não quebrar o repo"):
+   - Push num branch `claude/…` e PR em rascunho: sem perguntar.
+   - **Na `main`, só com prova de que não quebra,** no commit exato que vai entrar: o `maestro.yml` verde nele (disparado no branch), ou o build nativo no celular com `build && ctest` passando; mais o `typescript.yml` verde se mexeu no `src/ts`. Só documentação (`*.md`) não precisa da prova. Sem a prova, vai por PR.
+   - Merge de PR: pergunte, a menos que o usuário tenha pedido na conversa. Nunca force-push na `main`.
+8. **Não diga que compilou sem ter compilado.** Uma sessão na nuvem (Claude na web) não roda o preset `termux`: diga o que conferiu e o que falta conferir no celular, ou deixe um handoff (abaixo).
+9. **Threads são `std::jthread`.** Nada de `std::thread` nem `detach`.
 
-## Build e testes
+---
 
-O binário de verdade é o do **Termux nativo** (preset `termux`: o clang 22 de `~/llvm-22`, a **libc++** e o vcpkg com o triplet `arm64-termux` de `triplets/`, cópia byte a byte do `~/vcpkg-triplets` do celular, em `build-termux/`). No proot, rode pelo `native` e sempre com `&&`. Um `cmake --install` depois de um build que falhou copia o binário antigo para o `~/.local/bin` do Termux:
+## Compilar e testar
+
+No proot, a partir da raiz do repositório:
 
 ```sh
-native sh -c "cmake --preset termux"   # só na primeira vez, ou depois de mudar os presets
+native sh -c "cmake --preset termux"   # primeira vez, ou depois de mudar presets/vcpkg.json
 native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -j 3 && cmake --install build-termux"
 ```
 
-- **Um teste só:** cada tag do Catch2 é um label do ctest (`ctest --test-dir build-termux -L options`); os do GoogleTest têm o label `gtest`; `-R <regex>` filtra pelo nome. Direto: `build-termux/maestro_tests "[menu]"` ou `build-termux/maestro_gtests --gtest_filter='TestRunCloud.*'`. São binários do Bionic: rode-os pelo `native`.
-- **Dois executáveis de teste, cada um com o seu `main`:** `maestro_tests` (Catch2, `tests/test_*.cpp`, a lógica pura) e `maestro_gtests` (GoogleTest com gmock, `tests/gtest_*.cpp`, o que roda programas contra um `Runner` falso). Um arquivo de teste novo entra na lista dele no `CMakeLists.txt`, assim como um `.cpp` novo em `src/`.
-- **A nuvem** (`.github/workflows/maestro.yml`, que chama o `.github/termux/build.sh`) usa as ferramentas do celular, como o `build-termux.yml` do OwlView. Ela roda no `termux-docker` aarch64 de um runner arm64, com os pacotes do Termux (`.github/termux/packages.txt`), o vcpkg no commit do celular e o **mesmo preset `termux`**, sem mudar nada. O LLVM do preset é o do celular: os `.deb` da execução `LLVM_RUN` do `JoaoRoch4/termux-llvm`, desempacotados pelo `.github/termux/extract.sh` (cópia do de lá) em `~/llvm-<major>`, como no celular. Um passo confere que o `_LIBCPP_VERSION` é 210000, o da libc++ do Termux.
-  - Ela só roda num push para a `main` (ou à mão, `gh workflow run maestro.yml --ref <branch>`): os PRs não passam por ela.
-  - **Os caches são o que a deixa rápida:** o LLVM (compilado uma vez pelo `termux-llvm`, horas, e guardado aqui pela chave `termux-llvm-aarch64-<run>`), a ferramenta do vcpkg, as bibliotecas do vcpkg pelos hashes ABI e o ccache, os dois últimos podados pelo `.github/prune-caches.sh`. Ao mudar um prefixo de chave, mude-o nos três lugares de cada cache: o `key`, o `restore-keys` e o argumento do `prune-caches.sh`. O artifact do `termux-llvm` dura 30 dias, e o GitHub apaga um cache que ninguém restaurou por 7 dias: sem os dois, o LLVM precisa ser compilado de novo.
-  - **Trocar o LLVM** é trocar o `LLVM_RUN` do workflow, o `~/llvm-<major>` do celular e o caminho do compilador no preset, juntos, num commit só.
-- **Erros que só a libc++ dá** (até 2026-12-05 a nuvem compilava no Ubuntu com a libstdc++, e estes chegaram à `main`):
-  - o `rep` do `std::filesystem::file_time_type` é `__int128`, e o `std::to_string`/`std::format` de um `.count()` dele não compila: converta antes com `duration_cast<std::chrono::nanoseconds>`;
-  - a libc++ 21 do Termux não tem o `std::chrono::clock_cast`: use `fs::file_time_type::clock::to_sys(...)`.
-- **TypeScript** (`src/ts`, como o do OwlView): roda no container, com o Node 24 do Fedora: `cd src/ts && npm ci && npm run check && npm run build && npm test`. O `dist/` é commitado: o celular vai rodá-lo no Node do Termux (`pkg install nodejs`), sem o `tsc` lá, e a nuvem confere que ele é a saída do `tsc` (`.github/workflows/typescript.yml`, com os seus próprios caminhos; o `maestro.yml` ignora o `src/ts/**`).
-- **Estilo e clangd:** o `.clang-format` é um `-dump-config` do estilo Google (o hook formata o que o Claude edita). O `.clangd` aponta para `build-termux/`, cujos caminhos `/data/data/com.termux/…` também existem no container.
+- **Um teste só:** cada tag do Catch2 é um label do ctest (`ctest --test-dir build-termux -L options`); os do GoogleTest têm o label `gtest`; `-R <regex>` filtra pelo nome. Direto: `native build-termux/maestro_tests "[menu]"` ou `native build-termux/maestro_gtests --gtest_filter='TestRunCloud.*'` (binários do Bionic: só pelo `native`).
+- **Dois executáveis de teste:** `maestro_tests` (Catch2, `tests/test_*.cpp`, lógica pura) e `maestro_gtests` (GoogleTest + gmock, `tests/gtest_*.cpp`, o que roda programas contra um `Runner` falso). Arquivo novo de teste ou de `src/` entra na lista dele no `CMakeLists.txt`.
+- **TypeScript** (`src/ts`): no container, Node 24 do Fedora: `cd src/ts && npm ci && npm run check && npm run build && npm test`. O `dist/` é commitado (o celular o roda no Node do Termux, sem `tsc`); o `typescript.yml` confere que ele é a saída do `tsc`.
+- **Estilo:** `.clang-format` do Google (o hook formata o que o Claude edita); o clangd usa o `build-termux/`.
+
+### O preset `termux`
+
+- clang 22 do `~/llvm-22` (o LLVM 22.1.8 do `JoaoRoch4/termux-llvm`), libc++ 21 do Termux (`_LIBCPP_VERSION` 210000), vcpkg com o triplet `arm64-termux` de `triplets/` (cópia byte a byte do `~/vcpkg-triplets` do celular: **não edite**, senão os hashes ABI mudam e tudo recompila).
+- O `triplets/termux-toolchain.cmake` compila as bibliotecas para a API 36 (Android 16 do celular).
+- Port que precise de ajuste para o Termux ganha um overlay em `ports/` (com o `VCPKG_OVERLAY_PORTS` de volta no preset), nunca uma mudança no triplet. No Termux a `libm.so` e a `liblog.so` só existem em `/system/lib64`, que o `find_library` do CMake não procura.
+- **Trocar o LLVM** é trocar, num commit só, o `LLVM_RUN` do `maestro.yml`, o `~/llvm-<major>` do celular e o caminho do compilador no preset. Só com o pedido do usuário.
+
+### Erros que só a libc++ dá
+
+Um código que compila no proot (libstdc++) pode quebrar no celular. Já chegaram à `main`:
+
+- o `rep` do `std::filesystem::file_time_type` é `__int128`: `std::to_string`/`std::format` de um `.count()` não compila. Converta antes com `duration_cast<std::chrono::nanoseconds>`.
+- não há `std::chrono::clock_cast`: use `fs::file_time_type::clock::to_sys(...)`.
+
+Ao usar algo recente da biblioteca padrão (C++23, `<chrono>`, `<format>`, `<ranges>`, `std::expected`…), confira se a libc++ 21 tem.
+
+---
+
+## A nuvem (`.github/workflows/maestro.yml`)
+
+- Roda num push para a `main` que mexe no código, ou à mão: `gh workflow run maestro.yml --ref <branch>`. **Os PRs não passam por ela:** dispare-a no branch antes de dizer que um PR está verde (o check do PR é só o Claude Code Review).
+- Hoje roda no `termux/termux-docker:aarch64` de um runner arm64 (`.github/termux/build.sh`), com o LLVM do celular vindo do artifact do `termux-llvm` e o mesmo preset `termux`.
+- **Estado em 2026-12-05: vermelha na `main`.** O link do libgit2 falha com `undefined symbol: qsort_r`. O Bionic do termux-docker é de Android 9, mas o triplet compila para a API 36. O usuário mandou esquecer o termux-docker. **Não conserte nem troque a plataforma da nuvem sem o usuário pedir;** pergunte o que ele quer.
+- Caches (`$RUNNER_TEMP/ci-cache`): os `.deb` do LLVM (`termux-llvm-aarch64-<run>`), a ferramenta do vcpkg, as bibliotecas do vcpkg por hash ABI e o ccache (os dois últimos podados pelo `.github/prune-caches.sh`).
+  - O `actions/cache` recusa caminho com `..`, e só avisa.
+  - O artifact do `termux-llvm` dura 30 dias, e o GitHub apaga um cache que ninguém restaurou em 7 dias.
+  - Cache salvo na `main` vale para todo branch; o de um branch não vale para a `main`.
+
+### Sessões na nuvem (Claude na web)
+
+O proxy recusa os downloads de arquivo do GitHub (os ports do vcpkg falham) e o `apt.llvm.org`, então o preset `termux` não roda ali. Confira o que der com um PCH falso e o clang do Ubuntu, dispare o `maestro.yml` no branch e, para o que só o celular prova, deixe um handoff em `docs/handoff/` com o prompt pronto para o Claude Code local. A sessão local apaga o handoff no commit da correção.
+
+---
+
+## Pedidos em aberto
+
+- **Build no proot e no Termux nativo, com detecção** (o usuário, 2026-12-05, depois de "esquece termux docker"): "roda no proot outra versão no termux nativo. faz um build.py para detectar qual plataforma está chamando o build do maestro". Ainda não feito, e o desenho não foi conversado (um preset de Fedora voltaria; até 2026-12-05 havia um, ignorado como `build-fedora/` no `.gitignore`). Antes de começar, confirme com o usuário o que ele quer e onde roda cada versão.
+- **O maestro MCP** ("depois cria o maestro mcp"): converse o desenho antes.
+- **LLVM 23** ("tenta a 23"): a receita do Termux não fecha (os builtins saem sem o sufixo `-android`). Não troque o LLVM sem o usuário pedir.
+
+---
+
+## O OwlView e o `buildApk.py`
+
+- **A referência é o Python do OwlView:** `buildApk.py` (o lançador) e o pacote `buildapk/` (uma classe por arquivo: `front.py`, `worker.py`, `boost.py`, `layout.py`, `readyapk.py`, `cleanup.py`, `checks/`, `phone/`…). Cada classe C++ daqui porta um deles, com a mesma ordem de passos, as mesmas condições e as mesmas mensagens. Quando o Python muda no OwlView, o maestro porta a mudança. Leia o `CLAUDE.md` e o `buildapk/CLAUDE.md` do OwlView antes de mexer num passo.
+- **O que o maestro lê do projeto:** o `CMakePresets.json` com herança (`Presets`), o `OWL_APP_ID` de `src/core/addresses.h` (`src/packages.cpp`), o `VERSION` (nome do APK em `ready-apk/`), o `run-termux.sh` e o `qml-preview.sh`, o `tests/` e o workflow `Tests` (para o `maestro test`), o `codeindex/`. Pastas de build em `build/build-<nome>` (a do dia a dia é `build/build-no-op`), logs em `logs/`.
+- **Pastas compartilhadas com o `buildApk.py`:** as mesmas pastas de build, o mesmo vcpkg, o carimbo `.buildApk-installed`, os logs, o `<log>.pid` e o `.buildApk-boost.json` no formato do Python. O `stop` e o `unfreeze` de um agem sobre o outro. A limpeza não apaga nada enquanto um `vcpkg` roda.
+- **Os testes do OwlView rodam na nuvem** (no celular são lentos e esquentam): `maestro test` usa a nuvem por padrão, `-l` roda local.
+- **O MCP `owlview-build`** (`.mcp.json`, pedido do usuário) é o `../OwlView/buildmcp/server.py`: age sobre o OwlView, não sobre o maestro.
+
+### Contexto do OwlView (do `CLAUDE.md` dele, 2026-12-05)
+
+O que um passo do maestro precisa saber do projeto que compila. Na dúvida, o `CLAUDE.md` do OwlView vale mais que este resumo.
+
+- **Pacotes:** `com.rocha.owlview` (release), `com.rocha.owlview.debug` (`-D`, Debug) e `com.rocha.owlview.reldebug` (`-X`, RelWithDebInfo), os dois últimos com a chave de debug. O `com.example.qtmediaplayer` é o app antigo (branch `legacy`), instalado ao lado com as playlists do usuário: não mexa nele. A activity é `com.rocha.owlview/.PlayerActivity` só no release; nos outros, `-n com.rocha.owlview.debug/com.rocha.owlview.PlayerActivity`.
+- **Chaves:** a de release é a `~/.android/release.keystore` do Termux, com a senha em `~/.android/release.pass`, fora de qualquer repositório. Sem ela o app nunca mais atualiza. A `~/.android/debug.keystore` só assina os depuráveis. O APK da nuvem vem sem assinatura e é assinado aqui.
+- **Instalação:** `adb install -r -g` (o `-g` concede as permissões do manifesto). O adb vem do `native --adb`, do `--port`, do mDNS por um servidor adb do Fedora na porta 5038, ou do prompt; sem adb, o `pm install` pelo `rish`. Adb fora do ar é sempre avisado (linha, notificação e voz). Ligar a depuração sem fio derruba o Shizuku.
+- **`VERSION`:** todo commit que muda o app sobe o patch. O `versionCode` é `major×1000000 + minor×1000 + patch`. O `ready-apk/<pacote>-<versão>.apk` recebe todo APK assinado (local e da nuvem), e nada apaga os antigos.
+- **Toolchain do app:** Qt 6.12.1 (host e alvo da mesma versão, nunca `QT_NO_PACKAGE_VERSION_CHECK`), NDK r30 com o patch `~/android-sdk/termux-patch-ndk.sh` (troca o clang dele pelo `~/llvm-22`), minSdk 36, triplets `arm64-android36` e `arm64-termux`, vcpkg em `~/vcpkg` com a baseline do manifesto. Depois de trocar o compilador, compile com `-c`, porque o ninja não percebe a troca.
+- **Velocidade do build:** PCH, blocos unity (`build/<pasta>/unitybuild/`, que o `-c` preserva), ccache e o cache do ThinLTO (`<build>/thinlto-cache`). Um ThinLTO velho já gerou relocações `AARCH64_AUTH_RELR` que matam o app: `llvm-readelf -d <so> | grep AUTH` não pode imprimir nada, e o `-xc` corrige. O que limita o celular é o aquecimento, não a prioridade.
+- **Nuvem do OwlView:** os testes rodam lá, nunca no celular (lentos e esquentam). O `build-apk.yml` faz o APK sem assinatura (`MediaPlayerApp-unsigned`, `-debug`, `-relDbg`), e o `--cloud` recusa uma execução vermelha. Os caches dele são tão importantes quanto os daqui.
+- **Mudou o `buildapk/` do OwlView?** Recompile o ELF dele (`python3 buildapk/build_elf.py`, uns 5 min nativo). O worker só roda o ELF enquanto ele for mais novo que os fontes.
+- **Scripts do projeto ficam no projeto:** os do OwlView não chamam nada fora da pasta dele. O `.mcp.json` daqui, que aponta para o `buildmcp/` do OwlView, é a única exceção, pedida pelo usuário.
+- **No celular do usuário:** nunca capture a tela nem o Termux:X11 de verdade enquanto ele pode estar usando. O `pkill -f` nativo enxerga os processos do container: mate processos de teste por um arquivo de script.
+- **Prioridades do OwlView:** o `AutorTodo.md` (escrito pelo usuário) vem antes do `TODO.md`. Não edite o `AutorTodo.md` sem um pedido.
+
+### Contexto do Image Board Helper (`JoaoRoch4/ImageBoardHelper`, 2026-12-05)
+
+O outro projeto do usuário que conversa com o OwlView. O maestro não o compila, mas divide o celular e as ferramentas com ele.
+
+- **O que é:** um userscript (TypeScript em `src/`, gerado num `image-board-helper.user.js` commitado) no Firefox para Android com o Violentmonkey. Manda vídeos ao app por intent (`ACTION_VIEW`, extra `S.com.example.qtmediaplayer.extra.MODE` = `play`, `download` ou `reduce`) e pelo servidor do app em `127.0.0.1:8745` (`Authorization: Bearer <token>`, sem CORS). O contrato é o `types/qtmediaplayer.d.ts` dele, copiado byte a byte em `src/ts/contract.d.ts` do OwlView: mudou um lado, muda o outro junto. Hoje o intent ainda aponta para o app antigo, `com.example.qtmediaplayer`.
+- **O celular:** Oppo A5, Android 16 (ColorOS), Firefox Beta e Nightly. O container Fedora roda em proot no Termux do próprio aparelho.
+- **adb e Shizuku:** o adb é o caminho principal e o `rish` (Shizuku) a reserva. O servidor adb da porta 5037 pode ser o do Termux, que não tem mDNS: a descoberta usa um servidor próprio na 5038. Depois de reconstruir o container, a chave do adb é nova e o celular a recusa até um `adb -P 5038 pair`. A porta muda quando a depuração sem fio reinicia. O ColorOS congela o Shizuku ocioso, e cada chamada do `rish` sobe uma máquina Java (de 1 a 12 s): reaproveite uma sessão aberta.
+- **Ferramentas de lá que servem de modelo:** o `tools/phone-server.mts` (servidor nativo no Termux em `127.0.0.1:8730`, com token), o MCP `phone` e a sessão tmux `ibh` do Termux nativo para jobs longos. Não as chame daqui sem o usuário pedir: os scripts de um projeto ficam no projeto.
+- **Comandos no celular mexem no aparelho que o usuário está usando:** pergunte antes de abrir um app ou injetar um toque.
+
+### Regras do app (iguais às do `buildApk.py`)
+
+Nunca desinstale o app num `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nunca use o instalador do Android, nunca assine com a chave de debug (sem a de release, a `SignStep` para) e nunca ligue a depuração sem fio.
+
+---
 
 ## Arquitetura
 
-- **Alvos** (`CMakeLists.txt`): `maestro_core` (tudo o que não usa o terminal: os passos, o adb, a linha de comando, os logs), `maestro_ui` (o menu e a `TerminalUi`), `maestro_app` (`Maestro`, `Queries`, `Session`, `TestRun`) e o executável `maestro`. Todo executável linka o `maestro_tls_align` (o Bionic quer o TLS alinhado a 64; veja `src/tls_align.cpp`).
-- **Um header de fora só:** todo módulo inclui `<PCH.h>` e nenhum header externo direto. Um include novo da biblioteca padrão, do POSIX ou do vcpkg entra em `src/PCH.h` com `// IWYU pragma: export`; um header do próprio maestro nunca entra. O PCH compila uma vez no `maestro_core` e é reaproveitado (`REUSE_FROM`); os testes têm o deles (`MAESTRO_PCH_TESTS`). Uma biblioteca nova é linkada pelo `maestro_pch`, para que as definições dela (o `CPPHTTPLIB_OPENSSL_SUPPORT` do httplib) sejam as mesmas em todo alvo que reaproveita o PCH.
-- **Bibliotecas ainda sem uso** (2026-12-05, para os planos do usuário: GitHub, online, downloads, a ponte de debug e o MCP para os agentes): curl, SQLite, libgit2 (com a libssh2) e cpp-httplib. Por enquanto só o `tests/test_libraries.cpp` as chama. Os motivos estão no `docs/design.md`.
-- **O MCP de build do OwlView** (`.mcp.json`, o pedido de 2026-12-05 "faz um link do build mcp do owlview"): o `owlview-build`, o `../OwlView/buildmcp/server.py` pelo `uv`. Ele age sobre o OwlView e os workflows dele, não sobre o maestro. É a exceção, pedida pelo usuário, à regra de que os scripts de um projeto ficam no projeto.
-- **Classes:** o `main.cpp` tem uma instância e uma chamada (`Maestro::run()`, que devolve o código de saída: 2 numa recusa, que o buildmcp lê; 130 no Ctrl+C; senão, o dos passos). Toda classe deriva da `MaestroBase` vazia (`src/maestrobase.h`), menos os structs e os value types com `==` padrão. Toda thread é um `std::jthread`: as perguntas e o menu rodam numa, o spinner noutra, e o trabalho fica na principal.
-- **A linha de comando** (`src/commands.h`, `src/options.cpp`): várias palavras de comando numa linha só, cada uma com as suas letras (`maestro B -x test`, `change proj -C <pasta>`, `again -L`, `tail`, `stop`). As opções do build mantêm as letras do `buildApk.py`.
-- **O fluxo de um build:** o `Front` (`src/front.cpp`) roda do lado do terminal e do container. Ele abre o log da execução (`RunLog`: `logs/buildApk-<preset>-<data>.log` do projeto, os 20 mais novos, com o `<log>.pid`), faz o que precisa do terminal (o pyright, a nuvem pelo `gh`, o prompt da porta do adb) e lança o worker pelo `native`, com `maestro step worker <opções> --native-rerun --run-log <log>`. O worker (`src/worker.cpp`) se solta do terminal e roda cada passo como um subprocesso `maestro step <nome> …`, todos no mesmo log; o front acompanha esse log. A lista dos passos e dos argumentos de cada um é o `kUsage` de `Session::run_one` (`src/session.cpp`), e cada passo é uma classe `*Step`. O primeiro Ctrl+C para o worker (e desfaz o boost); o segundo, ou o `background`, deixa ele seguir sozinho.
-- **Tudo o que é externo passa pelo `Runner`** (`src/process.h`: `run`, `capture`, `stream`, `start`, `sleep`), e o `SystemRunner` é o de verdade. Os testes trocam o `Runner` por um `FakeRunner` do gmock, e a `KotlinDaemons` recebe o `/proc` e o `kill` como parâmetros: nenhum teste roda um programa de verdade nem sinaliza um processo real. Siga esse padrão num passo novo.
-- **O projeto compilado** (`src/project.h`, `Session::enter_project`): o `$MAESTRO_PROJECT`; senão, o projeto lembrado em `maestro/maestro.yaml` de `$XDG_CONFIG_HOME` (ou `~/.config`), que o `maestro change proj -C <pasta>` grava. O `find_project` pula a própria pasta do maestro (`MAESTRO_SOURCE_DIR`), que tem presets e `.git` mas não é um projeto. O `.maestro.yaml` na raiz do projeto guarda os argumentos do último build dali. As configurações são YAML pelo reflect-cpp.
-- **Celular ou PC** (`Host::on_pc()`, `phone_access()` em `src/session.cpp`): no PC, os presets `pc-*` rodam o worker ali mesmo, sem o `native`, sem a bateria e sem o boost. No celular, o shell do Android vem do adb, com o `rish` de reserva (`phone_shell`, `src/phone.h`).
-- **Compatível com o `buildApk.py`:** os mesmos logs, o mesmo `<log>.pid` e o `.buildApk-boost.json` no formato do Python. O `stop` de um para a execução do outro, e o `unfreeze` de um desfaz o boost morto do outro.
-
-## Regras do projeto
-
-- Nunca desinstale o app num `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nunca use o instalador do Android, nunca assine o app com a chave de debug (sem a chave de release, a `SignStep` para) e nunca ligue a depuração sem fio.
-- Os comentários e a documentação do código ficam em inglês; quando citam um pedido do usuário, levam a data e as palavras dele em português. Os commits recentes e o `docs/design.md` estão em português.
-- As sessões na nuvem trabalham na branch `claude/project-thread-sgjqmo`, que vira PR para a `main`. Elas não compilam com a libc++ do Termux: quando precisam de um build local, deixam um handoff em `docs/handoff/`, que a sessão local apaga no commit da correção.
+- **Alvos** (`CMakeLists.txt`): `maestro_core` (passos, adb, linha de comando, logs), `maestro_ui` (menu e `TerminalUi`), `maestro_app` (`Maestro`, `Queries`, `Session`, `TestRun`) e o executável `maestro`. Todo executável linka o `maestro_tls_align` (o Bionic quer TLS alinhado a 64; `src/tls_align.cpp`).
+- **Um header externo só, o `<PCH.h>`.** Include novo da std, do POSIX ou do vcpkg entra em `src/PCH.h` com `// IWYU pragma: export`; header do próprio maestro nunca entra. Biblioteca nova é linkada pelo `maestro_pch`, para as definições (o `CPPHTTPLIB_OPENSSL_SUPPORT`) serem as mesmas em todo alvo que reaproveita o PCH.
+- **Bibliotecas ainda sem uso** (curl, SQLite, libgit2 com libssh2, cpp-httplib), para os planos do usuário (GitHub, online, downloads, ponte de debug, MCP). Só o `tests/test_libraries.cpp` as chama. Motivos no `docs/design.md`.
+- **Classes:** o `main.cpp` tem uma instância e uma chamada, `Maestro::run()`, que devolve o código de saída (2 numa recusa, que o buildmcp lê; 130 no Ctrl+C; senão, o dos passos). Toda classe deriva da `MaestroBase` vazia (`src/maestrobase.h`), menos structs e value types com `==` padrão. As perguntas e o menu rodam numa `jthread`, o spinner noutra, o trabalho na principal.
+- **Linha de comando** (`src/commands.h`, `src/options.cpp`): várias palavras numa linha, cada uma com as suas letras (`maestro B -x test`, `change proj -C <pasta>`, `again -L`, `tail`, `stop`). As letras do build são as do `buildApk.py`.
+- **Fluxo de um build:** o `Front` (`src/front.cpp`) roda no terminal do proot, abre o log (`RunLog`: `logs/buildApk-<preset>-<data>.log`, os 20 mais novos, com o `<log>.pid`), faz o que precisa do terminal e lança o worker pelo `native` (`maestro step worker <opções> --native-rerun --run-log <log>`). O `native` não tem stdin, por isso menu e prompts ficam no proot. O worker (`src/worker.cpp`) roda cada passo como subprocesso `maestro step <nome> …`, no mesmo log; a lista está no `kUsage` de `Session::run_one` (`src/session.cpp`), e cada passo é uma classe `*Step`. Primeiro Ctrl+C para o worker (e desfaz o boost); o segundo, ou `background`, deixa ele seguir.
+- **Tudo o que é externo passa pelo `Runner`** (`src/process.h`); o `SystemRunner` é o de verdade, e os testes usam um `FakeRunner` do gmock. Nenhum teste roda programa de verdade nem sinaliza processo real. Passo novo segue esse padrão.
+- **Projeto compilado** (`src/project.h`): `$MAESTRO_PROJECT`, senão o lembrado em `$XDG_CONFIG_HOME/maestro/maestro.yaml` (gravado por `maestro change proj -C <pasta>`). O `find_project` pula a pasta do próprio maestro. O `.maestro.yaml` na raiz do projeto guarda os argumentos do último build. Configurações em YAML pelo reflect-cpp.
+- **Celular ou PC** (`Host::on_pc()`, `phone_access()`): no PC os presets `pc-*` rodam o worker ali mesmo, sem `native`, bateria nem boost. No celular, o shell do Android vem do adb, com o `rish` de reserva (`src/phone.h`).
+- **Decisões e intenção:** `docs/design.md`. Leia antes de mudar comportamento e atualize-o ao decidir algo.

@@ -71,6 +71,7 @@ add_library(maestro_core STATIC
   src/cmakestep.cpp
   src/codeindexstep.cpp
   src/commands.cpp
+  src/devicesteps.cpp
   src/gradlestep.cpp
   src/signstep.cpp
   src/host.cpp
@@ -159,6 +160,7 @@ target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
 add_executable(maestro_gtests
   tests/gtest_boost.cpp
   tests/gtest_cmakestep.cpp
+  tests/gtest_devicesteps.cpp
   tests/gtest_phone.cpp
   tests/gtest_signstep.cpp
   tests/gtest_codeindexstep.cpp

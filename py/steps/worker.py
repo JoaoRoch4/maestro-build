@@ -12,14 +12,11 @@ from pathlib import Path
 from .boost import Boost
 from .checks import CheckOptions, Lint
 from .common import JDK, PREFIX, TERMUX_HOME, Failure, maestro_step, on_pc
-from .freememory import FreeMemory
 from .gradle import INFO_GRADLE, VERBOSE_GRADLE, Gradle
-from .phone import Battery
 from .runlog import RunLog
 from .stamped import Stamped, clock, length
 from .targets import PREVIEW_LOG, TERMUX_LOG, Target
 from .variant import choose
-from .x11 import TermuxX11
 
 
 def detach_from_terminal() -> None:
@@ -158,9 +155,10 @@ class Worker:
         # The battery and the boost are the phone's, when it builds.
         phone_builds = not on_pc()
         if phone_builds:
-            Battery.check(args.force)
+            maestro_step("battery", *(["--force"] if args.force else []))
         if phone_builds and args.free_memory:
-            FreeMemory.run(args.browsers_on)
+            maestro_step("free-memory",
+                         *(["--browsers-on"] if args.browsers_on else []))
         boost = phone_builds and not args.no_boost
         if args.check_only:
             # Boosted too: the checks compile every file again.
@@ -192,7 +190,8 @@ class Worker:
         args = self.args
         if args.no_run or args.all:
             return
-        TermuxX11.open(self.target.build_dir, args.preview)
+        maestro_step("x11", self.target.preset,
+                     *(["--preview"] if args.preview else []))
         if args.log and not args.native_rerun:
             RunLog.follow(PREVIEW_LOG if args.preview else TERMUX_LOG)
 

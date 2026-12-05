@@ -120,14 +120,16 @@ arquivo"; one buildApk.py until that morning, then modules of functions):
 - boost.py: Boost (the `with` around the build; the boost itself is
   `maestro step boost`);
 - gradle.py: Gradle (the Kotlin daemons and the Gradle clients; stopping
-  the daemon is `maestro step gradle-stop`); x11.py: TermuxX11; signing
-  the APK is `maestro step sign`; cloud.py: CloudBuild (--cloud);
+  the daemon is `maestro step gradle-stop`); signing the APK is `maestro
+  step sign`, opening on Termux:X11 `maestro step x11`; cloud.py:
+  CloudBuild (--cloud);
 - runlog.py: RunLog (the run's log); tee.py: Tee; stamped.py: Stamped
   (every line starts with the hour and the run's time); linecolor.py:
   LineColor (the screen's colors: each line's time since the one before,
   and its kind); the build itself (clean, vcpkg, configure, the APK step
   and its logs) is C++: `maestro step target <preset>`;
-- phone/: Battery (adb and the install are `maestro step install`);
+- the phone is C++: `maestro step install` (adb), `battery`,
+  `free-memory`;
 - checks/: Job, CompileCommand, Sources, ToolRunner, CppChecks, QmlLint,
   PyrightCheck, CheckOptions, Lint;
 - common.py: what every class uses (Failure, running a command, the

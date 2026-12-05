@@ -9,6 +9,7 @@
 #include "buildlayout.h"
 #include "cmakestep.h"
 #include "codeindexstep.h"
+#include "devicesteps.h"
 #include "gradlestep.h"
 #include "jobs.h"
 #include "kotlindaemons.h"
@@ -218,9 +219,24 @@ int Session::run_one(const StepRun& command) {
       "maestro step vcpkg <preset> | target <preset> [--clean] [--jobs N] "
       "[--verbose] | gradle-stop <preset> | sign <preset> | install <preset> "
       "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
-      "--log-only] | boost [--browsers-on] | unboost | unfreeze";
+      "--log-only] | boost [--browsers-on] | unboost | unfreeze | battery "
+      "[--force] | free-memory [--browsers-on] | x11 <preset> [--preview]";
   auto project = enter_project();
   if (!project) return fail(project.error());
+  if (command.name == "battery" || command.name == "free-memory") {
+    const std::string_view flag =
+        command.name == "battery" ? "--force" : "--browsers-on";
+    const bool on = command.args == std::vector<std::string>{std::string(flag)};
+    if (!command.args.empty() && !on) {
+      return fail(std::format("{}: {}", command.args.front(), kUsage));
+    }
+    const PhoneAccess access = phone_access(host_.on_pc());
+    const bool ok = command.name == "battery"
+                        ? Battery(runner_, access, std::cout).check(on)
+                        : FreeMemory(runner_, access, std::cout).run(on);
+    std::cout.flush();
+    return ok ? 0 : 1;
+  }
   if (command.name == "boost" || command.name == "unboost" ||
       command.name == "unfreeze") {
     const bool browsers_on =
@@ -247,6 +263,20 @@ int Session::run_one(const StepRun& command) {
         build_jobs(on_pc, available_mb(), std::thread::hardware_concurrency());
     code = VcpkgStep(runner_, *project, *presets, !on_pc, through_native)
                .run(preset, Presets::process_env, jobs, std::cout);
+  } else if (command.name == "x11") {
+    const std::optional<Target> target = target_named(preset);
+    if (!target || !target->is_termux()) {
+      return fail(std::format("no Termux build with the preset {}", preset));
+    }
+    const bool preview =
+        command.args.size() == 2 && command.args[1] == "--preview";
+    if (command.args.size() > 1 && !preview) {
+      return fail(std::format("{}: {}", command.args[1], kUsage));
+    }
+    code = TermuxX11(runner_, phone_access(on_pc), std::cout)
+                   .open(target->build_dir, preview)
+               ? 0
+               : 1;
   } else if (command.name == "install") {
     const std::optional<Target> target = target_named(preset, /*cloud=*/true);
     if (!target || !target->uses_gradle()) {

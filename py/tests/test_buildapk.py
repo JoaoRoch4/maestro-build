@@ -731,7 +731,7 @@ class AllCycleTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder, \
                 Where(False), \
-                mock.patch("steps.worker.Battery.check"), \
+                mock.patch("steps.worker.maestro_step"), \
                 mock.patch("steps.worker.Boost", Recorder), \
                 mock.patch.object(Worker, "build",
                                   lambda _self, t: order.append(

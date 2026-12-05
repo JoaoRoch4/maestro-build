@@ -1,0 +1,15 @@
+{
+  "name": "maestro-ts",
+  "private": true,
+  "description": "maestro's TypeScript (the user, 2026-12-05: \"adiciona o typescript no projeto\"), as OwlView's src/ts: dist/ is what tsc makes of the .mts files, committed so maestro's build needs no Node, for quickjs-ng (vcpkg.json) to run in maestro.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.build.json --noEmit",
+    "test": "node --test exit.test.mts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2"
+  }
+}

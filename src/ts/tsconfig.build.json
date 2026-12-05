@@ -1,0 +1,24 @@
+{
+  // dist/, which maestro will run in quickjs-ng (vcpkg.json): ES2023, which
+  // quickjs-ng implements, and no Node types, so nothing an engine without
+  // Node lacks (Buffer, process, the node: modules) type-checks.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "noEmit": false,
+    // A module importing './x.mts' (what Node runs in the tests) names
+    // './x.mjs' in its output, the file beside it in dist/.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "removeComments": false,
+    "newLine": "lf"
+  },
+  "include": [],
+  "files": ["exit.mts"]
+}

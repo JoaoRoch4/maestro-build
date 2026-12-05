@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "owlview-build": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--script",
+        "../OwlView/buildmcp/server.py"
+      ]
+    }
+  }
+}

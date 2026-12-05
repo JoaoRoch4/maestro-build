@@ -1,5 +1,5 @@
 {
-  "$comment": "maestro's libraries: the menu (ftxui), its settings in YAML (reflect-cpp, the user's request), the tests (Catch2, as codeindex/, and beside it GoogleTest with gmock, the user's request of 2026-12-01: the commands that run git, gh and the steps, tested against a fake runner), a prettier output (the user, 2026-12-01: termcolor, fmt and utfcpp: colors, styled text, and the commands' output read as UTF-8 with the bad bytes replaced) and animation in the terminal (indicators: progress bars and spinners for the steps). The baseline, in vcpkg-configuration.json, is the phone's ~/vcpkg commit (.github/vcpkg-commit). TLS is OpenSSL's, for the adb client and libssh alike: BoringSSL, the first choice for adb, refuses to build beside OpenSSL, which libssh and the rest of vcpkg need (the user, 2026-12-01: \"e usar o open pro adb\"). Both are on (the user, same day: \"pode ligar\", \"usa o do processo\"): the phone-to-computer functions are libssh's, in maestro's own process, not the system's ssh.",
+  "$comment": "maestro's libraries: the menu (ftxui), its settings in YAML (reflect-cpp, the user's request), the tests (Catch2, as codeindex/, and beside it GoogleTest with gmock, the user's request of 2026-12-01: the commands that run git, gh and the steps, tested against a fake runner), a prettier output (the user, 2026-12-01: termcolor, fmt and utfcpp: colors, styled text, and the commands' output read as UTF-8 with the bad bytes replaced) and animation in the terminal (indicators: progress bars and spinners for the steps). The baseline, in vcpkg-configuration.json, is the phone's ~/vcpkg commit (.github/vcpkg-commit). TLS is OpenSSL's, for the adb client and libssh alike: BoringSSL, the first choice for adb, refuses to build beside OpenSSL, which libssh and the rest of vcpkg need (the user, 2026-12-01: \"e usar o open pro adb\"). Both are on (the user, same day: \"pode ligar\", \"usa o do processo\"): the phone-to-computer functions are libssh's, in maestro's own process, not the system's ssh. For the plans ahead (the user, 2026-12-05: \"para uns planos pro futuro\", GitHub, online and downloads in the program): curl (HTTP and downloads, on OpenSSL), sqlite3, and libgit2 with OpenSSL and SSH; libgit2's SSH is libssh2's, a second SSH library beside libssh (libgit2 can't use libssh), as in OwlView's vcpkg.json. For agents (the same day: \"ponte de debug pra agentes igual no owlview e mcp\", \"adiciona o typescript no projeto\"): cpp-httplib (an HTTP server and client on OpenSSL, for a debug bridge on 127.0.0.1 like OwlView's /debug/* routes) and quickjs-ng (a JavaScript engine, to run src/ts's committed tsc output in maestro as OwlView runs its src/ts in a QJSEngine). An MCP server needs no library of its own: its JSON-RPC is reflect-cpp's JSON (yyjson).",
   "name": "maestro",
   "version": "0.1.0",
   "description": "OwlView's buildApk.py in C++, with a menu for the arrow keys and touch",
@@ -21,6 +21,29 @@
     "openssl",
     "termcolor",
     "utfcpp",
-    "gtest"
+    "gtest",
+    {
+      "name": "curl",
+      "default-features": false,
+      "features": [
+        "openssl"
+      ]
+    },
+    "sqlite3",
+    {
+      "name": "libgit2",
+      "features": [
+        "openssl",
+        "ssh"
+      ]
+    },
+    {
+      "name": "cpp-httplib",
+      "default-features": false,
+      "features": [
+        "openssl"
+      ]
+    },
+    "quickjs-ng"
   ]
 }

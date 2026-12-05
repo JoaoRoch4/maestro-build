@@ -6,6 +6,8 @@ build-*/
 /.maestro.yaml.new
 # clangd's index.
 .cache/
+# src/ts's packages (npm ci makes them from package-lock.json).
+node_modules/
 # Emacs: a buffer's lock link and its autosave.
 .#*
 \#*#

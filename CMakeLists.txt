@@ -36,6 +36,18 @@ find_package(indicators CONFIG REQUIRED)
 # "pode ligar", "usa o do processo"): OpenSSL, which libssh needs too.
 find_package(OpenSSL REQUIRED)
 find_package(libssh CONFIG REQUIRED)
+# For the plans ahead (the user, 2026-12-05: "para uns planos pro futuro",
+# GitHub, online and downloads in the program): curl, SQLite, and libgit2
+# with OpenSSL and SSH (libssh2's, which comes with it).
+find_package(CURL CONFIG REQUIRED)
+find_package(unofficial-sqlite3 CONFIG REQUIRED)
+find_package(libgit2 CONFIG REQUIRED)
+# For agents (the same day: "ponte de debug pra agentes igual no owlview e
+# mcp"): an HTTP server and client on OpenSSL (cpp-httplib, whose target
+# defines CPPHTTPLIB_OPENSSL_SUPPORT), and a JavaScript engine for src/ts's
+# tsc output (quickjs-ng: its package exports the target qjs, no namespace).
+find_package(httplib CONFIG REQUIRED)
+find_package(qjs CONFIG REQUIRED)
 find_package(Catch2 3 CONFIG REQUIRED)
 # Beside Catch2, for what runs git, gh and the steps against a fake Runner
 # (the user, 2026-12-01): GoogleTest with gmock.
@@ -48,13 +60,16 @@ option(MAESTRO_TERMUX "Building natively on Termux" OFF)
 # POSIX and vcpkg.json's libraries; the user, 2026-12-01), which every module
 # includes in place of its own. maestro_pch carries what that header needs, so
 # every target including it can; the PCH itself is built once, in
-# maestro_core, and reused by the targets with its flags (REUSE_FROM below).
+# maestro_core, and reused by the targets with its flags (REUSE_FROM below):
+# a library's definitions (httplib's CPPHTTPLIB_OPENSSL_SUPPORT) come through
+# here, so they are the same in every target that reuses it.
 add_library(maestro_pch INTERFACE)
 target_include_directories(maestro_pch SYSTEM INTERFACE
   ${MAESTRO_TERMCOLOR_INCLUDE})
 target_link_libraries(maestro_pch INTERFACE reflectcpp::reflectcpp fmt::fmt
   utf8cpp::utf8cpp indicators::indicators ftxui::screen ftxui::dom
-  ftxui::component ssh OpenSSL::SSL OpenSSL::Crypto)
+  ftxui::component ssh OpenSSL::SSL OpenSSL::Crypto CURL::libcurl
+  unofficial::sqlite3::sqlite3 libgit2::libgit2package httplib::httplib qjs)
 # Without the PCH's timestamp in it, ccache can reuse the objects built with it
 # (its documentation asks for this with clang); it also needs the presets'
 # CCACHE_SLOPPINESS, as the app's build does.
@@ -153,6 +168,7 @@ add_executable(maestro_tests
   tests/test_buildcleanup.cpp
   tests/test_buildlayout.cpp
   tests/test_kotlindaemons.cpp
+  tests/test_libraries.cpp
   tests/test_linecolor.cpp
   tests/test_menu.cpp
   tests/test_options.cpp

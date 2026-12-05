@@ -268,7 +268,9 @@ void GradleStep::summary(std::ostream& out,
     const std::optional<fs::path> log = newest_daemon_log();
     std::error_code error;
     const bool fresh =
-        log && std::chrono::clock_cast<std::chrono::system_clock>(
+        // file_clock::to_sys, not std::chrono::clock_cast: libc++ 22 still
+        // lacks clock_cast (libstdc++ has it).
+        log && fs::file_time_type::clock::to_sys(
                    fs::last_write_time(*log, error)) >= since;
     if (!fresh) {
       out << "  (no daemon log written during this build)\n";

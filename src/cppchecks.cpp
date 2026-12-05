@@ -247,11 +247,13 @@ std::string CheckSources::key(const CheckJob& job) {
   for (const std::string& item : inputs) {
     std::error_code error;
     const auto when = fs::last_write_time(item, error);
-    hash = fnv(
-        hash,
-        std::format("{}:{}\n", item,
-                    error ? std::string("-")
-                          : std::to_string(when.time_since_epoch().count())));
+    // libc++'s file_clock counts in a __int128 rep, which to_string has no
+    // overload for (libstdc++'s is int64_t): nanoseconds are 64-bit in both.
+    const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        when.time_since_epoch());
+    hash = fnv(hash, std::format("{}:{}\n", item,
+                                 error ? std::string("-")
+                                       : std::to_string(stamp.count())));
   }
   return std::format("{:016x}", hash);
 }

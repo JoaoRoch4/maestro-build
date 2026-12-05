@@ -57,7 +57,7 @@ std::uintmax_t BuildCleanup::size_of(const fs::path& path) {
   if (error) return 0;
   if (fs::is_symlink(status) || !fs::is_directory(status)) {
     // A link's own size, as lstat() gives it.
-    struct stat info {};
+    struct stat info{};
     return ::lstat(path.c_str(), &info) == 0
                ? static_cast<std::uintmax_t>(info.st_size)
                : 0;
@@ -68,7 +68,7 @@ std::uintmax_t BuildCleanup::size_of(const fs::path& path) {
        !error && entry != end; entry.increment(error)) {
     std::error_code kind;
     if (entry->is_directory(kind) && !entry->is_symlink(kind)) continue;
-    struct stat info {};
+    struct stat info{};
     if (::lstat(entry->path().c_str(), &info) == 0) {
       total += static_cast<std::uintmax_t>(info.st_size);
     }

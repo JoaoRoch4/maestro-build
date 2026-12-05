@@ -1,10 +1,13 @@
-# Builds: build-termux (native, Termux), build-ci (the cloud), build-fedora.
+# Builds: build-termux (Termux, natively or in the cloud's termux-docker),
+# build-fedora.
 build-*/
 # maestro's state when run from this folder (its menu's last choice).
 /.maestro.yaml
 /.maestro.yaml.new
 # clangd's index.
 .cache/
+# src/ts's packages (npm ci makes them from package-lock.json).
+node_modules/
 # Emacs: a buffer's lock link and its autosave.
 .#*
 \#*#

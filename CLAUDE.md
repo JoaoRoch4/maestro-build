@@ -77,7 +77,7 @@ O proxy recusa os downloads de arquivo do GitHub (os ports do vcpkg falham) e o 
 
 - **Build no proot e no Termux nativo, com detecção** (o usuário, 2026-12-05, depois de "esquece termux docker"): "roda no proot outra versão no termux nativo. faz um build.py para detectar qual plataforma está chamando o build do maestro". Ainda não feito, e o desenho não foi conversado (um preset de Fedora voltaria; até 2026-12-05 havia um, ignorado como `build-fedora/` no `.gitignore`). Antes de começar, confirme com o usuário o que ele quer e onde roda cada versão.
 - **O maestro MCP** ("depois cria o maestro mcp"): converse o desenho antes.
-- **LLVM 23** ("tenta a 23"): a receita do Termux não fecha (os builtins saem sem o sufixo `-android`). Não troque o LLVM sem o usuário pedir.
+- **LLVM 23** ("tenta a 23"): a receita do Termux não fecha na nuvem (os builtins saem sem o sufixo `-android`). O plano para o proot e o Termux nativo, com os pontos de parada e as decisões abertas, está em `docs/llvm23-plano.md`. Não troque o LLVM sem o usuário pedir.
 
 ---
 

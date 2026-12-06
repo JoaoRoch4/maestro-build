@@ -106,7 +106,9 @@ TEST_F(SelfBuildTest, TheChainInOrderLoggedAndTheNewBinaryInPlace) {
   EXPECT_EQ(log_.parent_path(), source_ / "logs");
   EXPECT_TRUE(log_.filename().string().starts_with("self-"));
   const std::string logged = read_file(log_);
-  EXPECT_THAT(logged, HasSubstr("== env PATH="));
+  // Each command, then its lines. Only the command's end is checked: from
+  // the container termux() wraps it in `env PATH=…`, on Termux it doesn't.
+  EXPECT_THAT(logged, HasSubstr("cmake --preset termux\nconfigure says hi\n"));
   EXPECT_THAT(logged, HasSubstr("build says hi\n"));
   EXPECT_TRUE(logged.ends_with("== exit 0\n"));
   EXPECT_EQ(out_.str(), logged);

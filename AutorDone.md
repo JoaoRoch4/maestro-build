@@ -4,6 +4,37 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 6 dez 2026
 
+### Sai o termux-docker; a nuvem no Ubuntu com cache e o .elf (item "!!!!")
+
+Pedidos: "Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf", e nesta sessão "deleta tudo relacioado a termux docker" e "refaz na nova". Commits `905885d` e `f17fc3b` (maestro-build) e `ca37797` (OwlView).
+
+**O que era o termux-docker.** Uma imagem Docker que imita o Termux num servidor do GitHub, para a nuvem compilar o maestro com as mesmas ferramentas do celular. O problema é que o "Android" de dentro dela é o 9, e o celular é o 16: a libgit2 viu nos headers do Android 16 uma função (`qsort_r`) que a biblioteca C do Android 9 não tem, e o link falhava. Daí o "esquece termux docker" de ontem.
+
+**O que saiu.** A pasta `.github/termux/` (o script que rodava dentro do Docker, a cópia do `extract.sh` e a lista de pacotes do Termux), o `maestro.yml` velho e os 15 caches `termux-*` da nuvem (uns 4,1 GB: o LLVM do celular, o vcpkg e o ccache). No OwlView saiu o `build-termux.yml`, o Termux:X11 compilado no termux-docker, que nunca tinha passado. Por isso o `maestro -tg` agora recusa ("the cloud build of Termux:X11 went with termux-docker"); o `-t` continua compilando no celular.
+
+**O que ficou, e por quê.** Os triplets (`triplets/*.cmake`) ainda têm um comentário sobre o termux-docker. O vcpkg calcula o "hash ABI" de cada biblioteca a partir do conteúdo do triplet: mudar um byte dele, mesmo num comentário, faz o vcpkg achar que todas as bibliotecas mudaram e recompilar tudo, mais de 3 horas no celular. O ajuste da libgit2 sem o `qsort_r` também ficou: no celular ele não muda nada.
+
+**A nuvem nova.** O `maestro.yml` roda num servidor Ubuntu com processador ARM (o mesmo tipo do celular), então o executável que sai roda no Fedora do proot. Ele compila o maestro como programa Linux (o preset `fedora`: a biblioteca C do Linux, a glibc, e a biblioteca C++ do GCC, a libstdc++), com o clang 23, o mesmo LLVM do celular. Três caches guardam o trabalho entre execuções: os pacotes do Ubuntu, as bibliotecas do vcpkg e o ccache (o cache do compilador). A primeira execução compilou as bibliotecas em uns 6 minutos; a segunda, com o cache, terminou tudo em 2 minutos.
+
+**O .elf.** Cada execução que compila e passa nos testes sobe o executável como o artifact `maestro-linux-aarch64` (52 MB aberto). Baixe e marque como executável:
+
+```sh
+gh run download <número da execução> -R JoaoRoch4/maestro-build -n maestro-linux-aarch64 && chmod +x maestro
+```
+
+O `maestro help` dele responde no proot. O `.elf` de antes (`maestro-termux-aarch64`, o do Termux) saía do termux-docker e parou com ele.
+
+**O que a nuvem não prova.** Ela usa a libstdc++, e o celular usa a libc++ do Termux. Dois erros que só a libc++ dá já chegaram à `main` assim. Por isso, desde hoje, uma mudança de código só entra na `main` com as duas provas: o build nativo no celular (`maestro self`) e a nuvem verde. As duas pegam coisas diferentes: a primeira execução da nuvem nova falhou num código meu (`| std::ranges::to<std::vector>()`) que a libc++ do celular aceitava e a libstdc++ 14 do Ubuntu não; virou um laço comum (`f17fc3b`).
+
+**Sem escadas de `if`.** Ao mexer no `-tg`, eu tinha posto mais um `if` numa função que já era uma escada deles, e você corrigiu: "vc ta enchendo o codigo de if violando a reegra do std variant". Agora:
+- as 17 recusas das letras do build são a tabela `kOptionRules` (`src/app/options.cpp`): cada linha é um par (uma função que diz quando a regra se aplica, o motivo da recusa), e o `check()` só procura a primeira que se aplica;
+- a escolha do preset é a tabela `kPicks` (`src/project/target.cpp`): cada linha diz "família, variante, alvo" (por exemplo "termux, debuggable, termux-debug"), e vale a primeira linha cujas opções estão ligadas;
+- o `--all` é a tabela `kAllBuilds`.
+
+Para mudar uma regra, mexe-se numa linha da tabela, sem procurar o `if` certo no meio da escada.
+
+**Prova.** No celular, 200 de 200 testes (`native maestro self`, no `f17fc3b`); a nuvem verde no mesmo commit (execução 47671721946).
+
 ### Uma pasta de build recomeça sozinha quando o clang muda
 
 Pedido: "por que -x e -A nao funcuonam", e depois "sim". Commit `cb2f8d0`.
@@ -32,7 +63,7 @@ O `maestro.yml` já compilava e testava o maestro na nuvem, mas jogava o execut�
 gh run download <número da execução> -R JoaoRoch4/maestro-build -n maestro-termux-aarch64 && chmod +x maestro
 ```
 
-O resto do item continua no `AutorTodo.md`: a nuvem no Ubuntu com cache, e o maestro fazer builds, downloads e log detalhado na nuvem.
+Esse `.elf` era o do Termux e saiu da nuvem junto com o termux-docker, no mesmo dia: o de hoje é o `maestro-linux-aarch64`, na entrada acima.
 
 ### Organizar o diretório do maestro em árvore como o OwlView e criar um file index
 

@@ -16,8 +16,10 @@ Bom trabalho.
 
 ## agora
 
-!!!! Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf. O maestro ainda não consegue fazer builds na nuvem, nem download, nem log detalhado.
-(IA, 6 dez 2026: o .elf já sai da nuvem, veja o AutorDone.md; falta o Ubuntu, e o maestro fazer builds, downloads e log detalhado na nuvem.)
+!!!! O maestro ainda não consegue fazer builds na nuvem, nem download, nem log detalhado.
+(IA, 6 dez 2026: o começo deste item, "Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf", está feito e foi para o AutorDone.md. Falta o que está acima: é o `maestro bc` e o `maestro gh`, mais abaixo.)
+
+Fazer o código do maestro compilar para um .so, e o maestro compilar a si mesmo e só fechar para linkar depois de linkar um exe que prova que funciona (6 dez 2026)
 
 Linha atua 
 1871: vcpkg: -- Building arm64-android36-dbg sem quebra de linha
@@ -26,7 +28,7 @@ Linha nova:
 (Mensagem numero sem confindir com quebra de linha) Contexto: mesagem. hora de inicio (animação similar a do npm. até terminar. Não quebre a linha ainda! Depois: ) hora do termino. Duração da linha. Duração atual de build. Ponto e vigula. Quebra a linha. De cor de fundo verde ameralo de até vinho escuro +5m dependo do tempo +15m vermelho 255 
 
 
-Fazer o build do maestro no proot Fedora (6 dez 2026) (IA, 6 dez 2026: o preset `fedora` existe desde o `87bce18`, mas nunca compilou: não há `build-fedora/maestro`)
+Fazer o build do maestro no proot Fedora (6 dez 2026) (IA, 6 dez 2026: o preset `fedora` existe desde o `87bce18`. Ele compilou pela primeira vez na nuvem nova, no Ubuntu, e o `.elf` de lá roda no proot; no próprio proot ainda não compilou: não há `build-fedora/maestro`)
 Escrever o `maestro gh` e o `maestro bc` (buildcloud), que o usage lista mas nunca existiram; o gh vai ter UI (6 dez 2026) (IA, 6 dez 2026: nenhum dos dois existe ainda. O usage lista o `maestro bc` (`src/app/options.cpp`), mas a linha de comando não tem a palavra; o `maestro gh` nem aparece no usage. O que já fala com o GitHub: o `-g` (`src/steps/cloudstep.cpp`: acha ou dispara a execução, acompanha e baixa o artifact) e o `maestro test` (`src/app/testrun.cpp`), que o bc e o gh podem reaproveitar.)
 
 Criar classes como agent controls e agent view para o agente visual e interagir com a interface 

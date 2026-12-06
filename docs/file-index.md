@@ -22,17 +22,17 @@ The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) 
 - `vcpkg.json`
 
 ## .github/
-The cloud: maestro.yml builds and tests maestro with the phone's preset and LLVM on termux-docker; typescript.yml checks src/ts; prune-caches.sh keeps the caches small.
+The cloud: maestro.yml builds and tests maestro as a Linux program (preset fedora, clang 23) on Ubuntu arm64 and keeps its executable; typescript.yml checks src/ts; llvm-apt.sh adds apt.llvm.org, apt-install.sh installs and caches the Ubuntu packages, prune-caches.sh keeps the caches small, vcpkg-commit is the phone's vcpkg.
 
+- `.github/apt-install.sh`
+- `.github/llvm-apt.sh`
 - `.github/prune-caches.sh`
 - `.github/vcpkg-commit`
 
-## .github/termux/
-What maestro.yml runs inside termux-docker: the build, the LLVM .debs unpacked, the Termux packages.
+## .github/apt/
+The Ubuntu packages maestro.yml installs (apt-install.sh).
 
-- `.github/termux/build.sh`
-- `.github/termux/extract.sh`
-- `.github/termux/packages.txt`
+- `.github/apt/maestro.txt`
 
 ## .github/vcpkg-downloads/
 A patch vcpkg's fmt needs, and why.
@@ -41,7 +41,7 @@ A patch vcpkg's fmt needs, and why.
 - `.github/vcpkg-downloads/fmt-backport-4813.patch`
 
 ## .github/workflows/
-The workflows: maestro (the build), typescript, and Claude's review and mentions.
+The workflows: maestro (the Linux build and its .elf), typescript, and Claude's review and mentions.
 
 - `.github/workflows/claude-code-review.yml`
 - `.github/workflows/claude.yml`

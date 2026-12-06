@@ -27,7 +27,7 @@ A receita roda no Termux nativo, numa janela da sessão tmux, nunca no proot. Ca
     - Saiu `clang_rt.builtins-aarch64.a` sem o `-android`: tentar uma vez a correção pontual, `-DBUILTINS_aarch64-unknown-linux-android24_CMAKE_SYSTEM_NAME=Android` e o mesmo com `RUNTIMES_`, no configure da receita. Se não resolver, parar e perguntar.
     - Medir quanto tempo levou este passo: ele dá a primeira estimativa do build inteiro.
 4. **Build inteiro.** `./build-package.sh -I libllvm` numa janela tmux, com `-j 3` e `LLVM_PARALLEL_LINK_JOBS=1` (o link do clang é o pico de memória). Celular na tomada. O log vai para um arquivo, e o agente lê só o fim dele.
-5. **Extrair.** `.github/termux/extract.sh <pasta dos .deb>` (cópia do `termux-llvm`) gera o `~/llvm-23`. Ele deixa o `libLLVM` do sistema e o `~/llvm-22` como estão.
+5. **Extrair.** O `extract.sh <pasta dos .deb>` do `JoaoRoch4/termux-llvm` gera o `~/llvm-23` (a cópia em `.github/termux/` saiu com o termux-docker em 2026-12-06). Ele deixa o `libLLVM` do sistema e o `~/llvm-22` como estão.
 6. **Conferir o compilador.** `~/llvm-23/bin/clang++ --version`, um hello world com `#include <format>` linkado e rodado, e o `_LIBCPP_VERSION` (continua 210000, porque a libc++ é a do Termux).
 7. **Build de prova do maestro, sem mudar o repositório.** `cmake --preset termux -B build-llvm23 -DCMAKE_CXX_COMPILER=$HOME/llvm-23/bin/clang++`, e depois `cmake --build build-llvm23 -j 3 && ctest --test-dir build-llvm23 -j 3`, sem o `install`. O vcpkg recompila as bibliotecas, porque o hash ABI muda.
 8. **Relatório e pergunta.** Tempo de cada passo, tamanho do `~/llvm-23` e testes que passaram. A troca nos presets (e o `LLVM_RUN` da nuvem) é decisão do usuário.

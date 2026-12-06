@@ -4,8 +4,8 @@ A sessão na nuvem de 2026-12-05 escreveu o `src/app/mcp.cpp` e o
 `tests/gtest_mcp.cpp` e os conferiu só com um PCH falso (clang 20 com
 libstdc++, e `-fsyntax-only` com a libc++ 20): os 15 testes passaram. O
 preset `termux` (clang 22 + libc++ 21) não roda na nuvem, e o `maestro.yml`
-está vermelho na `main` pelo `qsort_r` do termux-docker, então não prova
-nada. Falta o build de verdade.
+compila o maestro como programa Linux (desde 2026-12-06), então não prova o
+celular. Falta o build de verdade.
 
 Prompt para o Claude Code local, no proot, na raiz do maestro-build, no
 branch `claude/project-thread-galnwc`:

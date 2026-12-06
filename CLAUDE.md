@@ -25,6 +25,11 @@ Cada uma existe porque já custou caro. Na sessão de 2026-12-05 um agente passo
 8. **Não diga que compilou sem ter compilado.** Uma sessão na nuvem (Claude na web) não roda o preset `termux`: diga o que conferiu e o que falta conferir no celular, ou deixe um handoff (abaixo).
 9. **Threads são `std::jthread`.** Nada de `std::thread` nem `detach`.
 10. **Dado partilhado entre threads: `Mutex` com `MAESTRO_GUARDED_BY`** (`src/core/attributes.h`, 2026-12-05, como o OwlView: "como foi feito no owlview otimize o codigo do maestro com atributos do cpp e clang23"). O clang recusa no build um membro tocado sem a trava (`-Werror=thread-safety`, `cmake/threadsafety.cmake`, que prova no configure que a análise age). A trava é a `MutexLock` (no lugar do `std::scoped_lock` e do `std::unique_lock`; o `std::condition_variable_any` espera nela, e o predicado da espera leva `MAESTRO_REQUIRES`). Uma função que devolve um erro (`std::expected`, `std::optional<std::string>`) é `[[nodiscard]]`, e quem descarta de propósito escreve `static_cast<void>(…)` com o motivo; uma referência ou um `string_view` que vive tanto quanto um parâmetro ou o objeto leva `MAESTRO_LIFETIMEBOUND`.
+11. **Sem cadeias de `if`/`else`: `std::variant` e `constexpr std::array`** (o usuário, 2026-12-06: "sem esse monte de if else usa std variant e constexpr array"). Uma escolha entre casos vira dado:
+    - **Nomes e o que cada um faz:** uma tabela `constexpr auto kX = std::to_array<T>({…})`, procurada com `std::ranges::find(kX, nome, &T::name)` (o `kWords` e o `kCloudWords` de `src/app/commands.cpp`, o `kRunMarks` de `src/app/github.cpp`).
+    - **Estados que se excluem:** um `std::variant` de structs, cada uma com os campos só dela (o `--FORCE` mora no `PushCloud`, então não existe sem push), tratado por `std::visit(Overloaded{…})` (`src/core/overloaded.h`), que não compila se faltar uma alternativa.
+    - **Linhas de um relatório ou regras de recusa:** uma tabela de pares (quando se aplica, o texto ou o motivo) com lambdas sem captura (o `Said` de `src/app/github.cpp`, o `kCloudRules` de `src/app/commands.cpp`).
+    - Um `if` de guarda (um erro, uma saída antecipada) continua `if`; a regra é contra a escada de casos.
 
 ---
 

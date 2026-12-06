@@ -16,6 +16,15 @@ Bom trabalho.
 
 ## agora
 
+!!!! Consertar a merda que agente fez com turmux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf. O maestro ainda não consegue fazer builds na numvem, nem download, nem log detalhado.
+
+Linha atua 
+1871: vcpkg: -- Building arm64-android36-dbg sem quebra de linha
+
+Linha nova:
+(Mensagem numero sem confindir com quebra de linha) Contexto: mesagem. hora de inicio (animação similar a do npm. até terminar. Não quebre a linha ainda! Depois: ) hora do termino. Duração da linha. Duração atual de build. Ponto e vigula. Quebra a linha. De cor de fundo verde ameralo de até vinho escuro +5m dependo do tempo +15m vermelho 255 
+
+
 Organizar o diretório do maestro em árvore como o OwlView e criar um file index (6 dez 2026)
 Depois da árvore, organizar um unity build (6 dez 2026)
 Fazer o build do maestro no proot Fedora (6 dez 2026)
@@ -60,8 +69,11 @@ Cada flecha representa um botão e o próximo botão deve estar embaixo fazendo 
 
 >Adb // aba. Operações com adb continuar daqui o projeto phone project arquivado.
 
-> Apk  // aba. Edição de apk continuar o projeto APK mod em CPP cortar o código Python para CPP e continuar o projeto daqui
+>Repo // submenu. O repositório do projeto contra o GitHub: o que mudou aqui e o que está só lá, commit local (push-local), commit e push (push-cloud), push por cima (--FORCE). O build na nuvem (maestro bc) começa por aqui.
 
+>Gh // aba. A versão do gh contra a mais nova, a branch do GitHub contra a daqui e as últimas execuções da branch (maestro gh).
+
+> Apk  // aba. Edição de apk continuar o projeto APK mod em CPP cortar o código Python para CPP e continuar o projeto daqui
 >Editor//aba. depois. Estilo micro e barra lateral estilo kate
 
 >Files//aba. depois estilo yazi/ranger. Abre o editor

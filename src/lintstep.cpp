@@ -65,8 +65,10 @@ bool LintStep::run(const LintRequest& request, std::ostream& out) {
           // The target fails on any warning; -k 0 lints every module, and
           // cmake/qmllint_check.py decides (the "can be shadowed" notes
           // go through).
-          runner_.capture({"timeout", "1800", "cmake", "--build", build_dir_,
-                           "--target", "all_qmllint_json", "--", "-k", "0"});
+          // Its exit doesn't count: the script below reads the JSON.
+          static_cast<void>(runner_.capture(
+              {"timeout", "1800", "cmake", "--build", build_dir_, "--target",
+               "all_qmllint_json", "--", "-k", "0"}));
           return shown(runner_,
                        {"python3", "cmake/qmllint_check.py", build_dir_, "."},
                        out) == 0;

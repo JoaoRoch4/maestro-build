@@ -11,6 +11,7 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
 #include "maestrobase.h"
 #include "menu_model.h"
 
@@ -73,15 +74,17 @@ class TerminalUi : public Ui {
   TerminalUi();
   ~TerminalUi() override;
 
-  void say(const std::string& line) override;
-  void status(const std::string& text) override;
+  void say(const std::string& line) override MAESTRO_EXCLUDES(mutex_);
+  void status(const std::string& text) override MAESTRO_EXCLUDES(mutex_);
   std::future<std::optional<std::size_t>> ask(
       const std::string& title,
-      const std::vector<std::string>& options) override;
-  std::future<std::optional<MenuAction>> menu(MenuModel& model) override;
+      const std::vector<std::string>& options) override
+      MAESTRO_EXCLUDES(mutex_);
+  std::future<std::optional<MenuAction>> menu(MenuModel& model) override
+      MAESTRO_EXCLUDES(mutex_);
   bool interactive() const override { return interactive_; }
-  void hand_over() override;
-  void take_back() override;
+  void hand_over() override MAESTRO_EXCLUDES(mutex_);
+  void take_back() override MAESTRO_EXCLUDES(mutex_);
 
  private:
   // What the input thread shows: a question or the menu. run() shows it
@@ -91,34 +94,39 @@ class TerminalUi : public Ui {
     std::function<void()> drop;
   };
 
-  void animate(const std::stop_token& stop);
-  void answer_questions(const std::stop_token& stop);
+  void animate(const std::stop_token& stop) MAESTRO_EXCLUDES(mutex_);
+  void answer_questions(const std::stop_token& stop) MAESTRO_EXCLUDES(mutex_);
   // A question's menu, on the input thread, without the mutex held.
   std::optional<std::size_t> run_question(
-      const std::string& title, const std::vector<std::string>& options);
-  // Under mutex_: the FTXUI app on the screen, which the destructor ends as
+      const std::string& title, const std::vector<std::string>& options)
+      MAESTRO_EXCLUDES(mutex_);
+  // Takes mutex_: the FTXUI app on the screen, which the destructor ends as
   // Esc would; nullptr when it's gone.
-  void attach(ftxui::App* app);
+  void attach(ftxui::App* app) MAESTRO_EXCLUDES(mutex_);
   // Under mutex_: whether the spinner may draw; the line cleared, drawn
   // again, or the lines said while the terminal was taken.
-  bool drawing() const;
-  void clear_line();
-  void draw_line();
-  void flush_pending();
+  bool drawing() const MAESTRO_REQUIRES(mutex_);
+  void clear_line() MAESTRO_REQUIRES(mutex_);
+  void draw_line() MAESTRO_REQUIRES(mutex_);
+  void flush_pending() MAESTRO_REQUIRES(mutex_);
 
+  // Set once, before the threads start.
   bool interactive_;
   bool animated_;
-  std::mutex mutex_;
+  Mutex mutex_;
   std::condition_variable_any wake_;
-  std::string status_;
-  std::chrono::steady_clock::time_point since_;
-  std::size_t frame_ = 0;
-  bool drawn_ = false;
-  bool asking_ = false;        // A question or the menu is on the screen.
-  bool handed_over_ = false;   // A program owns the terminal.
-  ftxui::App* app_ = nullptr;  // The menu's, while it runs.
-  std::vector<std::string> pending_;
-  std::deque<Screen> screens_;
+  std::string status_ MAESTRO_GUARDED_BY(mutex_);
+  std::chrono::steady_clock::time_point since_ MAESTRO_GUARDED_BY(mutex_);
+  std::size_t frame_ MAESTRO_GUARDED_BY(mutex_) = 0;
+  bool drawn_ MAESTRO_GUARDED_BY(mutex_) = false;
+  // A question or the menu is on the screen.
+  bool asking_ MAESTRO_GUARDED_BY(mutex_) = false;
+  // A program owns the terminal.
+  bool handed_over_ MAESTRO_GUARDED_BY(mutex_) = false;
+  // The menu's, while it runs.
+  ftxui::App* app_ MAESTRO_GUARDED_BY(mutex_) = nullptr;
+  std::vector<std::string> pending_ MAESTRO_GUARDED_BY(mutex_);
+  std::deque<Screen> screens_ MAESTRO_GUARDED_BY(mutex_);
   // Last: they stop (and join) before the state above goes.
   std::jthread animator_;
   std::jthread asker_;
@@ -139,31 +147,34 @@ class ScriptedUi : public Ui {
       MenuAnswer menu_answer = nullptr)
       : answer_(std::move(answer)), menu_answer_(std::move(menu_answer)) {}
 
-  void say(const std::string& line) override;
-  void status(const std::string& text) override;
+  void say(const std::string& line) override MAESTRO_EXCLUDES(mutex_);
+  void status(const std::string& text) override MAESTRO_EXCLUDES(mutex_);
   std::future<std::optional<std::size_t>> ask(
       const std::string& title,
-      const std::vector<std::string>& options) override;
-  std::future<std::optional<MenuAction>> menu(MenuModel& model) override;
+      const std::vector<std::string>& options) override
+      MAESTRO_EXCLUDES(mutex_);
+  std::future<std::optional<MenuAction>> menu(MenuModel& model) override
+      MAESTRO_EXCLUDES(mutex_);
   bool interactive() const override {
     return answer_ != nullptr || menu_answer_ != nullptr;
   }
-  void hand_over() override;
-  void take_back() override;
+  void hand_over() override MAESTRO_EXCLUDES(mutex_);
+  void take_back() override MAESTRO_EXCLUDES(mutex_);
 
-  std::vector<std::string> lines() const;
-  std::vector<std::string> questions() const;
+  [[nodiscard]] std::vector<std::string> lines() const MAESTRO_EXCLUDES(mutex_);
+  [[nodiscard]] std::vector<std::string> questions() const
+      MAESTRO_EXCLUDES(mutex_);
   /** How many times the terminal went to a program and came back. */
-  int handed_over() const;
+  [[nodiscard]] int handed_over() const MAESTRO_EXCLUDES(mutex_);
 
  private:
   std::function<std::optional<std::size_t>(const std::string&)> answer_;
   MenuAnswer menu_answer_;
-  mutable std::mutex mutex_;
-  std::vector<std::string> lines_;
-  std::vector<std::string> questions_;
-  int handed_over_ = 0;
-  bool taken_ = false;
+  mutable Mutex mutex_;
+  std::vector<std::string> lines_ MAESTRO_GUARDED_BY(mutex_);
+  std::vector<std::string> questions_ MAESTRO_GUARDED_BY(mutex_);
+  int handed_over_ MAESTRO_GUARDED_BY(mutex_) = 0;
+  bool taken_ MAESTRO_GUARDED_BY(mutex_) = false;
 };
 
 }  // namespace maestro

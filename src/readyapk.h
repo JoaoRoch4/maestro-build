@@ -42,7 +42,7 @@ class ReadyApk : public MaestroBase {
   /** Where its copy goes: ready-apk/<package>-<version>.apk. */
   std::filesystem::path path() const;
   /** Copies the signed APK there: the copy's path, or why it couldn't. */
-  std::expected<std::filesystem::path, std::string> keep() const;
+  [[nodiscard]] std::expected<std::filesystem::path, std::string> keep() const;
 
  private:
   Target target_;

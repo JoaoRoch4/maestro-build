@@ -50,7 +50,8 @@ class CloudStep : public MaestroBase {
    * always, build-apk.yml's for a debuggable variant; a release APK's run
    * keeps GitHub's own (nullopt).
    */
-  static std::optional<std::string> run_title(const Target& target);
+  [[nodiscard]] static std::optional<std::string> run_title(
+      const Target& target);
   /** The steps' names: cloud, cloud (debug), cloud (termux, max). */
   static std::string label(const Target& target);
   /** The runs that build target's APK. */
@@ -64,11 +65,11 @@ class CloudStep : public MaestroBase {
 
  private:
   std::string git_out(std::vector<std::string> args);
-  std::optional<std::string> commit();
+  [[nodiscard]] std::optional<std::string> commit();
   std::vector<CloudBuildRun> listed(const Target& target,
                                     const std::string& remote);
-  std::optional<std::string> run(const Target& target,
-                                 const std::string& remote);
+  [[nodiscard]] std::optional<std::string> run(const Target& target,
+                                               const std::string& remote);
   bool finish(const Target& target, const std::string& run_id,
               const std::string& remote);
   int watch(const std::string& run_id);

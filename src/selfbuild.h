@@ -38,7 +38,7 @@ class SelfBuild : public MaestroBase {
             std::filesystem::path self, std::ostream& out);
 
   /** `logs/self-<date>.log` in the sources, for a build started at now. */
-  std::filesystem::path log_path(std::time_t now) const;
+  [[nodiscard]] std::filesystem::path log_path(std::time_t now) const;
   /**
    * The chain, logged in log: 0 when every step passed, else the first
    * failing step's code. A running binary can't be written over (Linux's
@@ -46,7 +46,7 @@ class SelfBuild : public MaestroBase {
    * is moved to `<self>.old` before the install and removed after it, or
    * put back when the install fails or writes elsewhere.
    */
-  int run(const std::filesystem::path& log);
+  [[nodiscard]] int run(const std::filesystem::path& log);
 
  private:
   Runner& runner_;

@@ -31,15 +31,15 @@ struct Settings {
  * The settings in file: the defaults when there is none, an error when it
  * can't be read (a field missing takes its default).
  */
-std::expected<Settings, std::string> load_settings(
+[[nodiscard]] std::expected<Settings, std::string> load_settings(
     const std::filesystem::path& file);
 
 /**
  * Writes them whole (a new file renamed over the old one); the error, if
  * any.
  */
-std::optional<std::string> save_settings(const std::filesystem::path& file,
-                                         const Settings& settings);
+[[nodiscard]] std::optional<std::string> save_settings(
+    const std::filesystem::path& file, const Settings& settings);
 
 /**
  * What maestro keeps outside any project (config_file(): the user's config
@@ -77,12 +77,12 @@ struct Config {
 };
 
 /** The config in file, as load_settings() reads settings. */
-std::expected<Config, std::string> load_config(
+[[nodiscard]] std::expected<Config, std::string> load_config(
     const std::filesystem::path& file);
 
 /** Writes it whole, creating its folder; the error, if any. */
-std::optional<std::string> save_config(const std::filesystem::path& file,
-                                       const Config& config);
+[[nodiscard]] std::optional<std::string> save_config(
+    const std::filesystem::path& file, const Config& config);
 
 }  // namespace maestro
 

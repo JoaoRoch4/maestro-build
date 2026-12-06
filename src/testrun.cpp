@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
 #include "options.h"
 
 namespace maestro {
@@ -12,7 +13,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string_view trimmed(std::string_view text) {
+std::string_view trimmed(std::string_view text MAESTRO_LIFETIMEBOUND) {
   constexpr std::string_view kBlanks = " \t\r\n";
   const auto start = text.find_first_not_of(kBlanks);
   if (start == std::string_view::npos) return {};

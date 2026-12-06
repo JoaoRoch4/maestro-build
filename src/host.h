@@ -5,6 +5,7 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
 #include "maestrobase.h"
 
 namespace maestro {
@@ -34,7 +35,9 @@ class Host : public MaestroBase {
   /** Whether Termux is here, natively or around the container. */
   bool termux() const { return termux_; }
   /** $HOME, or empty. */
-  const std::string& home() const { return home_; }
+  [[nodiscard]] const std::string& home() const MAESTRO_LIFETIMEBOUND {
+    return home_;
+  }
   /**
    * maestro's own file outside any project (project.h's config_file()):
    * the project it builds and the last build.

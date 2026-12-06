@@ -9,6 +9,7 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
 #include "maestrobase.h"
 #include "process.h"
 
@@ -48,7 +49,7 @@ class CheckSources : public MaestroBase {
    * Real paths: a build configured through another way to this folder
    * names its files by that one.
    */
-  static std::expected<CheckSources, std::string> read(
+  [[nodiscard]] static std::expected<CheckSources, std::string> read(
       const std::filesystem::path& build_dir,
       const std::filesystem::path& source_dir,
       const std::filesystem::path& termux_home);
@@ -58,10 +59,19 @@ class CheckSources : public MaestroBase {
   entries() const {
     return entries_;
   }
-  const std::vector<std::string>& headers() const { return headers_; }
-  const std::string& build_dir() const { return build_dir_; }
-  const std::string& src() const { return src_; }
-  const std::string& database() const { return database_; }
+  [[nodiscard]] const std::vector<std::string>& headers() const
+      MAESTRO_LIFETIMEBOUND {
+    return headers_;
+  }
+  [[nodiscard]] const std::string& build_dir() const MAESTRO_LIFETIMEBOUND {
+    return build_dir_;
+  }
+  [[nodiscard]] const std::string& src() const MAESTRO_LIFETIMEBOUND {
+    return src_;
+  }
+  [[nodiscard]] const std::string& database() const MAESTRO_LIFETIMEBOUND {
+    return database_;
+  }
   /** A clang tool by the build's compiler: ~/llvm-<major>'s, or PATH's. */
   std::string tool(std::string_view name) const;
   std::string rel(const std::string& path) const;

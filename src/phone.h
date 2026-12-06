@@ -55,23 +55,23 @@ inline constexpr int kFirstAdbdPort = 32768;
 inline constexpr int kLastAdbdPort = 65535;
 
 /** adb's CNXN message ("host::"), the first thing a client sends adbd. */
-std::vector<std::byte> adb_connect_message();
+[[nodiscard]] std::vector<std::byte> adb_connect_message();
 
 /**
  * True when header (an adb message's first 24 bytes) is adbd's answer to
  * CNXN: STLS (wireless debugging's TLS), AUTH or CNXN, with its magic.
  */
-bool is_adbd_answer(std::span<const std::byte> header);
+[[nodiscard]] bool is_adbd_answer(std::span<const std::byte> header);
 
 /**
  * Connects to every port of 127.0.0.1 from first to last, and sends those
  * that take it adb_connect_message(); a port is adbd's when its answer is
  * (is_adbd_answer).
  */
-PortScan scan_ports(int first, int last);
+[[nodiscard]] PortScan scan_ports(int first, int last);
 
 /** scan_ports() over kFirstAdbdPort to kLastAdbdPort. */
-PortScan scan_phone_ports();
+[[nodiscard]] PortScan scan_phone_ports();
 
 /**
  * What the phone tells the user when it can't be reached: Termux:API's
@@ -143,7 +143,8 @@ class Adb : public MaestroBase {
    * `native --adb [port]` (on the PC, `adb connect` to kPhoneHosts):
    * Termux's adb connected; its serial, or nullopt.
    */
-  std::optional<std::string> connect(const std::string& port = {});
+  [[nodiscard]] std::optional<std::string> connect(
+      const std::string& port = {});
   /**
    * Wireless debugging ports announced over mDNS, asked of an adb server
    * of its own on kMdnsPort (the one on 5037 may be Termux's, without
@@ -159,7 +160,8 @@ class Adb : public MaestroBase {
    * debugging is never switched on from here: that restarts adbd and drops
    * Shizuku.
    */
-  std::optional<std::string> serial(const std::string& port, bool prompt);
+  [[nodiscard]] std::optional<std::string> serial(const std::string& port,
+                                                  bool prompt);
   /**
    * `maestro pair <code> [port]`: pairs Termux's adb with the phone, with
    * the code and the port of Developer options > Wireless debugging > Pair
@@ -167,10 +169,11 @@ class Adb : public MaestroBase {
    * adbd's is tried (scan). The phone keeps the key, so it is done once;
    * then adb connects (serial()) and the port is remembered.
    */
-  bool pair(const std::string& code, const std::string& port);
+  [[nodiscard]] bool pair(const std::string& code, const std::string& port);
 
  private:
-  std::optional<std::string> connect_from_pc(const std::string& port);
+  [[nodiscard]] std::optional<std::string> connect_from_pc(
+      const std::string& port);
   /** What memory holds; the defaults without one. */
   AdbMemory recalled() const;
   /** Keeps serial's port (else port, the one connected on) and now. */

@@ -16,6 +16,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
+# The thread-safety analysis as errors (src/attributes.h).
+include(cmake/threadsafety.cmake)
 
 find_package(ftxui CONFIG REQUIRED)
 find_package(reflectcpp CONFIG REQUIRED)
@@ -167,6 +169,7 @@ enable_testing()
 set(MAESTRO_TEST_LIBS maestro_app maestro_tls_align Catch2::Catch2
                       GTest::gtest GTest::gmock)
 add_executable(maestro_tests
+  tests/test_attributes.cpp
   tests/test_buildcleanup.cpp
   tests/test_buildlayout.cpp
   tests/test_buildview.cpp

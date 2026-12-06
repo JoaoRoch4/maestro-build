@@ -9,6 +9,8 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
+
 namespace maestro {
 
 /**
@@ -51,12 +53,15 @@ class Options {
  public:
   bool has(std::string_view name) const;
   void set(std::string_view name, bool on = true);
-  std::optional<std::string> value(std::string_view name) const;
+  [[nodiscard]] std::optional<std::string> value(std::string_view name) const;
   std::vector<std::string> values(std::string_view name) const;
   void add_value(std::string_view name, std::string value);
   void clear_values(std::string_view name);
 
-  const std::set<std::string, std::less<>>& flags() const { return flags_; }
+  [[nodiscard]] const std::set<std::string, std::less<>>& flags() const
+      MAESTRO_LIFETIMEBOUND {
+    return flags_;
+  }
 
   bool operator==(const Options&) const = default;
 
@@ -71,7 +76,7 @@ class Options {
  * by a unique prefix ("maestro -b max log"), its value after it or after
  * "=". The error is argparse's message, without its "usage:" lines.
  */
-std::expected<Options, std::string> parse_args(
+[[nodiscard]] std::expected<Options, std::string> parse_args(
     std::span<const std::string> args);
 
 /**
@@ -92,7 +97,7 @@ std::vector<std::string> compose_args(const Options& options,
  * cli.py's CommandLine.check(): the first rule the options break, in its
  * words; nullopt when they go together. Like it, --preview turns --termux on.
  */
-std::optional<std::string> check(Options& options, bool on_pc);
+[[nodiscard]] std::optional<std::string> check(Options& options, bool on_pc);
 
 /**
  * What the run's worker gets for the build these options name (Front):

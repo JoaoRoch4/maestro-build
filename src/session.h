@@ -45,7 +45,8 @@ class Session : public Reporter {
 
   // The menu, its choices kept in the project's .maestro.yaml; the
   // arguments its button runs with, or nullopt for Ctrl+C.
-  std::expected<std::optional<std::vector<std::string>>, std::string>
+  [[nodiscard]] std::expected<std::optional<std::vector<std::string>>,
+                              std::string>
   from_menu();
 
   // change proj: the project every run builds from now on, or which it is.
@@ -103,7 +104,8 @@ class Session : public Reporter {
   // alone (buildmcp builds the tree it lives in); else the remembered one,
   // or the first time the one around the folder maestro started in,
   // remembered from then on.
-  std::expected<std::filesystem::path, std::string> enter_project();
+  [[nodiscard]] std::expected<std::filesystem::path, std::string>
+  enter_project();
 
   Host host_;
   Ui& ui_;

@@ -62,7 +62,7 @@ class McpServer : public MaestroBase {
    * One JSON-RPC message's reply, or nullopt for a notification (no id),
    * which gets none.
    */
-  std::optional<std::string> handle(std::string_view line);
+  [[nodiscard]] std::optional<std::string> handle(std::string_view line);
 
   /** A tool by name, its arguments as a JSON object (or empty). */
   ToolAnswer call(std::string_view name, std::string_view arguments);

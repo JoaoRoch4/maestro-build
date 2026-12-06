@@ -39,7 +39,7 @@ std::filesystem::path self_path();
  * tests name another). A folder with presets and no .git is passed over too.
  * The error says where it looked.
  */
-std::expected<std::filesystem::path, std::string> find_project(
+[[nodiscard]] std::expected<std::filesystem::path, std::string> find_project(
     const std::filesystem::path& start,
     const std::filesystem::path& self = maestro_source());
 
@@ -50,7 +50,7 @@ std::expected<std::filesystem::path, std::string> find_project(
  * current project (`-C QtMediaPlayer-maestro` from `QtMediaPlayer`). Then
  * find_project() on it. current may be empty.
  */
-std::expected<std::filesystem::path, std::string> resolve_project(
+[[nodiscard]] std::expected<std::filesystem::path, std::string> resolve_project(
     std::string_view text, const std::filesystem::path& cwd,
     std::string_view home, const std::filesystem::path& current);
 

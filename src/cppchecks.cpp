@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "astdump.h"
+#include "attributes.h"
 
 namespace maestro {
 
@@ -463,7 +464,7 @@ std::optional<int> CppChecks::run(int jobs, int free_mb, std::ostream& out) {
              todo.size(), wanted_count - static_cast<int>(todo.size()), jobs,
              free_mb)
       << std::flush;
-  std::mutex lock;
+  Mutex lock;
   std::atomic<std::size_t> next = 0;
   std::atomic<bool> stopped = false;
   std::size_t done = 0;
@@ -483,7 +484,7 @@ std::optional<int> CppChecks::run(int jobs, int free_mb, std::ostream& out) {
           }
           std::vector<std::string> found =
               sources_.findings(job.kind, code, printed);
-          const std::scoped_lock guard(lock);
+          const MutexLock guard(lock);
           state_[name] = {key, found};
           save();
           out << std::format("[{}/{}] {}: {}\n", ++done, todo.size(), name,

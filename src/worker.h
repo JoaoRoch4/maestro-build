@@ -56,7 +56,7 @@ class Worker : public MaestroBase {
       std::function<bool()> interrupted = [] { return false; });
 
   /** The steps the options ask, in order; why they stopped, if they did. */
-  std::expected<void, WorkerStop> steps();
+  [[nodiscard]] std::expected<void, WorkerStop> steps();
 
   /**
    * Gradle's daemons and Kotlin's idle compile daemons a build here may
@@ -80,13 +80,14 @@ class Worker : public MaestroBase {
 
  private:
   // `maestro step <args…>`, its lines into the log; why it stopped the run.
-  std::expected<void, WorkerStop> step(std::vector<std::string> args);
+  [[nodiscard]] std::expected<void, WorkerStop> step(
+      std::vector<std::string> args);
   // The steps between the boost and the unboost.
-  std::expected<void, WorkerStop> boosted();
-  std::expected<void, WorkerStop> build(const Target& target);
-  std::expected<void, WorkerStop> lint(const Target& target);
-  std::expected<void, WorkerStop> install_all();
-  std::expected<void, WorkerStop> open_termux();
+  [[nodiscard]] std::expected<void, WorkerStop> boosted();
+  [[nodiscard]] std::expected<void, WorkerStop> build(const Target& target);
+  [[nodiscard]] std::expected<void, WorkerStop> lint(const Target& target);
+  [[nodiscard]] std::expected<void, WorkerStop> install_all();
+  [[nodiscard]] std::expected<void, WorkerStop> open_termux();
 
   Runner& runner_;
   Options options_;

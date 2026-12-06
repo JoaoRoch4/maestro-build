@@ -72,7 +72,7 @@ class CMakeStep : public MaestroBase {
   int run(const BuildRequest& request, std::ostream& out);
 
   /** A variable's value in the build dir's CMake cache, if any. */
-  std::optional<std::string> cached(std::string_view name) const;
+  [[nodiscard]] std::optional<std::string> cached(std::string_view name) const;
 
  private:
   std::vector<std::string> native(std::vector<std::string> argv) const;

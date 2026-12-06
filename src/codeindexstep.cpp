@@ -4,6 +4,8 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
+
 namespace maestro {
 
 namespace fs = std::filesystem;
@@ -21,7 +23,7 @@ struct Report {
 constexpr int kInterrupted = 130;
 
 // The last line of out that looks like a JSON object.
-std::string_view last_object(std::string_view out) {
+std::string_view last_object(std::string_view out MAESTRO_LIFETIMEBOUND) {
   std::string_view found;
   for (auto part : std::views::split(out, '\n')) {
     std::string_view line(part.begin(), part.end());
@@ -34,7 +36,7 @@ std::string_view last_object(std::string_view out) {
 }
 
 // The last non-empty line of out, for a failure's message.
-std::string_view last_line(std::string_view out) {
+std::string_view last_line(std::string_view out MAESTRO_LIFETIMEBOUND) {
   std::string_view found;
   for (auto part : std::views::split(out, '\n')) {
     std::string_view line(part.begin(), part.end());

@@ -37,7 +37,8 @@ class CodeIndexStep : public MaestroBase {
   CodeIndexStep(Runner& runner, std::filesystem::path project, bool on_pc);
 
   /** Why it won't run after target's build, or nullopt when it will. */
-  std::optional<std::string> skip_reason(const Target& target) const;
+  [[nodiscard]] std::optional<std::string> skip_reason(
+      const Target& target) const;
 
   /**
    * Runs `codeindex index` after target's build when skip_reason() allows:

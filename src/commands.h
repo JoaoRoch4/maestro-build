@@ -108,7 +108,7 @@ using Command =
  * command word ends a build's options, unless an option before it waits for
  * its value (`only B`). The error names the command and its usage.
  */
-std::expected<std::vector<Command>, std::string> parse_line(
+[[nodiscard]] std::expected<std::vector<Command>, std::string> parse_line(
     std::span<const std::string> args);
 
 }  // namespace maestro

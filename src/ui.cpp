@@ -41,12 +41,12 @@ TerminalUi::~TerminalUi() {
   {
     // A menu on the screen goes as Esc would take it (PostEvent is the
     // thread-safe way into its loop).
-    std::scoped_lock lock(mutex_);
+    MutexLock lock(mutex_);
     if (app_ != nullptr) app_->PostEvent(ftxui::Event::Escape);
   }
   if (asker_.joinable()) asker_.join();
   if (animator_.joinable()) animator_.join();
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   for (Screen& screen : screens_) screen.drop();
   screens_.clear();
   handed_over_ = false;
@@ -58,7 +58,7 @@ TerminalUi::~TerminalUi() {
 }
 
 void TerminalUi::say(const std::string& line) {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   if (asking_ || handed_over_) {
     pending_.push_back(line);
     return;
@@ -71,7 +71,7 @@ void TerminalUi::say(const std::string& line) {
 }
 
 void TerminalUi::status(const std::string& text) {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   if (text == status_) return;
   if (status_.empty()) since_ = steady_clock::now();
   status_ = text;
@@ -103,7 +103,7 @@ std::future<std::optional<std::size_t>> TerminalUi::ask(
               options] { answer->set_value(run_question(title, options)); },
       .drop = [answer] { answer->set_value(std::nullopt); },
   };
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   screens_.push_back(std::move(screen));
   wake_.notify_all();
   return future;
@@ -124,15 +124,16 @@ std::future<std::optional<MenuAction>> TerminalUi::menu(MenuModel& model) {
           },
       .drop = [answer] { answer->set_value(std::nullopt); },
   };
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   screens_.push_back(std::move(screen));
   wake_.notify_all();
   return future;
 }
 
 void TerminalUi::hand_over() {
-  std::unique_lock lock(mutex_);
-  wake_.wait(lock, [this] { return !asking_; });
+  MutexLock lock(mutex_);
+  // The wait calls it with the lock held (MutexLock is relockable).
+  wake_.wait(lock, [this]() MAESTRO_REQUIRES(mutex_) { return !asking_; });
   handed_over_ = true;
   clear_line();
   if (animated_) indicators::show_console_cursor(true);
@@ -140,7 +141,7 @@ void TerminalUi::hand_over() {
 }
 
 void TerminalUi::take_back() {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   handed_over_ = false;
   flush_pending();
   draw_line();
@@ -149,7 +150,7 @@ void TerminalUi::take_back() {
 }
 
 void TerminalUi::animate(const std::stop_token& stop) {
-  std::unique_lock lock(mutex_);
+  MutexLock lock(mutex_);
   while (!stop.stop_requested()) {
     // Woken only by the stop: the frames keep their pace.
     wake_.wait_for(lock, stop, kFrameTime, [] { return false; });
@@ -161,11 +162,13 @@ void TerminalUi::animate(const std::stop_token& stop) {
 }
 
 void TerminalUi::answer_questions(const std::stop_token& stop) {
-  std::unique_lock lock(mutex_);
+  MutexLock lock(mutex_);
   while (true) {
-    // Not while a program reads the keys.
-    wake_.wait(lock, stop,
-               [this] { return !screens_.empty() && !handed_over_; });
+    // Not while a program reads the keys. The wait calls it with the lock
+    // held.
+    wake_.wait(lock, stop, [this]() MAESTRO_REQUIRES(mutex_) {
+      return !screens_.empty() && !handed_over_;
+    });
     if (stop.stop_requested()) return;
     Screen screen = std::move(screens_.front());
     screens_.pop_front();
@@ -234,7 +237,7 @@ std::optional<std::size_t> TerminalUi::run_question(
 }
 
 void TerminalUi::attach(ftxui::App* app) {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   app_ = app;
   // The destructor asked to stop before the loop started: it goes at once.
   if (app_ != nullptr && asker_.get_stop_token().stop_requested()) {
@@ -273,12 +276,12 @@ void TerminalUi::flush_pending() {
 }
 
 void ScriptedUi::say(const std::string& line) {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   lines_.push_back(line);
 }
 
 void ScriptedUi::status(const std::string& text) {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   if (!text.empty()) lines_.push_back("status: " + text);
 }
 
@@ -286,7 +289,7 @@ std::future<std::optional<std::size_t>> ScriptedUi::ask(
     const std::string& title, const std::vector<std::string>& options) {
   std::promise<std::optional<std::size_t>> answer;
   {
-    std::scoped_lock lock(mutex_);
+    MutexLock lock(mutex_);
     questions_.push_back(title);
   }
   std::optional<std::size_t> chosen;
@@ -299,7 +302,7 @@ std::future<std::optional<std::size_t>> ScriptedUi::ask(
 std::future<std::optional<MenuAction>> ScriptedUi::menu(MenuModel& model) {
   std::promise<std::optional<MenuAction>> answer;
   {
-    std::scoped_lock lock(mutex_);
+    MutexLock lock(mutex_);
     questions_.emplace_back("menu");
   }
   answer.set_value(menu_answer_ ? menu_answer_(model) : std::nullopt);
@@ -307,28 +310,28 @@ std::future<std::optional<MenuAction>> ScriptedUi::menu(MenuModel& model) {
 }
 
 void ScriptedUi::hand_over() {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   taken_ = true;
 }
 
 void ScriptedUi::take_back() {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   if (taken_) ++handed_over_;
   taken_ = false;
 }
 
 int ScriptedUi::handed_over() const {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   return handed_over_;
 }
 
 std::vector<std::string> ScriptedUi::lines() const {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   return lines_;
 }
 
 std::vector<std::string> ScriptedUi::questions() const {
-  std::scoped_lock lock(mutex_);
+  MutexLock lock(mutex_);
   return questions_;
 }
 

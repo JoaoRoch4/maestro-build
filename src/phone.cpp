@@ -503,7 +503,8 @@ bool Adb::pair(const std::string& code, const std::string& port) {
           "Paired on {}: the phone keeps Termux's adb key, and maestro finds "
           "the port by itself from now on.\n",
           address);
-      serial({}, /*prompt=*/false);
+      // Connected now, its port remembered; pair answers the pairing.
+      static_cast<void>(serial({}, /*prompt=*/false));
       return true;
     }
   }
@@ -641,14 +642,16 @@ bool Phone::follow_log() {
   out_ << std::format("\n==> log of {} (pid {}); Ctrl+C to stop\n", package_,
                       pid)
        << std::flush;
-  runner_.stream(adb_.command(*serial_, {"logcat", "--pid=" + pid, "*:I"}),
-                 [this](std::string_view line) {
-                   if (std::ranges::none_of(kNoise, [&](std::string_view tag) {
-                         return line.contains(tag);
-                       })) {
-                     out_ << line << std::flush;
-                   }
-                 });
+  // Followed until Ctrl+C: its exit says nothing.
+  static_cast<void>(runner_.stream(
+      adb_.command(*serial_, {"logcat", "--pid=" + pid, "*:I"}),
+      [this](std::string_view line) {
+        if (std::ranges::none_of(kNoise, [&](std::string_view tag) {
+              return line.contains(tag);
+            })) {
+          out_ << line << std::flush;
+        }
+      }));
   return true;
 }
 

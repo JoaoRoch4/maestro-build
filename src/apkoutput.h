@@ -8,6 +8,7 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
 #include "maestrobase.h"
 
 namespace maestro {
@@ -44,9 +45,15 @@ class ApkOutput : public MaestroBase {
   void tail(std::ostream& out, int lines = 60) const;
 
   /** logs/gradle-<preset>-<stamp>.log. */
-  const std::filesystem::path& path() const { return path_; }
+  [[nodiscard]] const std::filesystem::path& path() const
+      MAESTRO_LIFETIMEBOUND {
+    return path_;
+  }
   /** logs/java-<preset>-<stamp>.log: the Gradle daemon's part. */
-  const std::filesystem::path& java_path() const { return java_path_; }
+  [[nodiscard]] const std::filesystem::path& java_path() const
+      MAESTRO_LIFETIMEBOUND {
+    return java_path_;
+  }
 
  private:
   std::filesystem::path logs_;

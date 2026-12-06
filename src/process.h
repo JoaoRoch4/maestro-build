@@ -29,7 +29,7 @@ struct Captured {
  * (the steps' front stops its run on the first one, and leaves it going
  * on the second); the error is why it couldn't start.
  */
-std::expected<int, std::string> run_foreground(
+[[nodiscard]] std::expected<int, std::string> run_foreground(
     std::span<const std::string> argv);
 
 /**
@@ -37,7 +37,7 @@ std::expected<int, std::string> run_foreground(
  * together, as run_foreground() finds and waits for it; the error is why it
  * couldn't start. The output is UTF-8, its bad bytes replaced.
  */
-std::expected<Captured, std::string> run_captured(
+[[nodiscard]] std::expected<Captured, std::string> run_captured(
     std::span<const std::string> argv);
 
 /**
@@ -48,7 +48,7 @@ std::expected<Captured, std::string> run_captured(
  * with_stderr: its stderr read in the same lines (common.py's stream()).
  * The error is why it couldn't start.
  */
-std::expected<int, std::string> run_lines(
+[[nodiscard]] std::expected<int, std::string> run_lines(
     std::span<const std::string> argv,
     const std::function<void(std::string_view)>& on_line,
     bool with_stderr = false);
@@ -58,7 +58,7 @@ std::expected<int, std::string> run_lines(
  * it), its stdin, stdout and stderr on /dev/null. Its pid; the error is why
  * it couldn't start. The front starts the run's worker so.
  */
-std::expected<pid_t, std::string> start_detached(
+[[nodiscard]] std::expected<pid_t, std::string> start_detached(
     std::span<const std::string> argv);
 
 /**
@@ -75,22 +75,22 @@ class Runner : public MaestroBase {
   Runner& operator=(const Runner&) = delete;
   virtual ~Runner() = default;
   /** On the terminal: its exit code (run_foreground()). */
-  virtual std::expected<int, std::string> run(
+  [[nodiscard]] virtual std::expected<int, std::string> run(
       const std::vector<std::string>& argv) = 0;
   /** Its output captured (run_captured()). */
-  virtual std::expected<Captured, std::string> capture(
+  [[nodiscard]] virtual std::expected<Captured, std::string> capture(
       const std::vector<std::string>& argv) = 0;
   /**
    * Its output (stdout and stderr together) a line at a time to on_line as
    * it comes (run_lines()): a build's lines, filtered as they come.
    */
-  virtual std::expected<int, std::string> stream(
+  [[nodiscard]] virtual std::expected<int, std::string> stream(
       const std::vector<std::string>& argv,
       const std::function<void(std::string_view)>& on_line) {
     return run_lines(argv, on_line, /*with_stderr=*/true);
   }
   /** Started on its own, in a session of its own (start_detached()). */
-  virtual std::expected<pid_t, std::string> start(
+  [[nodiscard]] virtual std::expected<pid_t, std::string> start(
       const std::vector<std::string>& argv) {
     return start_detached(argv);
   }
@@ -103,9 +103,9 @@ class Runner : public MaestroBase {
 /** The real one. */
 class SystemRunner : public Runner {
  public:
-  std::expected<int, std::string> run(
+  [[nodiscard]] std::expected<int, std::string> run(
       const std::vector<std::string>& argv) override;
-  std::expected<Captured, std::string> capture(
+  [[nodiscard]] std::expected<Captured, std::string> capture(
       const std::vector<std::string>& argv) override;
   void sleep(int seconds) override;
 };

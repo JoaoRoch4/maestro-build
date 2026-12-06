@@ -72,10 +72,10 @@ class TestRun : public Reporter {
   // git's output, trimmed; empty when it fails.
   std::string git(const std::vector<std::string>& args);
   // The Tests runs of commit, newest first.
-  std::expected<std::vector<CloudRun>, std::string> runs_of(
+  [[nodiscard]] std::expected<std::vector<CloudRun>, std::string> runs_of(
       const std::string& commit);
   // A program on the terminal (handed over to it): its exit code.
-  std::expected<int, std::string> on_terminal(
+  [[nodiscard]] std::expected<int, std::string> on_terminal(
       const std::vector<std::string>& argv);
 
   Runner& runner_;

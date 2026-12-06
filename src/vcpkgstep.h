@@ -63,8 +63,8 @@ class VcpkgStep : public MaestroBase {
    * preset's plan, or why there is none: a toolchain that isn't vcpkg's, a
    * vcpkg or a triplet that isn't there, no triplet or build dir.
    */
-  std::expected<Plan, std::string> plan(const std::string& preset,
-                                        const Presets::Env& env) const;
+  [[nodiscard]] std::expected<Plan, std::string> plan(
+      const std::string& preset, const Presets::Env& env) const;
 
   /** What an install is current with, in the project's root, sorted. */
   std::vector<std::filesystem::path> inputs() const;

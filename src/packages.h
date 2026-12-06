@@ -40,7 +40,7 @@ std::string address_macro(std::string_view header, std::string_view name);
  *   QT_ANDROID_PACKAGE_NAME of CMakeLists.txt.
  * The error, for what can't be read, names the files.
  */
-std::expected<Packages, std::string> read_packages(
+[[nodiscard]] std::expected<Packages, std::string> read_packages(
     const std::filesystem::path& root);
 
 }  // namespace maestro

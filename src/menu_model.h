@@ -8,6 +8,7 @@
 
 #include <PCH.h>
 
+#include "attributes.h"
 #include "maestrobase.h"
 #include "options.h"
 
@@ -34,7 +35,10 @@ class MenuModel : public MaestroBase {
 
   /** Stable: the view holds pointers into them. */
   std::vector<MenuEntry>& entries() { return entries_; }
-  const std::vector<MenuEntry>& entries() const { return entries_; }
+  [[nodiscard]] const std::vector<MenuEntry>& entries() const
+      MAESTRO_LIFETIMEBOUND {
+    return entries_;
+  }
 
   /** Turns entry i on or off. */
   void toggle(std::size_t index);
@@ -52,7 +56,7 @@ class MenuModel : public MaestroBase {
    * Why they can't run: the rule they break or a value that doesn't parse;
    * nullopt when they can.
    */
-  std::optional<std::string> problem() const;
+  [[nodiscard]] std::optional<std::string> problem() const;
 
   /**
    * The arguments an action runs with: the entries' for kBuild, the

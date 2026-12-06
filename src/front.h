@@ -43,7 +43,7 @@ class Front : public MaestroBase {
    * the cloud's build, and adb connected (its prompt on this terminal);
    * the error is the step that failed.
    */
-  std::expected<void, std::string> prepare(std::ostream& out);
+  [[nodiscard]] std::expected<void, std::string> prepare(std::ostream& out);
 
   /** Whether prepare() connected adb, for --log after the run. */
   bool connected() const { return connected_; }

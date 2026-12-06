@@ -5,9 +5,9 @@
 # (JoaoRoch4/maestro-build; before, maestro/ in OwlView's): built natively on
 # Termux (preset termux, the LLVM 23 of ~/llvm-23: the binary that builds the
 # app; native sh -c 'cmake --preset termux && cmake --build --preset termux')
-# and, with the same preset and the phone's tools, in the cloud
-# (.github/workflows/maestro.yml: termux-docker, the phone's LLVM from
-# JoaoRoch4/termux-llvm).
+# and as a Linux program (preset fedora: glibc, libstdc++, clang 23) in the
+# proot's Fedora and in the cloud (.github/workflows/maestro.yml, Ubuntu
+# arm64, which keeps the executable).
 cmake_minimum_required(VERSION 3.28)
 project(maestro VERSION 0.1.0 LANGUAGES CXX)
 

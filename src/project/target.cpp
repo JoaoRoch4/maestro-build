@@ -46,27 +46,64 @@ const Target kCloudRelDebug{"android-ci-relwithdebinfo",
                             true,
                             ".reldebug",
                             "relDbg"};
-// --termux --cloud: the app for Termux:X11 built by build-termux.yml, its
-// executable downloaded into the dir run-termux.sh opens; one per preset.
-const Target kTermuxCloud{"termux",         "build/build-termux-cloud",
-                          "GitHub Actions", false,
-                          ".debug",         "release"};
-const Target kTermuxCloudDebug{
-    "termux-debug",   "build/build-termux-debug-cloud",
-    "GitHub Actions", false,
-    ".debug",         "debug"};
-const Target kTermuxCloudMax{"termux-max",     "build/build-termux-max-cloud",
-                             "GitHub Actions", false,
-                             ".debug",         "max"};
-const Target kTermuxCloudRelDebug{
-    "termux-reldbg",  "build/build-termux-reldbg-cloud",
-    "GitHub Actions", false,
-    ".debug",         "relDbg"};
-
 // for_here(): on the PC, an APK's preset is its pc-* twin, in the same dir.
 Target for_here(Target target, bool on_pc) {
   if (on_pc && target.uses_gradle()) target.preset = "pc-" + target.preset;
   return target;
+}
+
+// The build target_for() picks (CLAUDE.md's rule 11, the user, 2026-12-06:
+// "sem esse monte de if else usa std variant e constexpr array"): the first
+// row whose family and variant are both on, an empty name always on, so the
+// last row always matches. --preview before --termux (check() sets --termux
+// for it); the cloud's APK is always at -x's optimization; termux is built
+// here only (check() refuses --termux --cloud since 2026-12-06).
+struct Pick {
+  std::string_view family;
+  std::string_view variant;
+  const Target* target;
+};
+constexpr auto kPicks = std::to_array<Pick>({
+    {"preview", "", &kTermuxPreview},
+    {"termux", "debuggable", &kTermuxDebug},
+    {"termux", "rel-with-deb-info", &kTermuxRelDebug},
+    {"termux", "max-optimization", &kTermuxMax},
+    {"termux", "", &kTermux},
+    {"cloud", "debuggable", &kCloudDebug},
+    {"cloud", "rel-with-deb-info", &kCloudRelDebug},
+    {"cloud", "", &kCloud},
+    {"", "debuggable", &kApkDebug},
+    {"", "rel-with-deb-info", &kApkRelDebug},
+    {"", "max-optimization", &kApkMax},
+    {"", "", &kApk},
+});
+
+// --all's builds, by the first family on: Termux's four, the cloud's three
+// APKs, or the three here, the app always at -x's optimization (the user's
+// request of 2026-11-20: the version kept on the phone is the fast one) but
+// with --opt-off at the plain preset, quicker to build.
+constexpr auto kAllTermux = std::to_array<const Target*>(
+    {&kTermux, &kTermuxDebug, &kTermuxMax, &kTermuxRelDebug});
+constexpr auto kAllCloud =
+    std::to_array<const Target*>({&kCloud, &kCloudDebug, &kCloudRelDebug});
+constexpr auto kAllQuick =
+    std::to_array<const Target*>({&kApk, &kApkDebug, &kApkRelDebug});
+constexpr auto kAllHere =
+    std::to_array<const Target*>({&kApkMax, &kApkDebug, &kApkRelDebug});
+struct AllBuilds {
+  std::string_view family;
+  std::span<const Target* const> targets;
+};
+constexpr auto kAllBuilds = std::to_array<AllBuilds>({
+    {"termux", kAllTermux},
+    {"cloud", kAllCloud},
+    {"opt-off", kAllQuick},
+    {"", kAllHere},
+});
+
+// An option on, or none asked for (an empty name).
+bool on_or_none(const Options& options, std::string_view name) {
+  return name.empty() || options.has(name);
 }
 
 }  // namespace
@@ -114,45 +151,22 @@ std::string Target::signed_apk() const {
 bool Target::uses_gradle() const { return parts.contains("Gradle"); }
 
 Target target_for(const Options& options, bool on_pc) {
-  const bool cloud = options.has("cloud");
-  if (options.has("preview")) return kTermuxPreview;
-  if (options.has("termux")) {
-    if (options.has("debuggable")) {
-      return cloud ? kTermuxCloudDebug : kTermuxDebug;
-    }
-    if (options.has("rel-with-deb-info")) {
-      return cloud ? kTermuxCloudRelDebug : kTermuxRelDebug;
-    }
-    if (options.has("max-optimization")) {
-      return cloud ? kTermuxCloudMax : kTermuxMax;
-    }
-    return cloud ? kTermuxCloud : kTermux;
-  }
-  if (cloud) {
-    if (options.has("debuggable")) return kCloudDebug;
-    return options.has("rel-with-deb-info") ? kCloudRelDebug : kCloud;
-  }
-  if (options.has("debuggable")) return for_here(kApkDebug, on_pc);
-  if (options.has("rel-with-deb-info")) return for_here(kApkRelDebug, on_pc);
-  return for_here(options.has("max-optimization") ? kApkMax : kApk, on_pc);
+  const auto pick = std::ranges::find_if(kPicks, [&options](const Pick& row) {
+    return on_or_none(options, row.family) && on_or_none(options, row.variant);
+  });
+  return for_here(*pick->target, on_pc);
 }
 
 std::vector<Target> targets_for(const Options& options, bool on_pc) {
   if (!options.has("all")) return {target_for(options, on_pc)};
-  if (options.has("termux")) {
-    if (options.has("cloud")) {
-      return {kTermuxCloud, kTermuxCloudDebug, kTermuxCloudMax,
-              kTermuxCloudRelDebug};
-    }
-    return {kTermux, kTermuxDebug, kTermuxMax, kTermuxRelDebug};
-  }
-  if (options.has("cloud")) return {kCloud, kCloudDebug, kCloudRelDebug};
-  // The app always at -x's optimization (the user's request of 2026-11-20:
-  // the version kept on the phone is the fast one); --opt-off: the plain
-  // preset, quicker to build.
-  const Target& app = options.has("opt-off") ? kApk : kApkMax;
-  return {for_here(app, on_pc), for_here(kApkDebug, on_pc),
-          for_here(kApkRelDebug, on_pc)};
+  const auto all =
+      std::ranges::find_if(kAllBuilds, [&options](const AllBuilds& row) {
+        return on_or_none(options, row.family);
+      });
+  return all->targets | std::views::transform([on_pc](const Target* target) {
+           return for_here(*target, on_pc);
+         }) |
+         std::ranges::to<std::vector>();
 }
 
 std::optional<Target> target_named(std::string_view preset, bool cloud) {
@@ -175,9 +189,7 @@ std::optional<Target> target_named(std::string_view preset, bool cloud) {
 
 std::optional<Target> cloud_target(std::string_view preset,
                                    std::string_view cloud) {
-  for (const Target& there :
-       {kCloud, kCloudDebug, kCloudRelDebug, kTermuxCloud, kTermuxCloudDebug,
-        kTermuxCloudMax, kTermuxCloudRelDebug}) {
+  for (const Target& there : {kCloud, kCloudDebug, kCloudRelDebug}) {
     if (there.preset == preset && there.cloud == cloud) return there;
   }
   return std::nullopt;

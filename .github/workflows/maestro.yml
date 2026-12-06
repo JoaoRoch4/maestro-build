@@ -1,17 +1,20 @@
 name: maestro
 
 # maestro (OwlView's buildApk.py in C++, with a menu for the arrow keys and
-# touch) built and tested in the cloud on the phone's own tools, as OwlView's
-# build-termux.yml builds the app for Termux:X11 (the user, 2026-12-05: "usa
-# o llvm 22 do termux", "compila uma vez na nuvem e guarda o cache"):
-# termux-docker's aarch64 image on GitHub's arm64 runner, Termux's packages,
-# vcpkg at the phone's commit with the triplet arm64-termux (triplets/,
-# the phone's own), and the preset termux unchanged, whose compiler is the
-# phone's LLVM: JoaoRoch4/termux-llvm's run LLVM_RUN, compiled there once (it
-# takes hours) and kept in this repository's cache. .github/termux/build.sh
-# does the work; the Catch2 and GoogleTest tests run through ctest. Until
-# 2026-12-05 the cloud built on Ubuntu with libstdc++, and two errors only
-# the phone's libc++ gives reached main. On the phone, through `native`:
+# touch) built and tested in the cloud as a Linux program, and its executable
+# kept: the user, 2026-12-06, "Rodar a nuvem no ubuntu com cache e fazer um
+# .elf", after "deleta tudo relacioado a termux docker" and "refaz na nova"
+# (until then termux-docker, whose Android 9 libc couldn't link what the
+# phone's API 36 headers promise; before that, Ubuntu x64). An arm64 runner,
+# so the executable runs in the phone's proot Fedora; the preset fedora
+# (glibc, libstdc++, as "compila como linux" asked on 2026-12-05) with clang
+# 23 from apt.llvm.org, the phone's and Fedora's LLVM; vcpkg at the phone's
+# commit (.github/vcpkg-commit), its archives, the Ubuntu packages and ccache
+# cached between runs (the user: "esse cache é muito importante"); the Catch2
+# and GoogleTest tests through ctest.
+#
+# What this does not prove: the phone's build, Termux's libc++ 21 (errors
+# only it gives reached main before). That one is native, through `native`:
 #   native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -j 3 && cmake --install build-termux"
 # A repository of its own since 2026-12-03, public: the runners are free and
 # have 4 vCPUs.
@@ -24,11 +27,11 @@ on:
       # src/ts has typescript.yml: it runs on Node, not in maestro.
       - '!src/ts/**'
       - 'tests/**'
+      - 'cmake/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
-      - 'triplets/**'
       - '.github/**'
 
 concurrency:
@@ -42,152 +45,167 @@ permissions:
 jobs:
   maestro:
     runs-on: ubuntu-24.04-arm
-    # The first run builds every vcpkg library with Termux's clang.
-    timeout-minutes: 150
+    # The first run builds every vcpkg library (OpenSSL, curl, libgit2…).
+    timeout-minutes: 120
     env:
-      # The termux-llvm run whose .deb files the phone's ~/llvm-23 was
-      # unpacked from (LLVM 23.1.7, 2026-12-06; the 22.1.8 was 46313440712). A new LLVM is a new run
-      # here and on the phone together, with the preset's compiler path.
-      LLVM_RUN: '47572426402'
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/vcpkg-archives,readwrite'
+      VCPKG_DISABLE_METRICS: '1'
     steps:
       - uses: actions/checkout@v7
 
-      # Outside the checkout, by an absolute path: actions/cache refuses a
-      # path with '..' in it, and only warns (with ${{ github.workspace }}/../
-      # ci-cache, OwlView's, no cache was saved until 2026-12-05). The
-      # runner context isn't there in the job's env, so a step sets it.
-      - name: Where the caches go
+      # The image's name and version, with the machine: the .deb files of
+      # one image don't fit another.
+      - name: The runner's image
+        id: image
         run: |
-          echo "CACHE=$RUNNER_TEMP/ci-cache" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/ci-cache"
+          os=${ImageOS:-$(. /etc/os-release && echo "$ID$VERSION_ID")}
+          echo "id=$os-${ImageVersion:-none}-$(uname -m)" >> "$GITHUB_OUTPUT"
 
-      # The LLVM's .deb files (about 210 MB), compiled once by termux-llvm:
-      # its artifact lasts 30 days, this cache while runs keep using it
-      # (GitHub drops a cache nobody restored for 7 days).
-      - name: The phone's LLVM (cache)
-        id: llvm
+      - name: LLVM's apt repository (clang 23)
+        run: .github/llvm-apt.sh 23
+
+      - name: Ubuntu packages' cache
+        id: apt-cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ env.CACHE }}/llvm-debs
-          key: termux-llvm-aarch64-${{ env.LLVM_RUN }}
+          path: ${{ runner.temp }}/apt-debs
+          key: apt-maestro-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
 
-      - name: The phone's LLVM (termux-llvm's artifact)
-        if: steps.llvm.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Ubuntu packages (.github/apt/maestro.txt)
         run: |
-          gh run download "$LLVM_RUN" -R JoaoRoch4/termux-llvm \
-            -n "llvm-aarch64-$LLVM_RUN" -D "$CACHE/llvm-debs"
-          ls -l "$CACHE/llvm-debs"
+          .github/apt-install.sh .github/apt/maestro.txt "$RUNNER_TEMP/apt-debs"
+          du -sh "$RUNNER_TEMP/apt-debs"
 
-      # Saved right away: a build that fails later still keeps it.
-      - name: Save the LLVM's cache
-        if: steps.llvm.outputs.cache-hit != 'true'
+      # Saved right away: actions/cache's post step only runs when the whole
+      # job passes.
+      - name: Save the Ubuntu packages' cache
+        if: ${{ !cancelled() && steps.apt-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
-          path: ${{ env.CACHE }}/llvm-debs
-          key: ${{ steps.llvm.outputs.cache-primary-key }}
+          path: ${{ runner.temp }}/apt-debs
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
-      # The newest archives any run saved (never this key itself: the save
-      # after the build names them by their libraries' ABI hashes).
-      - name: vcpkg's binary cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.CACHE }}/vcpkg-archives
-          key: termux-vcpkg-maestro-newest
-          restore-keys: termux-vcpkg-maestro-
+      - name: The compiler and its C++ library
+        run: |
+          clang++-23 --version | head -n 1
+          clang++-23 -v -E -x c++ /dev/null 2>&1 | grep -i 'selected gcc' || true
 
-      - name: vcpkg's tool
-        id: tool
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.CACHE }}/vcpkg-tool
-          key: termux-vcpkg-tool-${{ hashFiles('.github/vcpkg-commit') }}
+      - name: ccache's settings
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=1"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_MAXSIZE=1G"
+          } >> "$GITHUB_ENV"
 
       - name: ccache's cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ env.CACHE }}/ccache
-          key: termux-ccache-maestro-${{ github.run_id }}
-          restore-keys: termux-ccache-maestro-
+          path: ${{ runner.temp }}/ccache
+          key: ccache-maestro-arm64-linux-clang23-${{ github.run_id }}
+          restore-keys: ccache-maestro-arm64-linux-clang23-
 
-      # termux-docker runs as Termux's own user: the mounted folders must be
-      # writable from there.
-      - name: Build and test in termux-docker (preset termux)
-        timeout-minutes: 120
+      # Where the preset fedora looks for it ($HOME/.local/share/vcpkg, the
+      # container's), at the phone's commit, which is also
+      # vcpkg-configuration.json's baseline.
+      - name: vcpkg
         run: |
-          chmod -R a+rwX "$GITHUB_WORKSPACE" "$CACHE"
-          home=/data/data/com.termux/files/home
-          docker run --rm --privileged \
-            -v "$GITHUB_WORKSPACE:$home/maestro-build" \
-            -v "$(realpath "$CACHE"):$home/ci-cache" \
-            termux/termux-docker:aarch64 \
-            bash "$home/maestro-build/.github/termux/build.sh" "$LLVM_RUN"
+          vcpkg_root="$HOME/.local/share/vcpkg"
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$vcpkg_root"
+          git -C "$vcpkg_root" checkout -q "$(cat .github/vcpkg-commit)"
+          "$vcpkg_root/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$vcpkg_root" >> "$GITHUB_ENV"
+          mkdir -p vcpkg-archives
+          # Downloads GitHub refuses the runners (.github/vcpkg-downloads/README.md).
+          mkdir -p "$vcpkg_root/downloads"
+          cp .github/vcpkg-downloads/*.patch "$vcpkg_root/downloads/"
 
-      # Also after a failed build: what vcpkg and the compiler did is kept.
-      - name: The caches' owner back
-        if: ${{ !cancelled() }}
-        run: sudo chown -R "$(id -u):$(id -g)" "$CACHE" "$GITHUB_WORKSPACE"
-
-      # The executable for the phone (the user, 2026-12-06: "faz a nuvem
-      # gerar .elf"): an ELF of Termux's Bionic and libc++, built and tested
-      # above, only when all of it passed. The zip drops the execute bit:
-      #   gh run download <run> -R JoaoRoch4/maestro-build -n maestro-termux-aarch64 && chmod +x maestro
-      - name: The maestro executable (artifact)
-        uses: actions/upload-artifact@v7
+      # The newest archives any run saved (never this key itself: the save
+      # after the configure names them by their libraries' ABI hashes).
+      - name: vcpkg's binary cache
+        uses: actions/cache/restore@v6
         with:
-          name: maestro-termux-aarch64
-          path: build-termux/maestro
-          if-no-files-found: error
+          path: vcpkg-archives
+          key: vcpkg-maestro-arm64-linux-clang23-newest
+          restore-keys: vcpkg-maestro-arm64-linux-clang23-
 
-      # The libraries this run installed, by their ABI hashes (as OwlView's
-      # tests.yml does): the archives of any other ABI go, and what is left
-      # is saved under a key of those hashes. Also after a failed build:
-      # vcpkg installs at the configure.
+      # The preset fedora, its compiler apt.llvm.org's clang 23 instead of
+      # Fedora's /usr/bin/clang++.
+      - name: Configure (preset fedora)
+        id: configure
+        run: cmake --preset fedora -DCMAKE_CXX_COMPILER=clang++-23
+
+      # The libraries this run installed, by their ABI hashes: the archives of
+      # any other ABI go, and what is left is saved under a key of those
+      # hashes. Also after a failed configure: vcpkg installs at project(),
+      # before find_package(), so its libraries are kept even then.
       - name: The libraries' ABI hashes
         id: abi
         if: ${{ !cancelled() }}
         run: |
-          status=build-termux/vcpkg_installed/vcpkg/status
+          status=build-fedora/vcpkg_installed/vcpkg/status
           [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
           abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
           test -n "$abis"
-          find "$CACHE/vcpkg-archives" -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
+          find vcpkg-archives -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
             grep -qxF "$(basename "$zip" .zip)" <<< "$abis" || rm -- "$zip"
           done
-          du -sh "$CACHE/vcpkg-archives"
-          echo "key=termux-vcpkg-maestro-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          du -sh vcpkg-archives
+          echo "key=vcpkg-maestro-arm64-linux-clang23-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Save vcpkg's binary cache
         if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
         uses: actions/cache/save@v6
         with:
-          path: ${{ env.CACHE }}/vcpkg-archives
+          path: vcpkg-archives
           key: ${{ steps.abi.outputs.key }}
 
-      - name: Prune the old termux-vcpkg-maestro-*
+      - name: Prune the old vcpkg-maestro-arm64-linux-clang23-*
         if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/prune-caches.sh termux-vcpkg-maestro- "${{ steps.abi.outputs.key }}"
+        run: .github/prune-caches.sh vcpkg-maestro-arm64-linux-clang23- "${{ steps.abi.outputs.key }}"
 
-      - name: Save vcpkg's tool
-        if: ${{ !cancelled() && steps.tool.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.CACHE }}/vcpkg-tool
-          key: ${{ steps.tool.outputs.cache-primary-key }}
+      - name: Build
+        id: build
+        timeout-minutes: 45
+        run: |
+          ccache --zero-stats
+          cmake --build --preset fedora -j 4
+          ccache --show-stats
 
       # Also after a failed build: what compiled is kept.
       - name: Save ccache's cache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
-          path: ${{ env.CACHE }}/ccache
-          key: termux-ccache-maestro-${{ github.run_id }}
+          path: ${{ runner.temp }}/ccache
+          key: ccache-maestro-arm64-linux-clang23-${{ github.run_id }}
 
-      - name: Prune the old termux-ccache-maestro-*
-        if: ${{ !cancelled() }}
+      - name: Prune the old ccache-maestro-arm64-linux-clang23-*
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/prune-caches.sh termux-ccache-maestro- "termux-ccache-maestro-${{ github.run_id }}"
+        run: .github/prune-caches.sh ccache-maestro-arm64-linux-clang23- "ccache-maestro-arm64-linux-clang23-${{ github.run_id }}"
+
+      - name: Tests
+        timeout-minutes: 10
+        run: ctest --preset fedora -j 4
+
+      # The executable (the user, 2026-12-06: "fazer um .elf"): an aarch64
+      # ELF of glibc and libstdc++, for the proot's Fedora, uploaded only when
+      # the build and the tests passed. The zip drops the execute bit:
+      #   gh run download <run> -R JoaoRoch4/maestro-build -n maestro-linux-aarch64 && chmod +x maestro
+      - name: What the executable needs
+        run: |
+          ls -l build-fedora/maestro
+          readelf -d build-fedora/maestro | grep NEEDED
+
+      - name: The maestro executable (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: maestro-linux-aarch64
+          path: build-fedora/maestro
+          if-no-files-found: error

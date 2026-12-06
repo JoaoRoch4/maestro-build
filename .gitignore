@@ -1,5 +1,5 @@
-# Builds: build-termux (Termux, natively or in the cloud's termux-docker),
-# build-fedora.
+# Builds: build-termux (Termux, natively), build-fedora (the proot's Fedora,
+# and the cloud's Ubuntu).
 build-*/
 # maestro's state when run from this folder (its menu's last choice).
 /.maestro.yaml

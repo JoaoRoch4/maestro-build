@@ -5,7 +5,7 @@ name: typescript
 # runs on Termux's Node ("usa o npm mesmo"); OwlView's tests.yml checks its
 # src/ts the same way
 # (its protocol job). A workflow of its own, with its own paths: a change
-# only here never starts maestro.yml's build in termux-docker. Locally, in
+# only here never starts maestro.yml's build. Locally, in
 # the container: cd src/ts && npm ci && npm run check && npm test.
 on:
   workflow_dispatch:

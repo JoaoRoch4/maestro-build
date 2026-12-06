@@ -3,7 +3,7 @@
     "configurePresets": [
         {
             "name": "termux",
-            "displayName": "maestro on Termux (natively on the phone, and in the cloud's termux-docker), with the LLVM 23 of ~/llvm-23",
+            "displayName": "maestro on Termux (natively on the phone), with the LLVM 23 of ~/llvm-23",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build-termux",
             "environment": {
@@ -25,7 +25,7 @@
         },
         {
             "name": "fedora",
-            "displayName": "maestro in the proot's Fedora (glibc, libstdc++), with Fedora's clang 23; installed in the container's ~/.local/bin",
+            "displayName": "maestro as a Linux program (glibc, libstdc++) with clang 23: the proot's Fedora, installed in the container's ~/.local/bin, and the cloud (maestro.yml, Ubuntu arm64, with apt.llvm.org's clang 23)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build-fedora",
             "environment": {

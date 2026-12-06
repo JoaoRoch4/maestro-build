@@ -1,0 +1,8 @@
+# maestro.yml's Ubuntu packages (.github/apt-install.sh).
+ninja-build ccache cmake pkg-config zip unzip
+# clang 23 from apt.llvm.org (.github/llvm-apt.sh adds it), the LLVM of the
+# phone's ~/llvm-23 and of the proot's Fedora.
+clang-23
+# libstdc++ 14, Ubuntu 24.04's newest, for C++23 (std::ranges::to): clang
+# takes the newest GCC it finds.
+g++-14

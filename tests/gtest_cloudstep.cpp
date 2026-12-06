@@ -85,21 +85,19 @@ std::vector<std::string> frames(int failed_at) {
 TEST(CloudNamesTest, TitlesInputsAndLabels) {
   const Target app = *cloud_target("android-ci-max", "release");
   const Target debug = *cloud_target("android-ci-debug", "debug");
-  const Target termux_max = *cloud_target("termux-max", "max");
-  EXPECT_FALSE(cloud_target("termux", "nope").has_value());
+  // Termux:X11 in the cloud went with termux-docker (2026-12-06).
+  EXPECT_FALSE(cloud_target("termux-max", "max").has_value());
+  EXPECT_FALSE(cloud_target("android-ci-max", "nope").has_value());
   EXPECT_EQ(CloudStep::run_title(app), std::nullopt);
   EXPECT_EQ(CloudStep::run_title(debug), "Build APK (debug)");
-  EXPECT_EQ(CloudStep::run_title(termux_max), "Build Termux (max)");
   EXPECT_TRUE(CloudStep::dispatch_inputs(app).empty());
-  EXPECT_THAT(CloudStep::dispatch_inputs(termux_max),
-              ElementsAre("-f", "variant=max"));
+  EXPECT_THAT(CloudStep::dispatch_inputs(debug),
+              ElementsAre("-f", "variant=debug"));
   EXPECT_EQ(CloudStep::label(app), "cloud");
   EXPECT_EQ(CloudStep::label(debug), "cloud (debug)");
-  EXPECT_EQ(CloudStep::label(termux_max), "cloud (termux, max)");
-  EXPECT_EQ(CloudStep::workflow(termux_max), "build-termux.yml");
+  EXPECT_EQ(CloudStep::workflow(debug), "build-apk.yml");
   EXPECT_EQ(CloudStep::artifact(app), "MediaPlayerApp-unsigned");
   EXPECT_EQ(CloudStep::artifact(debug), "MediaPlayerApp-debug");
-  EXPECT_EQ(CloudStep::artifact(termux_max), "MediaPlayerApp-termux-max");
   // The app's runs are every one but the debuggable variants'.
   const std::vector<CloudBuildRun> runs = {
       {1, "completed", "success", "fix: x"},

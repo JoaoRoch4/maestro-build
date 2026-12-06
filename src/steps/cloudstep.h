@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// --cloud: GitHub Actions builds the APK, or the app for Termux:X11; its
+// --cloud: GitHub Actions builds the APK (build-apk.yml); its
 // run followed and its log kept (cloud.py, in C++).
 
 #ifndef MAESTRO_CLOUDSTEP_H
@@ -41,18 +41,17 @@ class CloudStep : public MaestroBase {
   /** The artifact's name its workflow uploads. */
   static std::string artifact(const Target& target);
   /**
-   * Where the artifact's file lands: the APK where unsigned_apk() looks,
-   * or the Termux executable's tarball in the build dir.
+   * Where the artifact's file lands: the APK where unsigned_apk() looks.
    */
   static std::string artifact_file(const Target& target);
   /**
-   * The title a target's workflow gives its run: build-termux.yml's
-   * always, build-apk.yml's for a debuggable variant; a release APK's run
+   * The title a target's workflow gives its run: build-apk.yml's for a
+   * debuggable variant; a release APK's run
    * keeps GitHub's own (nullopt).
    */
   [[nodiscard]] static std::optional<std::string> run_title(
       const Target& target);
-  /** The steps' names: cloud, cloud (debug), cloud (termux, max). */
+  /** The steps' names: cloud, cloud (debug), cloud (relDbg). */
   static std::string label(const Target& target);
   /** The runs that build target's APK. */
   static std::vector<CloudBuildRun> runs_of(

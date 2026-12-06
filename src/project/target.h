@@ -69,7 +69,7 @@ struct Target {
   std::string cloud = {};
 
   Variant variant() const { return Variant{debuggable, suffix}; }
-  /** For Termux:X11 (a termux preset, here or in the cloud). */
+  /** For Termux:X11 (a termux preset; built here only since 2026-12-06). */
   bool is_termux() const { return preset.starts_with("termux"); }
   std::string cache() const { return build_dir + "/CMakeCache.txt"; }
   std::string vcpkg_installed() const { return build_dir + "/vcpkg_installed"; }
@@ -114,7 +114,7 @@ std::optional<Target> target_named(std::string_view preset, bool cloud = false);
 
 /**
  * A cloud target by its preset and its workflow's input variant (release,
- * debug, relDbg, max): `termux` here and in the cloud share their preset.
+ * debug, relDbg): build-apk.yml's APKs.
  */
 std::optional<Target> cloud_target(std::string_view preset,
                                    std::string_view cloud);

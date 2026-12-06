@@ -405,80 +405,133 @@ std::vector<std::string> compose_args(const Options& options,
   return args;
 }
 
+namespace {
+
+// --ast, --ir or --asm: the compiler's outputs, not an APK.
+bool wants_outputs(const Options& options) {
+  return options.has("ast") || options.has("ir") || options.has("asm");
+}
+
+// cli.py's rules as data (CLAUDE.md's rule 11, the user, 2026-12-06: "sem
+// esse monte de if else usa std variant e constexpr array"): the first one
+// whose breaks() holds refuses the options, with its why.
+struct OptionRule {
+  bool (*breaks)(const Options& options, bool on_pc);
+  std::string_view why;
+};
+constexpr auto kOptionRules = std::to_array<OptionRule>({
+    // The cloud's APK is always the maximum optimization's (android-ci-max).
+    {[](const Options& o, bool) {
+       return o.has("cloud") &&
+              (o.has("preview") || o.has("clean") || o.has("check-only"));
+     },
+     "--cloud builds on GitHub: not with --preview, --clean or "
+     "--check-only"},
+    // The cloud build of Termux:X11 (OwlView's build-termux.yml, in
+    // termux-docker) is gone (the user, 2026-12-06: "deleta tudo relacioado
+    // a termux docker"): -t builds it here.
+    {[](const Options& o, bool) { return o.has("termux") && o.has("cloud"); },
+     "--termux --cloud: the cloud build of Termux:X11 went with "
+     "termux-docker (2026-12-06); -t builds it here"},
+    {[](const Options& o, bool) {
+       return o.has("termux") &&
+              (o.has("no-install") || o.value("port").has_value() ||
+               o.has("verbose"));
+     },
+     "--no-install, --port and --verbose are for the APK, not --termux "
+     "(no Gradle there)"},
+    {[](const Options& o, bool) {
+       return o.has("cloud") &&
+              (wants_outputs(o) || o.has("doc") || o.has("check"));
+     },
+     "--check, --ast, --ir, --asm and --doc need a build here, not "
+     "--cloud (its own qmllint and clang-tidy run there)"},
+    {[](const Options& o, bool) {
+       return !o.values("only").empty() &&
+              !(o.has("check-only") || wants_outputs(o));
+     },
+     "--only narrows the outputs (--ast, --ir, --asm), and with "
+     "--check-only the checks: alone it would do nothing"},
+    {[](const Options& o, bool) {
+       return o.has("check-only") && o.has("clean");
+     },
+     "--check-only checks the build dir as it is: not --clean"},
+    {[](const Options& o, bool) {
+       return o.has("check-only") && o.has("no-check") &&
+              !(wants_outputs(o) || o.has("doc"));
+     },
+     "--check-only --no-check without --ast, --ir, --asm or --doc has "
+     "nothing to do"},
+    {[](const Options& o, bool) {
+       const std::optional<std::string> jobs = o.value("jobs");
+       return jobs && std::stoi(*jobs) < 1;
+     },
+     "--jobs takes 1 or more"},
+    {[](const Options& o, bool) {
+       return o.has("all") &&
+              (o.has("preview") || o.has("check-only") || o.has("log") ||
+               o.has("debuggable") || o.has("rel-with-deb-info"));
+     },
+     "--all makes every build (the APKs, or with --termux Termux's "
+     "four), opening none: not with --preview, --check-only or --log, "
+     "nor --debuggable or --rel-with-deb-info (they are in it)"},
+    {[](const Options& o, bool) {
+       return o.has("opt-off") &&
+              (!o.has("all") || o.has("cloud") || o.has("max-optimization"));
+     },
+     "--opt-off takes --all's app off -x's optimization: only with "
+     "--all, and not with --cloud (the cloud's is always at -x's) nor "
+     "--max-optimization"},
+    {[](const Options& o, bool) {
+       return o.has("debuggable") &&
+              (o.has("preview") || o.has("max-optimization"));
+     },
+     "--debuggable is a Debug build: not with --preview or "
+     "--max-optimization"},
+    {[](const Options& o, bool) {
+       return o.has("rel-with-deb-info") &&
+              (o.has("preview") || o.has("max-optimization") ||
+               o.has("debuggable"));
+     },
+     "--rel-with-deb-info is a RelWithDebInfo build: not with "
+     "--preview, --max-optimization or --debuggable"},
+    {[](const Options& o, bool) {
+       return o.has("browsers-on") && (o.has("no-boost") || o.has("cloud"));
+     },
+     "--browsers-on keeps the browsers out of the boost: not with "
+     "--no-boost or --cloud, which boost nothing"},
+    {[](const Options& o, bool) {
+       return o.has("free-memory") && o.has("cloud");
+     },
+     "--free-memory makes room for a build here: not with --cloud"},
+    {[](const Options& o, bool on_pc) {
+       return on_pc &&
+              (o.has("termux") || o.has("browsers-on") || o.has("free-memory"));
+     },
+     "on the PC (no Termux here) it builds the APK with the presets "
+     "pc-*: --termux, --preview, --browsers-on and --free-memory are "
+     "the phone's"},
+    {[](const Options& o, bool) { return o.has("background") && o.has("log"); },
+     "--background gives the terminal back: nothing would follow --log "
+     "there"},
+    {[](const Options& o, bool) {
+       return o.has("test-after") &&
+              (o.has("background") || o.has("check-only"));
+     },
+     "--test-after tests what the build made: not with --background "
+     "(it hasn't ended) or --check-only (nothing built)"},
+});
+
+}  // namespace
+
 std::optional<std::string> check(Options& options, bool on_pc) {
-  auto on = [&options](std::string_view name) { return options.has(name); };
-  if (on("preview")) options.set("termux");
-  const bool outputs = on("ast") || on("ir") || on("asm");
-  // The cloud's APK is always the maximum optimization's (android-ci-max);
-  // Termux's comes in each of its four builds.
-  if (on("cloud") && (on("preview") || on("clean") || on("check-only"))) {
-    return "--cloud builds on GitHub: not with --preview, --clean or "
-           "--check-only";
-  }
-  if (on("termux") &&
-      (on("no-install") || options.value("port") || on("verbose"))) {
-    return "--no-install, --port and --verbose are for the APK, not --termux "
-           "(no Gradle there)";
-  }
-  if (on("cloud") && (outputs || on("doc") || on("check"))) {
-    return "--check, --ast, --ir, --asm and --doc need a build here, not "
-           "--cloud (its own qmllint and clang-tidy run there)";
-  }
-  if (!options.values("only").empty() && !(on("check-only") || outputs)) {
-    return "--only narrows the outputs (--ast, --ir, --asm), and with "
-           "--check-only the checks: alone it would do nothing";
-  }
-  if (on("check-only") && on("clean")) {
-    return "--check-only checks the build dir as it is: not --clean";
-  }
-  if (on("check-only") && on("no-check") && !(outputs || on("doc"))) {
-    return "--check-only --no-check without --ast, --ir, --asm or --doc has "
-           "nothing to do";
-  }
-  if (auto jobs = options.value("jobs"); jobs && std::stoi(*jobs) < 1) {
-    return "--jobs takes 1 or more";
-  }
-  if (on("all") && (on("preview") || on("check-only") || on("log") ||
-                    on("debuggable") || on("rel-with-deb-info"))) {
-    return "--all makes every build (the APKs, or with --termux Termux's "
-           "four), opening none: not with --preview, --check-only or --log, "
-           "nor --debuggable or --rel-with-deb-info (they are in it)";
-  }
-  if (on("opt-off") && (!on("all") || on("cloud") || on("max-optimization"))) {
-    return "--opt-off takes --all's app off -x's optimization: only with "
-           "--all, and not with --cloud (the cloud's is always at -x's) nor "
-           "--max-optimization";
-  }
-  if (on("debuggable") && (on("preview") || on("max-optimization"))) {
-    return "--debuggable is a Debug build: not with --preview or "
-           "--max-optimization";
-  }
-  if (on("rel-with-deb-info") &&
-      (on("preview") || on("max-optimization") || on("debuggable"))) {
-    return "--rel-with-deb-info is a RelWithDebInfo build: not with "
-           "--preview, --max-optimization or --debuggable";
-  }
-  if (on("browsers-on") && (on("no-boost") || on("cloud"))) {
-    return "--browsers-on keeps the browsers out of the boost: not with "
-           "--no-boost or --cloud, which boost nothing";
-  }
-  if (on("free-memory") && on("cloud")) {
-    return "--free-memory makes room for a build here: not with --cloud";
-  }
-  if (on_pc && (on("termux") || on("browsers-on") || on("free-memory"))) {
-    return "on the PC (no Termux here) it builds the APK with the presets "
-           "pc-*: --termux, --preview, --browsers-on and --free-memory are "
-           "the phone's";
-  }
-  if (on("background") && on("log")) {
-    return "--background gives the terminal back: nothing would follow --log "
-           "there";
-  }
-  if (on("test-after") && (on("background") || on("check-only"))) {
-    return "--test-after tests what the build made: not with --background "
-           "(it hasn't ended) or --check-only (nothing built)";
-  }
-  return std::nullopt;
+  // --preview is a --termux build.
+  if (options.has("preview")) options.set("termux");
+  const auto broken = std::ranges::find_if(
+      kOptionRules,
+      [&](const OptionRule& rule) { return rule.breaks(options, on_pc); });
+  if (broken == kOptionRules.end()) return std::nullopt;
+  return std::string(broken->why);
 }
 
 std::vector<std::string> worker_args(const Options& options) {

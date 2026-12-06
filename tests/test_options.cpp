@@ -112,10 +112,14 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
   CHECK_FALSE(check(options, false).has_value());
   CHECK(options.has("termux"));  // --preview is a --termux build.
 
-  // What cli.py has allowed since 2026-11-20: Termux's builds in the cloud,
-  // and its Debug and RelWithDebInfo builds.
-  for (const auto& allowed : std::vector<std::vector<std::string>>{{"-tg"},
-                                                                   {"-tD"},
+  // Termux:X11 in the cloud went with termux-docker (2026-12-06).
+  CHECK(check_error({"-tg"}).starts_with("--termux --cloud"));
+  CHECK(check_error({"-Atg"}).starts_with("--termux --cloud"));
+  CHECK(check_error({"-pg"}).starts_with("--cloud builds on GitHub"));
+
+  // What cli.py has allowed since 2026-11-20: Termux's Debug and
+  // RelWithDebInfo builds.
+  for (const auto& allowed : std::vector<std::vector<std::string>>{{"-tD"},
                                                                    {"-tX"},
                                                                    {"-gD"},
                                                                    {"-gX"},
@@ -123,7 +127,6 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
                                                                    {"-AO"},
                                                                    {"-Ag"},
                                                                    {"-At"},
-                                                                   {"-Atg"},
                                                                    {"-Ax"}}) {
     Options it = parsed(allowed);
     INFO(allowed.front());
@@ -162,18 +165,11 @@ TEST_CASE("the preset the options name", "[options]") {
   CHECK(target({"-gX"}) ==
         Target{"android-ci-relwithdebinfo", "build/build-cloud-relwithdebinfo",
                "GitHub Actions", true, ".reldebug", "relDbg"});
-  CHECK(target({"-tg"}) == Target{"termux", "build/build-termux-cloud",
-                                  "GitHub Actions", false, ".debug",
-                                  "release"});
-  CHECK(target({"-tgx"}).build_dir == "build/build-termux-max-cloud");
-  CHECK(target({"-tgD"}).build_dir == "build/build-termux-debug-cloud");
-  CHECK(target({"-tgX"}).cloud == "relDbg");
   CHECK(target({"-x"}, true).preset == "pc-android-max");
   CHECK(target({"-X"}, true).preset == "pc-android-relwithdebinfo");
   CHECK(target({}, true).build_dir == "build/build-no-op");
   CHECK(target({"-t"}).uses_gradle() == false);
   CHECK(target({"-t"}).is_termux());
-  CHECK(target({"-tg"}).is_termux());
   CHECK_FALSE(target({"-g"}).is_termux());
   CHECK(target({}).unsigned_apk() ==
         "build/build-no-op/android-build/build/outputs/apk/release/"
@@ -215,12 +211,10 @@ TEST_CASE("all (--all): every version, in cli.py's order", "[options]") {
                                   "android-ci-relwithdebinfo"});
   CHECK(presets({"-At"}) ==
         Names{"termux", "termux-debug", "termux-max", "termux-reldbg"});
-  CHECK(presets({"-Atg"}) ==
-        Names{"termux", "termux-debug", "termux-max", "termux-reldbg"});
-  Options options = parsed({"-Atg"});
+  Options options = parsed({"-At"});
   REQUIRE_FALSE(check(options, false).has_value());
   CHECK(targets_for(options, false).back().build_dir ==
-        "build/build-termux-reldbg-cloud");
+        "build/build-termux-reldbg");
 }
 
 TEST_CASE("the variant: the app, or the debuggable APK beside it",

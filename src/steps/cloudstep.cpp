@@ -49,40 +49,27 @@ Captured quiet(Runner& runner, int seconds, std::vector<std::string> argv) {
 CloudStep::CloudStep(Runner& runner, fs::path root, std::ostream& out)
     : runner_(runner), root_(std::move(root)), out_(out) {}
 
-std::string CloudStep::workflow(const Target& target) {
-  return target.is_termux() ? "build-termux.yml" : "build-apk.yml";
+std::string CloudStep::workflow(const Target& /*target*/) {
+  return "build-apk.yml";
 }
 
 std::string CloudStep::artifact(const Target& target) {
-  if (target.is_termux()) return "MediaPlayerApp-termux-" + target.cloud;
   return target.cloud == "release" ? "MediaPlayerApp-unsigned"
                                    : "MediaPlayerApp-" + target.cloud;
 }
 
 std::string CloudStep::artifact_file(const Target& target) {
-  if (target.is_termux()) {
-    return std::format("{}/MediaPlayerApp-{}.tar.gz", target.build_dir,
-                       target.preset);
-  }
   return target.unsigned_apk();
 }
 
 std::optional<std::string> CloudStep::run_title(const Target& target) {
-  if (target.is_termux()) return std::format("Build Termux ({})", target.cloud);
   if (target.cloud == "release") return std::nullopt;
   return std::format("Build APK ({})", target.cloud);
 }
 
 std::string CloudStep::label(const Target& target) {
-  std::vector<std::string> parts;
-  if (target.is_termux()) parts.emplace_back("termux");
-  if (target.cloud != "release") parts.push_back(target.cloud);
-  if (parts.empty()) return "cloud";
-  std::string joined;
-  for (const std::string& part : parts) {
-    joined += (joined.empty() ? "" : ", ") + part;
-  }
-  return std::format("cloud ({})", joined);
+  return target.cloud == "release" ? std::string("cloud")
+                                   : std::format("cloud ({})", target.cloud);
 }
 
 std::vector<CloudBuildRun> CloudStep::runs_of(
@@ -101,7 +88,7 @@ std::vector<CloudBuildRun> CloudStep::runs_of(
 }
 
 std::vector<std::string> CloudStep::dispatch_inputs(const Target& target) {
-  if (target.cloud == "release" && !target.is_termux()) return {};
+  if (target.cloud == "release") return {};
   return {"-f", "variant=" + target.cloud};
 }
 
@@ -253,19 +240,8 @@ bool CloudStep::finish(const Target& target, const std::string& run_id,
     std::ofstream(root_ / target.build_dir / "VERSION") << version << '\n';
   }
   const double size_mb = static_cast<double>(fs::file_size(file, error)) / 1e6;
-  if (target.is_termux()) {
-    // The executable alone (build.sh): where run-termux.sh looks.
-    if (!quiet(runner_, 300,
-               {"tar", "-xzf", file.string(), "-C", folder.string()})
-             .ok()) {
-      return failed(std::format("couldn't unpack {}", file.string()));
-    }
-    out_ << std::format("{}/MediaPlayerApp ({:.1f} MB packed)\n",
-                        target.build_dir, size_mb);
-  } else {
-    out_ << std::format("{} ({:.1f} MB, {})\n", artifact_file(target), size_mb,
-                        target.debuggable ? "debug key" : "unsigned");
-  }
+  out_ << std::format("{} ({:.1f} MB, {})\n", artifact_file(target), size_mb,
+                      target.debuggable ? "debug key" : "unsigned");
   out_ << std::flush;
   return true;
 }

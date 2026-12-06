@@ -98,6 +98,7 @@ add_library(maestro_core STATIC
   src/phone/phone.cpp
   src/project/buildcleanup.cpp
   src/project/buildlayout.cpp
+  src/project/compiler.cpp
   src/project/packages.cpp
   src/project/presets.cpp
   src/project/project.cpp

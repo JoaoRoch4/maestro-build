@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "apkoutput.h"
+#include "compiler.h"
 #include "gradlestep.h"
 #include "jobs.h"
 #include "vcpkgstep.h"
@@ -65,25 +66,51 @@ std::optional<std::string> CMakeStep::cached(std::string_view name) const {
   return std::nullopt;
 }
 
+std::optional<std::string> CMakeStep::toolchain_changed() const {
+  const std::optional<std::string> old = cached("CMAKE_TOOLCHAIN_FILE");
+  auto variables =
+      presets_.cache_variables(target_.preset, Presets::process_env);
+  std::string toolchain;
+  if (variables) {
+    if (const auto it = variables->find("CMAKE_TOOLCHAIN_FILE");
+        it != variables->end()) {
+      toolchain = it->second;
+    }
+  }
+  if (!old || *old == toolchain) return std::nullopt;
+  return std::format(
+      "{}/ was configured with the toolchain {}, and the preset now has {}: "
+      "CMake keeps the old one on an existing cache",
+      target_.build_dir, *old, toolchain);
+}
+
+std::optional<std::string> CMakeStep::compiler_changed() const {
+  // The OwlView on 2026-12-06: the NDK's clang++ went from ~/llvm-22 to
+  // ~/llvm-23 behind the same path, ninja found nothing to do, and every -x
+  // and -A failed on a PCH of clang 22 ("uses an older format that is no
+  // longer supported") until a -c (the user: "por que -x e -A nao
+  // funcuonam").
+  const std::optional<ConfiguredCompiler> made =
+      configured_compiler(root_ / target_.build_dir);
+  if (!made || made->path.empty()) return std::nullopt;
+  const auto answer = runner_.capture(native({made->path, "--version"}));
+  if (!answer || !answer->ok()) return std::nullopt;
+  const std::optional<std::string> now = clang_version(answer->out);
+  if (!now || *now == made->version) return std::nullopt;
+  return std::format(
+      "{}/ was configured with clang {}, and {} is clang {} now: ninja "
+      "doesn't see a compiler swapped behind the same path, and the new one "
+      "can't read the old one's PCH",
+      target_.build_dir, made->version, made->path, *now);
+}
+
 bool CMakeStep::clean(bool asked, std::ostream& out) {
   const fs::path folder = root_ / target_.build_dir;
   if (!asked) {
-    const std::optional<std::string> old = cached("CMAKE_TOOLCHAIN_FILE");
-    auto variables =
-        presets_.cache_variables(target_.preset, Presets::process_env);
-    std::string toolchain;
-    if (variables) {
-      if (const auto it = variables->find("CMAKE_TOOLCHAIN_FILE");
-          it != variables->end()) {
-        toolchain = it->second;
-      }
-    }
-    if (!old || *old == toolchain) return true;
-    out << std::format(
-        "\n{}/ was configured with the toolchain {}, and the preset now has "
-        "{}: CMake keeps the old one on an existing cache, so {}/ starts "
-        "over\n",
-        target_.build_dir, *old, toolchain, target_.build_dir);
+    const std::optional<std::string> why =
+        toolchain_changed().or_else([this] { return compiler_changed(); });
+    if (!why) return true;
+    out << std::format("\n{}, so {}/ starts over\n", *why, target_.build_dir);
   }
   return step(out, "clean", [&] {
     std::error_code error;

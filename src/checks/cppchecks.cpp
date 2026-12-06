@@ -6,6 +6,7 @@
 
 #include "astdump.h"
 #include "attributes.h"
+#include "compiler.h"
 
 namespace maestro {
 
@@ -172,30 +173,11 @@ std::expected<CheckSources, std::string> CheckSources::read(
   // The clang tools of the build's own compiler, when Termux keeps that
   // LLVM beside its own (~/llvm-<major>): Termux's clang-check 21 can't
   // read a clang 22's PCH (2026-12-03).
-  std::optional<fs::path> newest;
-  fs::file_time_type newest_time;
-  for (fs::directory_iterator
-           it(fs::path(sources.build_dir_) / "CMakeFiles", error),
-       end;
-       !error && it != end; it.increment(error)) {
-    const fs::path made = it->path() / "CMakeCXXCompiler.cmake";
-    std::error_code missing;
-    const auto when = fs::last_write_time(made, missing);
-    if (!missing && (!newest || when > newest_time)) {
-      newest = made;
-      newest_time = when;
-    }
-  }
-  if (newest) {
-    static const std::regex version(
-        R"(set\(CMAKE_CXX_COMPILER_VERSION "(\d+)\.)");
-    std::smatch found;
-    const std::string text = read_file(*newest);
-    if (std::regex_search(text, found, version)) {
-      const fs::path bin =
-          termux_home / std::format("llvm-{}", found[1].str()) / "bin";
-      if (fs::is_directory(bin)) sources.llvm_bin_ = bin.string();
-    }
+  if (const std::optional<ConfiguredCompiler> made =
+          configured_compiler(sources.build_dir_)) {
+    const std::string major = made->version.substr(0, made->version.find('.'));
+    const fs::path bin = termux_home / std::format("llvm-{}", major) / "bin";
+    if (fs::is_directory(bin)) sources.llvm_bin_ = bin.string();
   }
   return sources;
 }

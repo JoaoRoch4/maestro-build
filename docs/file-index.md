@@ -153,12 +153,14 @@ The phone: Phone (Termux's adb over TLS, rish as the fallback, the port scan), t
 - `src/phone/phone.h`
 
 ## src/project/
-The project maestro builds: where it is (project), its CMakePresets.json (Presets), the targets and variants (Target), its packages (Packages), build/'s layout (BuildLayout) and its leftovers (BuildCleanup).
+The project maestro builds: where it is (project), its CMakePresets.json (Presets), the targets and variants (Target), its packages (Packages), build/'s layout (BuildLayout) and its leftovers (BuildCleanup), the compiler a build dir was configured with (ConfiguredCompiler).
 
 - `src/project/buildcleanup.cpp`
 - `src/project/buildcleanup.h`
 - `src/project/buildlayout.cpp`
 - `src/project/buildlayout.h`
+- `src/project/compiler.cpp`
+- `src/project/compiler.h`
 - `src/project/packages.cpp`
 - `src/project/packages.h`
 - `src/project/presets.cpp`

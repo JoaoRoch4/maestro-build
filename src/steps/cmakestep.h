@@ -46,8 +46,10 @@ class CMakeStep : public MaestroBase {
 
   /**
    * Deletes the build dir's content (unitybuild/ kept) when asked, or when
-   * its toolchain isn't the preset's: CMake keeps the old one on an existing
-   * cache. False when it couldn't.
+   * its toolchain isn't the preset's (CMake keeps the old one on an existing
+   * cache), or when its compiler says another version than the configure
+   * wrote down (ninja doesn't see it, and the new clang refuses the old
+   * PCH). False when it couldn't.
    */
   bool clean(bool asked, std::ostream& out);
   /**
@@ -76,6 +78,14 @@ class CMakeStep : public MaestroBase {
 
  private:
   std::vector<std::string> native(std::vector<std::string> argv) const;
+  /** Why the build dir starts over for its toolchain, if it does. */
+  [[nodiscard]] std::optional<std::string> toolchain_changed() const;
+  /**
+   * Why the build dir starts over for its compiler, if it does: the one
+   * CMake wrote down answers `--version` with another clang. Nothing when
+   * it doesn't answer, or not as clang: the dir stays on a doubt.
+   */
+  [[nodiscard]] std::optional<std::string> compiler_changed() const;
 
   Runner& runner_;
   std::filesystem::path root_;

@@ -160,6 +160,85 @@ TEST_F(CMakeStepTest, CleanWhenTheToolchainChanged) {
   EXPECT_TRUE(out.str().contains("starts over"));
 }
 
+// The compiler CMake wrote down at the configure: the NDK's clang++
+// wrapper, whose path stays when termux-patch-ndk.sh points it at a new
+// ~/llvm-<major>.
+constexpr std::string_view kMadeBy =
+    "build/build-no-op/CMakeFiles/4.5.1/CMakeCXXCompiler.cmake";
+const Argv kAskTheCompiler = {"/ndk/clang++", "--version"};
+
+std::string made_by(std::string_view version) {
+  return std::format(
+      "set(CMAKE_CXX_COMPILER \"/ndk/clang++\")\n"
+      "set(CMAKE_CXX_COMPILER_ARG1 \"\")\n"
+      "set(CMAKE_CXX_COMPILER_ID \"Clang\")\n"
+      "set(CMAKE_CXX_COMPILER_VERSION \"{}\")\n",
+      version);
+}
+
+Captured answers(std::string_view text, int code = 0) {
+  return {code, std::string(text)};
+}
+
+TEST_F(CMakeStepTest, CleanWhenTheCompilerChanged) {
+  // The OwlView's build-max on 2026-12-06: configured by clang 22.1.8, the
+  // wrapper now runs ~/llvm-23, and clang 23 refused the old PCH ("uses an
+  // older format that is no longer supported") while ninja saw nothing to
+  // do.
+  write("build/build-no-op/CMakeCache.txt",
+        "CMAKE_TOOLCHAIN_FILE:FILEPATH=/new/vcpkg.cmake\n");
+  write(kMadeBy, made_by("22.1.8"));
+  write("build/build-no-op/MediaPlayer/cmake_pch.hxx.pch", "");
+  write("build/build-no-op/unitybuild/blocks.tsv", "x");
+  EXPECT_CALL(runner_, capture(kAskTheCompiler))
+      .WillOnce(Return(answers(
+          "clang version 23.1.7 (https://github.com/llvm/llvm-project)\n"
+          "Target: aarch64-unknown-linux-android36\n")));
+  const Presets read = presets();
+  std::ostringstream out;
+  EXPECT_TRUE(step(read).clean(false, out));
+  EXPECT_FALSE(exists("build/build-no-op/MediaPlayer"));
+  EXPECT_FALSE(exists("build/build-no-op/CMakeCache.txt"));
+  EXPECT_TRUE(exists("build/build-no-op/unitybuild/blocks.tsv"));
+  EXPECT_TRUE(out.str().contains("clang 22.1.8"));
+  EXPECT_TRUE(out.str().contains("clang 23.1.7"));
+  EXPECT_TRUE(out.str().contains("starts over"));
+}
+
+TEST_F(CMakeStepTest, NoCleanForTheSameCompiler) {
+  write("build/build-no-op/CMakeCache.txt",
+        "CMAKE_TOOLCHAIN_FILE:FILEPATH=/new/vcpkg.cmake\n");
+  write(kMadeBy, made_by("21.0.0"));
+  write("build/build-no-op/obj/a.o", "");
+  // The NDK's own clang says more before its version.
+  EXPECT_CALL(runner_, capture(kAskTheCompiler))
+      .WillOnce(Return(answers(
+          "Android (13624864, +pgo, +bolt, +lto, +mlgo, based on r563880c) "
+          "clang version 21.0.0 (https://android.googlesource.com/x)\n")));
+  const Presets read = presets();
+  std::ostringstream out;
+  EXPECT_TRUE(step(read).clean(false, out));
+  EXPECT_TRUE(exists("build/build-no-op/obj/a.o"));
+  EXPECT_FALSE(out.str().contains("starts over"));
+}
+
+TEST_F(CMakeStepTest, NoCleanWhenTheCompilerDoesNotAnswer) {
+  write("build/build-no-op/CMakeCache.txt",
+        "CMAKE_TOOLCHAIN_FILE:FILEPATH=/new/vcpkg.cmake\n");
+  write(kMadeBy, made_by("22.1.8"));
+  write("build/build-no-op/obj/a.o", "");
+  // Gone, then a compiler that isn't clang: the dir stays either way.
+  EXPECT_CALL(runner_, capture(kAskTheCompiler))
+      .WillOnce(Return(std::unexpected(std::string("no such file"))))
+      .WillOnce(Return(answers("g++ (GCC) 16.0.1\n")));
+  const Presets read = presets();
+  std::ostringstream out;
+  EXPECT_TRUE(step(read).clean(false, out));
+  EXPECT_TRUE(step(read).clean(false, out));
+  EXPECT_TRUE(exists("build/build-no-op/obj/a.o"));
+  EXPECT_FALSE(out.str().contains("starts over"));
+}
+
 TEST_F(CMakeStepTest, BuildAgainAfterThePointerTagAbort) {
   const Presets read = presets();
   const Argv build = {"cmake", "--build", "--preset", "termux", "-j", "3"};

@@ -163,10 +163,14 @@ std::vector<Target> targets_for(const Options& options, bool on_pc) {
       std::ranges::find_if(kAllBuilds, [&options](const AllBuilds& row) {
         return on_or_none(options, row.family);
       });
-  return all->targets | std::views::transform([on_pc](const Target* target) {
-           return for_here(*target, on_pc);
-         }) |
-         std::ranges::to<std::vector>();
+  // A loop, not `| std::ranges::to<std::vector>()`: clang 23 can't read
+  // libstdc++ 14's forward_like there (maestro.yml 47670623254).
+  std::vector<Target> targets;
+  targets.reserve(all->targets.size());
+  for (const Target* target : all->targets) {
+    targets.push_back(for_here(*target, on_pc));
+  }
+  return targets;
 }
 
 std::optional<Target> target_named(std::string_view preset, bool cloud) {

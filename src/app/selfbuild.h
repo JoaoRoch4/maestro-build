@@ -17,46 +17,63 @@
 namespace maestro {
 
 /**
- * Where maestro builds itself: a configure preset of its CMakePresets.json,
- * that preset's build folder, and whether the commands run in native Termux
- * (termux(): through native from the container) or where maestro runs.
+ * Where maestro builds itself: a configure preset of its CMakePresets.json
+ * and its build folder, the tests' own preset and folder beside them (the
+ * user, 2026-12-06: "todos os testes tem que ter build propria"), and
+ * whether the commands run in native Termux (termux(): through native from
+ * the container) or where maestro runs.
  */
 struct SelfPreset {
   std::string_view name;
   std::string_view build_dir;
+  std::string_view tests_name;
+  std::string_view tests_dir;
   bool in_termux = false;
 
   bool operator==(const SelfPreset&) const = default;
 };
 
 /**
- * maestro's own build, CLAUDE.md's chain: configured when the build folder
- * has no cache yet, built at kJobs, tested and installed, each step only
- * after the one before it passed (an install after a failed build would
- * copy the old binary). Every line goes to the terminal and to the log,
- * which ends with `== exit <code>`, as maestromcp's selfbuild.py reads it.
+ * Whether `maestro self` builds and runs the tests (`maestro self test`)
+ * before the program: the user, 2026-12-06, "primeiro tira os testes da
+ * build padrao", then "adiciona um maestro self test que compila com os
+ * testes".
+ */
+enum class SelfTests : std::uint8_t { kSkip, kFirst };
+
+/**
+ * maestro's own build, CLAUDE.md's chain: with SelfTests::kFirst, the
+ * tests' build and its ctest; then the program's build and its install.
+ * Each folder is configured when it has no cache yet, built at kJobs, and
+ * each step runs only after the one before it passed (an install after a
+ * failed build or failed tests would copy the old or an unproven binary).
+ * Every line goes to the terminal and to the log, which ends with
+ * `== exit <code>`, as maestromcp's selfbuild.py reads it.
  */
 class SelfBuild : public MaestroBase {
  public:
   /** Termux's maestro (Bionic, libc++): the termux preset, natively. */
-  static constexpr SelfPreset kTermux{"termux", "build-termux", true};
+  static constexpr SelfPreset kTermux{"termux", "build-termux", "termux-tests",
+                                      "build-termux-tests", true};
   /**
    * The proot's maestro (glibc, libstdc++): the fedora preset, in the
    * container itself (the user, 2026-12-06: "faz a build do proot fedora").
    */
-  static constexpr SelfPreset kFedora{"fedora", "build-fedora", false};
+  static constexpr SelfPreset kFedora{"fedora", "build-fedora", "fedora-tests",
+                                      "build-fedora-tests", false};
   /** CLAUDE.md: -j 3 on the phone (lmkd kills Termux when memory ends). */
   static constexpr int kJobs = 3;
 
   /**
    * preset: the one the running binary came from (kTermux on Android,
-   * kFedora in the container), so the new binary replaces it; source:
+   * kFedora in the container), so the new binary replaces it; tests: the
+   * tests' build and ctest first, or none; source:
    * maestro's sources (maestro_source()); self: the running binary
    * (self_path(), read before the install replaces it).
    */
   SelfBuild(Runner& runner, PhoneAccess access, SelfPreset preset,
-            std::filesystem::path source, std::filesystem::path self,
-            std::ostream& out);
+            SelfTests tests, std::filesystem::path source,
+            std::filesystem::path self, std::ostream& out);
 
   /** `logs/self-<date>.log` in the sources, for a build started at now. */
   [[nodiscard]] std::filesystem::path log_path(std::time_t now) const;
@@ -70,9 +87,18 @@ class SelfBuild : public MaestroBase {
   [[nodiscard]] int run(const std::filesystem::path& log);
 
  private:
+  /**
+   * The install, the running binary moved aside around it (see run()):
+   * install runs the command and says its exit code.
+   */
+  [[nodiscard]] int install_over_self(
+      const std::filesystem::path& build, const std::function<int()>& install,
+      const std::function<void(std::string_view)>& say);
+
   Runner& runner_;
   PhoneAccess access_;
   SelfPreset preset_;
+  SelfTests tests_;
   std::filesystem::path source_;
   std::filesystem::path self_;
   std::ostream& out_;

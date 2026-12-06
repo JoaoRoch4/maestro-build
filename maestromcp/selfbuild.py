@@ -1,7 +1,7 @@
 """Building maestro itself without maestro: CLAUDE.md's chain, natively in
-Termux through `native` (`cmake --build … && ctest … && cmake --install
-…`), started in the background and read from its log. One heavy job at a
-time, nothing when the phone is hot."""
+Termux through `native` (the tests' own build and ctest, then the program's
+build and install, all joined by &&), started in the background and read
+from its log. One heavy job at a time, nothing when the phone is hot."""
 
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ from . import phone, project
 from .repo import LOGS, ROOT, BuildError, on_phone, strip_ansi
 
 BUILD_DIR = "build-termux"
+# The tests' own build (the user, 2026-12-06: "todos os testes tem que ter
+# build propria"): the preset termux-tests, MAESTRO_TESTS on.
+TESTS_DIR = "build-termux-tests"
 # CLAUDE.md: -j 3 on the phone (lmkd kills Termux when memory runs out).
 JOBS = 3
 PREFIX = "self-"
@@ -36,15 +39,25 @@ def chain(configure: bool, test: bool, install: bool,
     if install and label:
         raise BuildError("an install goes after every test, not one label")
     steps: list[str] = []
-    if configure:
-        steps.append("cmake --preset termux")
-    steps.append(f"cmake --build {BUILD_DIR} -j {JOBS}")
     if test:
-        steps.append(f"ctest --test-dir {BUILD_DIR} -j {JOBS}"
-                     + (f" -L {label}" if label else ""))
+        steps += [configured(TESTS_DIR, "termux-tests", configure),
+                  f"cmake --build {TESTS_DIR} -j {JOBS}",
+                  f"ctest --test-dir {TESTS_DIR} -j {JOBS} --no-tests=error"
+                  + (f" -L {label}" if label else "")]
+    if install or not test:
+        steps += [configured(BUILD_DIR, "termux", configure),
+                  f"cmake --build {BUILD_DIR} -j {JOBS}"]
     if install:
         steps.append(f"cmake --install {BUILD_DIR}")
     return " && ".join(steps)
+
+
+def configured(folder: str, preset: str, configure: bool) -> str:
+    """A folder's configure: always with configure, else only when it has no
+    cache yet (as `maestro self` does)."""
+    if configure:
+        return f"cmake --preset {preset}"
+    return f"{{ test -f {folder}/CMakeCache.txt || cmake --preset {preset}; }}"
 
 
 def logs() -> list[Path]:

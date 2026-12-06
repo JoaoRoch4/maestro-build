@@ -37,9 +37,25 @@ class ChainTest(unittest.TestCase):
     def test_always_and(self) -> None:
         self.assertEqual(
             selfbuild.chain(True, True, True, None),
+            "cmake --preset termux-tests && "
+            "cmake --build build-termux-tests -j 3 && "
+            "ctest --test-dir build-termux-tests -j 3 --no-tests=error && "
             "cmake --preset termux && cmake --build build-termux -j 3 && "
-            "ctest --test-dir build-termux -j 3 && "
             "cmake --install build-termux")
+
+    def test_each_folder_configured_without_its_cache(self) -> None:
+        self.assertEqual(
+            selfbuild.chain(False, True, False, "menu"),
+            "{ test -f build-termux-tests/CMakeCache.txt || "
+            "cmake --preset termux-tests; } && "
+            "cmake --build build-termux-tests -j 3 && "
+            "ctest --test-dir build-termux-tests -j 3 --no-tests=error "
+            "-L menu")
+        # Neither tests nor install: the program's build only.
+        self.assertEqual(
+            selfbuild.chain(False, False, False, None),
+            "{ test -f build-termux/CMakeCache.txt || "
+            "cmake --preset termux; } && cmake --build build-termux -j 3")
 
     def test_label_and_refusals(self) -> None:
         self.assertTrue(selfbuild.chain(False, True, False, "menu")

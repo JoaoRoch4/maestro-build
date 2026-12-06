@@ -24,7 +24,7 @@ gh run download <número da execução> -R JoaoRoch4/maestro-build -n maestro-li
 
 O `maestro help` dele responde no proot. O `.elf` de antes (`maestro-termux-aarch64`, o do Termux) saía do termux-docker e parou com ele.
 
-**O que a nuvem não prova.** Ela usa a libstdc++, e o celular usa a libc++ do Termux. Dois erros que só a libc++ dá já chegaram à `main` assim. Por isso, desde hoje, uma mudança de código só entra na `main` com as duas provas: o build nativo no celular (`maestro self`) e a nuvem verde. As duas pegam coisas diferentes: a primeira execução da nuvem nova falhou num código meu (`| std::ranges::to<std::vector>()`) que a libc++ do celular aceitava e a libstdc++ 14 do Ubuntu não; virou um laço comum (`f17fc3b`).
+**O que a nuvem não prova.** Ela usa a libstdc++, e o celular usa a libc++ do Termux. Dois erros que só a libc++ dá já chegaram à `main` assim. Eu propus exigir as duas provas antes da `main`, e você escolheu a nativa ("nativa"): uma mudança de código entra na `main` com o `maestro self test` passando no celular, e a nuvem roda sozinha depois do push, provando o build Linux. As duas pegam coisas diferentes: a primeira execução da nuvem nova falhou num código meu (`| std::ranges::to<std::vector>()`) que a libc++ do celular aceitava e a libstdc++ 14 do Ubuntu não; virou um laço comum (`f17fc3b`).
 
 **Sem escadas de `if`.** Ao mexer no `-tg`, eu tinha posto mais um `if` numa função que já era uma escada deles, e você corrigiu: "vc ta enchendo o codigo de if violando a reegra do std variant". Agora:
 - as 17 recusas das letras do build são a tabela `kOptionRules` (`src/app/options.cpp`): cada linha é um par (uma função que diz quando a regra se aplica, o motivo da recusa), e o `check()` só procura a primeira que se aplica;

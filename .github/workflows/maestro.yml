@@ -10,12 +10,14 @@ name: maestro
 # (glibc, libstdc++, as "compila como linux" asked on 2026-12-05) with clang
 # 23 from apt.llvm.org, the phone's and Fedora's LLVM; vcpkg at the phone's
 # commit (.github/vcpkg-commit), its archives, the Ubuntu packages and ccache
-# cached between runs (the user: "esse cache é muito importante"); the Catch2
-# and GoogleTest tests through ctest.
+# cached between runs (the user: "esse cache é muito importante"). The
+# Catch2 and GoogleTest tests in their own build (fedora-tests, the user,
+# 2026-12-06: "todos os testes tem que ter build propria"), through ctest;
+# the executable from the fedora preset, which has no test.
 #
 # What this does not prove: the phone's build, Termux's libc++ 21 (errors
-# only it gives reached main before). That one is native, through `native`:
-#   native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -j 3 && cmake --install build-termux"
+# only it gives reached main before). That one is native, the tests first:
+#   native maestro self test
 # A repository of its own since 2026-12-03, public: the runners are free and
 # have 4 vCPUs.
 on:
@@ -131,11 +133,12 @@ jobs:
           key: vcpkg-maestro-arm64-linux-clang23-newest
           restore-keys: vcpkg-maestro-arm64-linux-clang23-
 
-      # The preset fedora, its compiler apt.llvm.org's clang 23 instead of
-      # Fedora's /usr/bin/clang++.
-      - name: Configure (preset fedora)
+      # The tests' preset fedora-tests (the fedora preset with MAESTRO_TESTS),
+      # its compiler apt.llvm.org's clang 23 instead of Fedora's
+      # /usr/bin/clang++. Its vcpkg libraries are the ones cached.
+      - name: Configure (preset fedora-tests)
         id: configure
-        run: cmake --preset fedora -DCMAKE_CXX_COMPILER=clang++-23
+        run: cmake --preset fedora-tests -DCMAKE_CXX_COMPILER=clang++-23
 
       # The libraries this run installed, by their ABI hashes: the archives of
       # any other ABI go, and what is left is saved under a key of those
@@ -145,7 +148,7 @@ jobs:
         id: abi
         if: ${{ !cancelled() }}
         run: |
-          status=build-fedora/vcpkg_installed/vcpkg/status
+          status=build-fedora-tests/vcpkg_installed/vcpkg/status
           [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
           abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
           test -n "$abis"
@@ -168,11 +171,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/prune-caches.sh vcpkg-maestro-arm64-linux-clang23- "${{ steps.abi.outputs.key }}"
 
+      # The tests' build, then the program's own (the preset fedora, no test:
+      # its folder restores vcpkg's libraries from the archives above, and
+      # ccache has most of its objects from the first).
       - name: Build
         id: build
         timeout-minutes: 45
         run: |
           ccache --zero-stats
+          cmake --build --preset fedora-tests -j 4
+          cmake --preset fedora -DCMAKE_CXX_COMPILER=clang++-23
           cmake --build --preset fedora -j 4
           ccache --show-stats
 
@@ -192,7 +200,7 @@ jobs:
 
       - name: Tests
         timeout-minutes: 10
-        run: ctest --preset fedora -j 4
+        run: ctest --preset fedora-tests -j 4
 
       # The executable (the user, 2026-12-06: "fazer um .elf"): an aarch64
       # ELF of glibc and libstdc++, for the proot's Fedora, uploaded only when

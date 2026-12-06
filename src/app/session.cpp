@@ -244,8 +244,10 @@ int Session::run_one(const StepRun& command) {
       "<preset>:<variant>...";
   if (command.name == "worker") return worker(command.args);
   if (command.name == "self") {
-    // `maestro self [words…]`: rebuilt from its sources, then the new binary
-    // in this process's place, given the words after self (the menu with
+    // `maestro self [test] [words…]`: rebuilt from its sources (with test,
+    // the tests' own build and ctest first: the user, 2026-12-06, "adiciona
+    // um maestro self test que compila com os testes"), then the new binary
+    // in this process's place, given the words after them (the menu with
     // none, on a terminal; an agent's run without words just ends).
     if (host_.on_pc()) {
       return fail(
@@ -253,7 +255,11 @@ int Session::run_one(const StepRun& command) {
           "fedora one in its proot)");
     }
     const fs::path self = self_path();  // Before the install replaces it.
+    std::vector<std::string> args = command.args;
+    const bool tests = !args.empty() && args.front() == "test";
+    if (tests) args.erase(args.begin());
     SelfBuild build(runner_, phone_access(false), self_preset(),
+                    tests ? SelfTests::kFirst : SelfTests::kSkip,
                     maestro_source(), self, std::cout);
     const fs::path log = build.log_path(std::time(nullptr));
     std::cout << std::format("maestro self: {} (log {})\n",
@@ -261,14 +267,14 @@ int Session::run_one(const StepRun& command) {
     if (const int code = build.run(log); code != 0) return code;
     const bool terminal =
         isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1;
-    if (command.args.empty() && !terminal) {
+    if (args.empty() && !terminal) {
       std::cout << std::format("The new maestro is in place: {}\n",
                                self.string());
       return 0;
     }
     std::cout << "Opening the new maestro.\n" << std::flush;
     std::vector<std::string> words = {self.string()};
-    words.insert(words.end(), command.args.begin(), command.args.end());
+    words.insert(words.end(), args.begin(), args.end());
     std::vector<char*> argv;
     for (std::string& word : words) argv.push_back(word.data());
     argv.push_back(nullptr);

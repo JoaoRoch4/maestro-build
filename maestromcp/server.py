@@ -42,8 +42,10 @@ rules); the ones that matter most here:
   triplet, compiler, another repo): stop and ask the user.
 - No new platform, dependency or toolchain without asking; the cloud's
   caches are never deleted.
-- main only with a green build of the exact commit; PRs don't run
-  maestro.yml, so dispatch it on the branch.
+- main only with a green native build of the exact commit, its tests
+  included (self_build; the user, 2026-12-06: "nativa"). maestro.yml runs
+  after the push and proves the Linux build only; PRs don't run it, so
+  dispatch it on the branch before calling a PR green.
 """
 
 mcp = MCPServer("maestro-standalone", instructions=INSTRUCTIONS,
@@ -124,11 +126,11 @@ def run_stop() -> str:
 def self_build(configure: bool = False, test: bool = True,
                install: bool = True, label: str | None = None,
                ignore_heat: bool = False) -> dict[str, object]:
-    """Build maestro itself, natively in Termux, in the background:
-    `cmake --build build-termux -j 3 && ctest … && cmake --install …`,
-    always chained. configure: `cmake --preset termux` first (the first
-    time, or after presets or vcpkg.json change). label: only that ctest
-    label (no install then). Refuses off the phone, while another heavy job
+    """Build maestro itself, natively in Termux, in the background: the
+    tests' own build (build-termux-tests) and ctest, then the program's
+    (build-termux) and its install, always chained with &&. Each folder is
+    configured when it has no cache; configure: always (after presets or
+    vcpkg.json change). label: only that ctest label (no install then). Refuses off the phone, while another heavy job
     runs, or when the phone is hot (ignore_heat only on the user's word)."""
     try:
         return selfbuild.start(configure, test, install, label, ignore_heat)

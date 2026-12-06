@@ -49,10 +49,18 @@ find_package(libgit2 CONFIG REQUIRED)
 # defines CPPHTTPLIB_OPENSSL_SUPPORT). src/ts's TypeScript runs on Termux's
 # Node, not in maestro ("usa o npm mesmo").
 find_package(httplib CONFIG REQUIRED)
-find_package(Catch2 3 CONFIG REQUIRED)
-# Beside Catch2, for what runs git, gh and the steps against a fake Runner
-# (the user, 2026-12-01): GoogleTest with gmock.
-find_package(GTest CONFIG REQUIRED)
+# The tests have a build of their own (the user, 2026-12-06: "primeiro tira
+# os testes da build padrao", "todos os testes tem que ter build propria"):
+# the presets termux-tests and fedora-tests turn this on, each in its own
+# folder (build-termux-tests, build-fedora-tests); termux and fedora, the
+# builds that make and install maestro, have no test at all.
+option(MAESTRO_TESTS "Build the Catch2 and GoogleTest tests" OFF)
+if(MAESTRO_TESTS)
+  find_package(Catch2 3 CONFIG REQUIRED)
+  # Beside Catch2, for what runs git, gh and the steps against a fake Runner
+  # (the user, 2026-12-01): GoogleTest with gmock.
+  find_package(GTest CONFIG REQUIRED)
+endif()
 
 # What only Termux needs (the termux preset sets it).
 option(MAESTRO_TERMUX "Building natively on Termux" OFF)
@@ -175,70 +183,73 @@ target_precompile_headers(maestro REUSE_FROM maestro_core)
 # checkout: it builds the remembered project from anywhere.
 install(TARGETS maestro RUNTIME DESTINATION bin)
 
-enable_testing()
-# The tests, in two programs, one per framework (each has its own main):
-# Catch2's for the logic (maestro_tests) and GoogleTest's with gmock for
-# what runs programs through a fake Runner (maestro_gtests).
-set(MAESTRO_TEST_LIBS maestro_app maestro_tls_align Catch2::Catch2
-                      GTest::gtest GTest::gmock)
-add_executable(maestro_tests
-  tests/test_attributes.cpp
-  tests/test_buildcleanup.cpp
-  tests/test_buildlayout.cpp
-  tests/test_buildview.cpp
-  tests/test_kotlindaemons.cpp
-  tests/test_libraries.cpp
-  tests/test_linecolor.cpp
-  tests/test_menu.cpp
-  tests/test_options.cpp
-  tests/test_project.cpp
-  tests/test_runs.cpp
-  tests/test_runlog.cpp
-  tests/test_ui.cpp
-)
-target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
-                                            Catch2::Catch2WithMain)
-add_executable(maestro_gtests
-  tests/gtest_boost.cpp
-  tests/gtest_checks.cpp
-  tests/gtest_cloudstep.cpp
-  tests/gtest_cmakestep.cpp
-  tests/gtest_devicesteps.cpp
-  tests/gtest_front.cpp
-  tests/gtest_mcp.cpp
-  tests/gtest_phone.cpp
-  tests/gtest_selfbuild.cpp
-  tests/gtest_signstep.cpp
-  tests/gtest_codeindexstep.cpp
-  tests/gtest_testrun.cpp
-  tests/gtest_vcpkgstep.cpp
-  tests/gtest_worker.cpp
-)
-target_link_libraries(maestro_gtests PRIVATE ${MAESTRO_TEST_LIBS}
-                                             GTest::gmock_main)
-# The tests' own PCH: the same src/PCH.h, with both frameworks (Catch2, and
-# GoogleTest with gmock: MAESTRO_WITH_GTEST) under MAESTRO_PCH_TESTS, which
-# the program's targets never see. Built once, in maestro_tests, and reused
-# by maestro_gtests, whose flags are the same.
-foreach(_tests maestro_tests maestro_gtests)
-  target_compile_definitions(${_tests} PRIVATE MAESTRO_PCH_TESTS
-                                               MAESTRO_WITH_GTEST)
-  # Catch2 built for Termux's Android writes to logcat
-  # (__android_log_write), and its CMake package doesn't link liblog;
-  # Termux has no stub, the system has it.
-  if(MAESTRO_TERMUX)
-    find_library(MAESTRO_ANDROID_LOG log PATHS /system/lib64 NO_DEFAULT_PATH
-                 REQUIRED)
-    target_link_libraries(${_tests} PRIVATE ${MAESTRO_ANDROID_LOG})
-  endif()
-endforeach()
-target_precompile_headers(maestro_tests PRIVATE src/PCH.h)
-target_precompile_headers(maestro_gtests REUSE_FROM maestro_tests)
-include(Catch)
-# Each Catch2 tag ([options], [menu]...) is a ctest label: ctest -L options.
-catch_discover_tests(maestro_tests DISCOVERY_MODE PRE_TEST
-                     ADD_TAGS_AS_LABELS)
-# GoogleTest's, each test labelled gtest: ctest -L gtest.
-include(GoogleTest)
-gtest_discover_tests(maestro_gtests DISCOVERY_MODE PRE_TEST
-                     PROPERTIES LABELS gtest)
+# Only in the tests' own build (MAESTRO_TESTS, above).
+if(MAESTRO_TESTS)
+  enable_testing()
+  # The tests, in two programs, one per framework (each has its own main):
+  # Catch2's for the logic (maestro_tests) and GoogleTest's with gmock for
+  # what runs programs through a fake Runner (maestro_gtests).
+  set(MAESTRO_TEST_LIBS maestro_app maestro_tls_align Catch2::Catch2
+                        GTest::gtest GTest::gmock)
+  add_executable(maestro_tests
+    tests/test_attributes.cpp
+    tests/test_buildcleanup.cpp
+    tests/test_buildlayout.cpp
+    tests/test_buildview.cpp
+    tests/test_kotlindaemons.cpp
+    tests/test_libraries.cpp
+    tests/test_linecolor.cpp
+    tests/test_menu.cpp
+    tests/test_options.cpp
+    tests/test_project.cpp
+    tests/test_runs.cpp
+    tests/test_runlog.cpp
+    tests/test_ui.cpp
+  )
+  target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
+                                              Catch2::Catch2WithMain)
+  add_executable(maestro_gtests
+    tests/gtest_boost.cpp
+    tests/gtest_checks.cpp
+    tests/gtest_cloudstep.cpp
+    tests/gtest_cmakestep.cpp
+    tests/gtest_devicesteps.cpp
+    tests/gtest_front.cpp
+    tests/gtest_mcp.cpp
+    tests/gtest_phone.cpp
+    tests/gtest_selfbuild.cpp
+    tests/gtest_signstep.cpp
+    tests/gtest_codeindexstep.cpp
+    tests/gtest_testrun.cpp
+    tests/gtest_vcpkgstep.cpp
+    tests/gtest_worker.cpp
+  )
+  target_link_libraries(maestro_gtests PRIVATE ${MAESTRO_TEST_LIBS}
+                                               GTest::gmock_main)
+  # The tests' own PCH: the same src/PCH.h, with both frameworks (Catch2, and
+  # GoogleTest with gmock: MAESTRO_WITH_GTEST) under MAESTRO_PCH_TESTS, which
+  # the program's targets never see. Built once, in maestro_tests, and reused
+  # by maestro_gtests, whose flags are the same.
+  foreach(_tests maestro_tests maestro_gtests)
+    target_compile_definitions(${_tests} PRIVATE MAESTRO_PCH_TESTS
+                                                 MAESTRO_WITH_GTEST)
+    # Catch2 built for Termux's Android writes to logcat
+    # (__android_log_write), and its CMake package doesn't link liblog;
+    # Termux has no stub, the system has it.
+    if(MAESTRO_TERMUX)
+      find_library(MAESTRO_ANDROID_LOG log PATHS /system/lib64 NO_DEFAULT_PATH
+                   REQUIRED)
+      target_link_libraries(${_tests} PRIVATE ${MAESTRO_ANDROID_LOG})
+    endif()
+  endforeach()
+  target_precompile_headers(maestro_tests PRIVATE src/PCH.h)
+  target_precompile_headers(maestro_gtests REUSE_FROM maestro_tests)
+  include(Catch)
+  # Each Catch2 tag ([options], [menu]...) is a ctest label: ctest -L options.
+  catch_discover_tests(maestro_tests DISCOVERY_MODE PRE_TEST
+                       ADD_TAGS_AS_LABELS)
+  # GoogleTest's, each test labelled gtest: ctest -L gtest.
+  include(GoogleTest)
+  gtest_discover_tests(maestro_gtests DISCOVERY_MODE PRE_TEST
+                       PROPERTIES LABELS gtest)
+endif()

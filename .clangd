@@ -1,7 +1,9 @@
-# maestro builds natively (preset termux); the container's clangd reads that
-# build's database, whose /data/data/com.termux/... paths resolve here too.
+# maestro builds natively (preset termux); the container's clangd reads the
+# tests' build's database (termux-tests: every file of src/ and tests/; the
+# program's build-termux has no test since 2026-12-06), whose
+# /data/data/com.termux/... paths resolve here too.
 CompileFlags:
-  CompilationDatabase: build-termux
+  CompilationDatabase: build-termux-tests
   # Termux's clang++ has its target built in (android24), so the database has
   # no --target: without this, a clangd built for Linux (the LLVM 23 release in
   # ~/.local/share/llvm-23) reads Termux's sysroot as glibc's and finds no C++

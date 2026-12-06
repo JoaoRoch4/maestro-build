@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // maestro self (selfbuild.h): the chain in order and stopped at a failure,
-// the log ending with its exit, and the running binary moved aside for the
-// install and put back when the install fails. No program runs: the runner
-// answers, and its install writes the new binary as CMake's would.
+// the tests' own build and ctest only for `maestro self test` and before
+// anything is installed, the log ending with its exit, and the running
+// binary moved aside for the install and put back when the install fails.
+// No program runs: the runner answers, and its install writes the new
+// binary as CMake's would.
 
 #include <PCH.h>
 #include <gmock/gmock.h>
@@ -20,6 +22,7 @@ using maestro::Captured;
 using maestro::PhoneAccess;
 using maestro::SelfBuild;
 using maestro::SelfPreset;
+using maestro::SelfTests;
 using testing::ElementsAre;
 using testing::HasSubstr;
 
@@ -86,10 +89,14 @@ class SelfBuildTest : public testing::Test {
   }
   void TearDown() override { fs::remove_all(root_); }
 
-  int run(SelfPreset preset = SelfBuild::kTermux) {
-    SelfBuild build(runner_, kNative, preset, source_, self_, out_);
+  int run(SelfTests tests, SelfPreset preset = SelfBuild::kTermux) {
+    SelfBuild build(runner_, kNative, preset, tests, source_, self_, out_);
     log_ = build.log_path(0);
     return build.run(log_);
+  }
+  // A folder already configured: its configure is skipped.
+  void configured(std::string_view folder) {
+    write_file(source_ / folder / "CMakeCache.txt", "");
   }
 
   fs::path root_;
@@ -100,12 +107,15 @@ class SelfBuildTest : public testing::Test {
   std::ostringstream out_;
 };
 
-TEST_F(SelfBuildTest, TheChainInOrderLoggedAndTheNewBinaryInPlace) {
+using Argv = std::vector<std::string>;
+
+// `maestro self`: the program only (the user, 2026-12-06: "primeiro tira os
+// testes da build padrao").
+TEST_F(SelfBuildTest, SelfBuildsAndInstallsTheProgramWithoutTheTests) {
   runner_.installs_to = self_;
-  EXPECT_EQ(run(), 0);
+  EXPECT_EQ(run(SelfTests::kSkip), 0);
   // No cache yet: configured first.
-  EXPECT_THAT(runner_.ran,
-              ElementsAre("configure", "build", "test", "install"));
+  EXPECT_THAT(runner_.ran, ElementsAre("configure", "build", "install"));
   EXPECT_EQ(log_.parent_path(), source_ / "logs");
   EXPECT_TRUE(log_.filename().string().starts_with("self-"));
   const std::string logged = read_file(log_);
@@ -113,16 +123,55 @@ TEST_F(SelfBuildTest, TheChainInOrderLoggedAndTheNewBinaryInPlace) {
   // the container termux() wraps it in `env PATH=…`, on Termux it doesn't.
   EXPECT_THAT(logged, HasSubstr("cmake --preset termux\nconfigure says hi\n"));
   EXPECT_THAT(logged, HasSubstr("build says hi\n"));
+  EXPECT_FALSE(logged.contains("ctest"));
   EXPECT_TRUE(logged.ends_with("== exit 0\n"));
   EXPECT_EQ(out_.str(), logged);
   EXPECT_EQ(read_file(self_), "new");
   EXPECT_FALSE(fs::exists(self_.string() + ".old"));
 }
 
+// `maestro self test` (the same day: "adiciona um maestro self test que
+// compila com os testes"; "todos os testes tem que ter build propria"):
+// the tests' own preset and folder, built and run, before the program's.
+TEST_F(SelfBuildTest, SelfTestRunsTheTestsInTheirOwnFolderFirst) {
+  runner_.installs_to = self_;
+  EXPECT_EQ(run(SelfTests::kFirst, SelfBuild::kFedora), 0);
+  const std::string tests = (source_ / "build-fedora-tests").string();
+  const std::string build = (source_ / "build-fedora").string();
+  EXPECT_THAT(
+      runner_.argvs,
+      ElementsAre(
+          Argv{"env", "-C", source_.string(), "cmake", "--preset",
+               "fedora-tests"},
+          Argv{"cmake", "--build", tests, "-j", "3"},
+          Argv{"ctest", "--test-dir", tests, "-j", "3", "--no-tests=error"},
+          Argv{"env", "-C", source_.string(), "cmake", "--preset", "fedora"},
+          Argv{"cmake", "--build", build, "-j", "3"},
+          Argv{"cmake", "--install", build}));
+  EXPECT_EQ(read_file(self_), "new");
+}
+
+TEST_F(SelfBuildTest, FailedTestsInstallNothing) {
+  configured("build-termux-tests");
+  configured("build-termux");
+  runner_.fail_on = "ctest";
+  EXPECT_EQ(run(SelfTests::kFirst), 2);
+  EXPECT_THAT(runner_.ran, ElementsAre("build", "test"));
+  EXPECT_TRUE(read_file(log_).ends_with("== exit 2\n"));
+  EXPECT_EQ(read_file(self_), "old");
+}
+
+TEST_F(SelfBuildTest, EachFolderIsConfiguredOnlyWithoutItsCache) {
+  configured("build-termux-tests");
+  EXPECT_EQ(run(SelfTests::kFirst), 0);
+  EXPECT_THAT(runner_.ran,
+              ElementsAre("build", "test", "configure", "build", "install"));
+}
+
 TEST_F(SelfBuildTest, AFailedBuildStopsTheChain) {
-  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  configured("build-termux");
   runner_.fail_on = "--build";
-  EXPECT_EQ(run(), 2);
+  EXPECT_EQ(run(SelfTests::kSkip), 2);
   // A cache: no configure; nothing after the build.
   EXPECT_THAT(runner_.ran, ElementsAre("build"));
   EXPECT_TRUE(read_file(log_).ends_with("== exit 2\n"));
@@ -130,18 +179,18 @@ TEST_F(SelfBuildTest, AFailedBuildStopsTheChain) {
 }
 
 TEST_F(SelfBuildTest, AFailedInstallPutsTheRunningBinaryBack) {
-  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  configured("build-termux");
   runner_.fail_on = "--install";
-  EXPECT_EQ(run(), 2);
-  EXPECT_THAT(runner_.ran, ElementsAre("build", "test", "install"));
+  EXPECT_EQ(run(SelfTests::kSkip), 2);
+  EXPECT_THAT(runner_.ran, ElementsAre("build", "install"));
   EXPECT_EQ(read_file(self_), "old");
   EXPECT_FALSE(fs::exists(self_.string() + ".old"));
 }
 
 TEST_F(SelfBuildTest, AnInstallElsewhereLeavesTheRunningBinary) {
-  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  configured("build-termux");
   runner_.installs_to = root_ / "elsewhere" / "maestro";
-  EXPECT_EQ(run(), 0);
+  EXPECT_EQ(run(SelfTests::kSkip), 0);
   EXPECT_EQ(read_file(self_), "old");
   EXPECT_THAT(out_.str(), HasSubstr("the install didn't write"));
 }
@@ -152,25 +201,26 @@ TEST_F(SelfBuildTest, AnInstallElsewhereLeavesTheRunningBinary) {
 // proot fedora").
 TEST_F(SelfBuildTest, TheProotsMaestroBuildsTheFedoraPresetInTheContainer) {
   runner_.installs_to = self_;
-  EXPECT_EQ(run(SelfBuild::kFedora), 0);
+  EXPECT_EQ(run(SelfTests::kSkip, SelfBuild::kFedora), 0);
   const std::string build = (source_ / "build-fedora").string();
-  using Argv = std::vector<std::string>;
   EXPECT_THAT(runner_.argvs,
               ElementsAre(Argv{"env", "-C", source_.string(), "cmake",
                                "--preset", "fedora"},
                           Argv{"cmake", "--build", build, "-j", "3"},
-                          Argv{"ctest", "--test-dir", build, "-j", "3"},
                           Argv{"cmake", "--install", build}));
   EXPECT_EQ(read_file(self_), "new");
 }
 
-TEST_F(SelfBuildTest, EachPresetHasItsOwnBuildFolder) {
-  // build-termux's cache is not build-fedora's: still configured.
-  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
-  EXPECT_EQ(run(SelfBuild::kFedora), 0);
-  EXPECT_THAT(runner_.ran,
-              ElementsAre("configure", "build", "test", "install"));
+TEST_F(SelfBuildTest, EachPresetHasItsOwnBuildFolders) {
+  // build-termux's caches are not build-fedora's: still configured.
+  configured("build-termux-tests");
+  configured("build-termux");
+  EXPECT_EQ(run(SelfTests::kFirst, SelfBuild::kFedora), 0);
+  EXPECT_THAT(runner_.ran, ElementsAre("configure", "build", "test",
+                                       "configure", "build", "install"));
   EXPECT_NE(SelfBuild::kTermux, SelfBuild::kFedora);
+  EXPECT_NE(SelfBuild::kTermux.tests_dir, SelfBuild::kTermux.build_dir);
+  EXPECT_NE(SelfBuild::kFedora.tests_dir, SelfBuild::kFedora.build_dir);
   EXPECT_TRUE(SelfBuild::kTermux.in_termux);
   EXPECT_FALSE(SelfBuild::kFedora.in_termux);
 }
@@ -178,7 +228,7 @@ TEST_F(SelfBuildTest, EachPresetHasItsOwnBuildFolder) {
 TEST_F(SelfBuildTest, TheBuildFoldersOwnBinaryIsNeverMoved) {
   self_ = source_ / "build-termux" / "maestro";
   write_file(self_, "built");
-  EXPECT_EQ(run(), 0);
+  EXPECT_EQ(run(SelfTests::kSkip), 0);
   EXPECT_EQ(read_file(self_), "built");
   EXPECT_FALSE(fs::exists(self_.string() + ".old"));
 }

@@ -42,14 +42,34 @@
                 "VCPKG_TARGET_TRIPLET": "arm64-linux",
                 "VCPKG_HOST_TRIPLET": "arm64-linux"
             }
+        },
+        {
+            "name": "termux-tests",
+            "inherits": "termux",
+            "displayName": "maestro's tests on Termux, in a build of their own (the user, 2026-12-06: \"todos os testes tem que ter build propria\"): the termux preset with MAESTRO_TESTS, nothing installed from it",
+            "binaryDir": "${sourceDir}/build-termux-tests",
+            "cacheVariables": {
+                "MAESTRO_TESTS": "ON"
+            }
+        },
+        {
+            "name": "fedora-tests",
+            "inherits": "fedora",
+            "displayName": "maestro's tests as a Linux program, in a build of their own: the fedora preset with MAESTRO_TESTS (the proot, and the cloud's maestro.yml), nothing installed from it",
+            "binaryDir": "${sourceDir}/build-fedora-tests",
+            "cacheVariables": {
+                "MAESTRO_TESTS": "ON"
+            }
         }
     ],
     "buildPresets": [
         {"name": "termux", "configurePreset": "termux", "jobs": 3},
-        {"name": "fedora", "configurePreset": "fedora", "jobs": 3}
+        {"name": "fedora", "configurePreset": "fedora", "jobs": 3},
+        {"name": "termux-tests", "configurePreset": "termux-tests", "jobs": 3},
+        {"name": "fedora-tests", "configurePreset": "fedora-tests", "jobs": 3}
     ],
     "testPresets": [
-        {"name": "termux", "configurePreset": "termux", "output": {"outputOnFailure": true}},
-        {"name": "fedora", "configurePreset": "fedora", "output": {"outputOnFailure": true}}
+        {"name": "termux-tests", "configurePreset": "termux-tests", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}},
+        {"name": "fedora-tests", "configurePreset": "fedora-tests", "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error"}}
     ]
 }

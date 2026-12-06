@@ -591,6 +591,8 @@ std::string usage_text() {
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu
                                 with none, on a terminal
+  maestro self test [WORDS]     the same, the tests' own build and ctest
+                                first: nothing installed unless they pass
   maestro pair CODE [PORT]      pair Termux's adb with the phone, once (the
                                 code of Wireless debugging > Pair device with
                                 pairing code); then the port is found alone

@@ -12,8 +12,9 @@ branch `claude/project-thread-galnwc`:
 
 ```
 Confira o maestro MCP deste branch no celular. Rode
-native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -j 3 && cmake --install build-termux"
-(com `cmake --preset termux` antes se o build-termux não existir). Se falhar,
+native maestro self test
+(os testes na build-termux-tests, depois o programa e o install; desde
+2026-12-06 a build-termux não tem testes, e um ctest nela passa vazio). Se falhar,
 corrija só o que for do src/app/mcp.cpp, do tests/gtest_mcp.cpp ou da ligação
 com a Session; se a correção pedir outra coisa, pare e me pergunte. Depois
 confira o servidor de verdade:

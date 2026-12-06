@@ -1,6 +1,17 @@
-# Termux's compilers for vcpkg's arm64-termux triplet.
-set(CMAKE_C_COMPILER clang)
-set(CMAKE_CXX_COMPILER clang++)
+# The compilers for vcpkg's arm64-termux triplet: the phone's LLVM 23
+# (~/llvm-23, JoaoRoch4/termux-llvm; the user, 2026-12-05: "agora passa o
+# termux pro 23 tbm", "nao esquece do vcpkg"), the presets' and the NDK's.
+# Elsewhere (the cloud's termux-docker has no ~/llvm-23) Termux's own clang.
+# A full path, as vcpkg's builds may not see $HOME; CMake then finds llvm-ar
+# and llvm-ranlib beside it. Another compiler changes every port's ABI hash.
+set(_termux_llvm "/data/data/com.termux/files/home/llvm-23/bin")
+if(EXISTS "${_termux_llvm}/clang++")
+  set(CMAKE_C_COMPILER "${_termux_llvm}/clang")
+  set(CMAKE_CXX_COMPILER "${_termux_llvm}/clang++")
+else()
+  set(CMAKE_C_COMPILER clang)
+  set(CMAKE_CXX_COMPILER clang++)
+endif()
 # Termux's clang targets API 24 but links against the phone's own libc
 # (/system/lib64/libc.so), so link-only checks (check_function_exists,
 # AC_CHECK_FUNCS) find functions the API 24 headers hide, e.g. curl's

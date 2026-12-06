@@ -77,6 +77,7 @@ Ao usar algo recente da biblioteca padrão (C++23, `<chrono>`, `<format>`, `<ran
 - **Um erro que só a libstdc++ 14 dá:** o `| std::ranges::to<std::vector>()` (o clang 23 recusa o `std::forward_like` dela; a 47670623254 falhou assim). Use um laço, ou confira na nuvem antes da `main`.
 - Caches: os `.deb` do apt (`apt-maestro-<imagem>-<hash>`), as bibliotecas do vcpkg por hash ABI (`vcpkg-maestro-arm64-linux-clang23-*`) e o ccache (`ccache-maestro-arm64-linux-clang23-*`), os dois últimos podados pelo `.github/prune-caches.sh`.
   - O `actions/cache` recusa caminho com `..`, e só avisa.
+  - **Sem `CCACHE_NOHASHDIR`:** com o `CCACHE_BASEDIR`, o comando do PCH é o mesmo na `build-fedora` e na `build-fedora-tests`; sem a pasta no hash, uma recebeu o PCH da outra, que aponta para os arquivos dela (execução 47677810105).
   - O GitHub apaga um cache que ninguém restaurou em 7 dias.
   - Cache salvo na `main` vale para todo branch; o de um branch não vale para a `main`.
 

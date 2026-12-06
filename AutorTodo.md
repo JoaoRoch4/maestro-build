@@ -19,10 +19,6 @@ Bom trabalho.
 !!!! O maestro ainda não consegue fazer builds na nuvem, nem download, nem log detalhado.
 (IA, 6 dez 2026: o começo deste item, "Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf", está feito e foi para o AutorDone.md. Falta o que está acima: é o `maestro bc` e o `maestro gh`, mais abaixo.)
 
-Primeiro tirar os testes da build padrão: todos os testes têm que ter build própria (6 dez 2026). Adicionar um `maestro self test` que compila com os testes (6 dez 2026). Para testar o OwlView: `maestro test project current` (6 dez 2026)
-
-Fazer o `-xXD` funcionar: o maestro faz uma fila de builds em vez de recusar (6 dez 2026)
-
 Fazer o código do maestro compilar para um .so, e o maestro compilar a si mesmo e só fechar para linkar depois de linkar um exe que prova que funciona (6 dez 2026)
 
 Linha atua 

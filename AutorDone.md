@@ -4,6 +4,28 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 6 dez 2026
 
+### Os testes na build própria deles, o `maestro self test`, a fila `-xXD` e o `maestro test project current`
+
+Pedidos: "primeiro tira os testes da build padrao", "todos os testes tem que ter build propria", "adiciona um maestro self test que compila com os testes", "pra testar o owlview maestro test project current", "xXD funcionar com o maestro fazendo uma fila de builds em vez de recusar" e "em build em fila nao abre". Commits `a5b8700`, `18e307f`, `cc08eeb` e `f03283f`.
+
+**Os testes numa pasta só deles.** Antes, o `cmake --build build-termux` compilava o maestro **e** os dois executáveis de teste (`maestro_tests`, do Catch2, e `maestro_gtests`, do GoogleTest), sempre. Agora o `CMakeLists.txt` tem uma opção, `MAESTRO_TESTS`, desligada por padrão: sem ela o CMake nem procura o Catch2 e o GoogleTest. Dois presets novos a ligam, cada um com a sua pasta:
+- `termux-tests` (pasta `build-termux-tests`), no celular;
+- `fedora-tests` (pasta `build-fedora-tests`), no Linux (o proot e a nuvem).
+
+O `termux` e o `fedora`, que fazem o executável que vai para o `~/.local/bin`, ficaram sem teste nenhum. O preço da pasta própria: ela compila o código do maestro de novo (cada pasta tem os seus `.o`). Por isso o `maestro self` comum não a compila.
+
+**`maestro self` e `maestro self test`.** O `self` compila só o programa e instala. O `self test` faz primeiro a pasta dos testes: compila, roda o ctest e, só se tudo passar, compila o programa e instala. As seis etapas são uma tabela (`kSelfStages`, em `src/app/selfbuild.cpp`): cada linha diz a pasta (testes ou programa), o comando e se só roda quando a pasta ainda não tem `CMakeCache.txt` (o configure). O `self` comum pula as três linhas dos testes. O ctest roda com `--no-tests=error`: uma pasta sem testes falha, em vez de passar "verde" sem ter testado nada (a `build-termux` velha ainda tinha executáveis de teste antigos, que eu apaguei).
+
+**A regra 7.** Você escolheu a prova nativa ("nativa"): uma mudança de código entra na `main` com o `native maestro self test` passando no celular. A nuvem roda sozinha depois do push e prova o build Linux; ela também passou a testar no `fedora-tests` e a fazer o `.elf` com o `fedora`.
+
+**`maestro test project current`.** É o `maestro test` escrito por extenso: os testes do projeto lembrado (o OwlView), na nuvem por padrão ou com `-l` no celular. Outro nome no lugar de `current` é recusado (para trocar de projeto, `maestro change proj -C <pasta>`). Assim fica claro o que é de quem: `maestro self test` testa o maestro, `maestro test project current` testa o OwlView. As palavras do `test` viraram a tabela `kTestWords` (regra 11): cada linha é a palavra, o valor que ela pede (nenhum, "a regex" ou "current") e a função que ela aplica.
+
+**A fila `-xXD`.** Antes, `-x` com `-D` ou `-X` era recusado ("--debuggable is a Debug build: not with --max-optimization"). Agora duas ou mais dessas letras fazem uma fila, um build por letra, na ordem do `--all` (`-x`, `-D`, `-X`): `-xXD` compila o `android-max`, o `android-debug` e o `android-relwithdebinfo`, um depois do outro, dentro do mesmo boost, e depois assina e instala os três. Nenhum abre, como no `--all`; por isso a fila recusa o `--log` (não haveria app aberto para seguir) e o `--check-only` (ele só checaria o primeiro). Com `-t` é a fila do Termux:X11 (`-txD`), com `-g` os APKs da nuvem (`-gXD`). O worker já sabia fazer uma lista de builds (é o `--all`); faltava a `targets_for()` montar a lista a partir das letras, o que ela faz com a mesma tabela `kPicks` de antes.
+
+**Um tropeço na nuvem.** A primeira execução falhou: o ccache da nuvem entregou à pasta dos testes o PCH (o cabeçalho pré-compilado) feito na outra pasta, que aponta para os arquivos de lá. A nuvem tirava a pasta de build do hash do ccache (`CCACHE_NOHASHDIR`); agora não tira mais, e cada pasta tem o seu cache (`cc08eeb`). No celular isso não acontece, porque lá o caminho inteiro de cada pasta entra no hash. Depois um teste novo meu não compilava (um `StepRun` sem o `maestro::`, `f03283f`), e o `maestro self test` fez o que devia: parou nos testes e não instalou nada.
+
+**Prova.** No `f03283f`: no celular, o `native maestro self test` com 204 de 204 testes e o maestro novo instalado; na nuvem, 204 de 204 (execução 47678783964).
+
 ### Sai o termux-docker; a nuvem no Ubuntu com cache e o .elf (item "!!!!")
 
 Pedidos: "Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf", e nesta sessão "deleta tudo relacioado a termux docker" e "refaz na nova". Commits `905885d` e `f17fc3b` (maestro-build) e `ca37797` (OwlView).

@@ -100,9 +100,10 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
   CHECK(check_error({"-O"}).starts_with("--opt-off takes --all's app off"));
   CHECK(check_error({"-AOg"}).starts_with("--opt-off takes --all's app off"));
   CHECK(check_error({"-AOx"}).starts_with("--opt-off takes --all's app off"));
-  CHECK(check_error({"-Dx"}).starts_with("--debuggable is a Debug build"));
-  CHECK(check_error({"-Dp"}).starts_with("--debuggable is a Debug build"));
-  CHECK(check_error({"-XD"}).starts_with("--rel-with-deb-info is a"));
+  CHECK(check_error({"-Dp"}).starts_with("--preview is Termux:X11's quick"));
+  CHECK(check_error({"-Xp"}).starts_with("--preview is Termux:X11's quick"));
+  CHECK(check_error({"-xDl"}).starts_with("-x, -D and -X together are a"));
+  CHECK(check_error({"-XDk"}).starts_with("-x, -D and -X together are a"));
   CHECK(check_error({"-wb"}).starts_with("--browsers-on keeps the browsers"));
   CHECK(check_error({"-Mg"}).starts_with("--free-memory makes room"));
   CHECK(check_error({"-t"}, true).starts_with("on the PC (no Termux here)"));
@@ -123,6 +124,9 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
                                                                    {"-tX"},
                                                                    {"-gD"},
                                                                    {"-gX"},
+                                                                   {"-xXD"},
+                                                                   {"-txXD"},
+                                                                   {"-gXD"},
                                                                    {"-A"},
                                                                    {"-AO"},
                                                                    {"-Ag"},
@@ -211,6 +215,17 @@ TEST_CASE("all (--all): every version, in cli.py's order", "[options]") {
                                   "android-ci-relwithdebinfo"});
   CHECK(presets({"-At"}) ==
         Names{"termux", "termux-debug", "termux-max", "termux-reldbg"});
+  // -x, -D and -X together: a queue, one build per letter, in --all's
+  // order (the user, 2026-12-06: "xXD funcionar com o maestro fazendo uma
+  // fila de builds em vez de recusar").
+  CHECK(presets({"-xXD"}) ==
+        Names{"android-max", "android-debug", "android-relwithdebinfo"});
+  CHECK(presets({"-XD"}) == Names{"android-debug", "android-relwithdebinfo"});
+  CHECK(presets({"-xD"}, true) == Names{"pc-android-max", "pc-android-debug"});
+  CHECK(presets({"-txX"}) == Names{"termux-max", "termux-reldbg"});
+  CHECK(presets({"-gxXD"}) == Names{"android-ci-max", "android-ci-debug",
+                                    "android-ci-relwithdebinfo"});
+  CHECK(presets({"-D"}) == Names{"android-debug"});
   Options options = parsed({"-At"});
   REQUIRE_FALSE(check(options, false).has_value());
   CHECK(targets_for(options, false).back().build_dir ==

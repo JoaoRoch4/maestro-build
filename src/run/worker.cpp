@@ -207,8 +207,9 @@ std::expected<void, WorkerStop> Worker::lint(const Target& target) {
 }
 
 std::expected<void, WorkerStop> Worker::install_all() {
-  // Signed, then installed; opened only when the run makes one (--all
-  // opens none).
+  // Signed, then installed; opened only when the run makes one: --all and a
+  // queue (-xXD; the user, 2026-12-06: "em build em fila nao abre") open
+  // none.
   for (const Target& target : targets_) {
     if (auto done = step({"sign", target.preset}); !done) return done;
     if (options_.has("no-install")) continue;
@@ -219,7 +220,7 @@ std::expected<void, WorkerStop> Worker::install_all() {
       args.insert(args.end(), {"--port", *port});
     }
     args.emplace_back("--no-prompt");
-    if (!options_.has("all") && !options_.has("no-run")) {
+    if (targets_.size() == 1 && !options_.has("no-run")) {
       args.emplace_back("--open");
     }
     if (auto done = step(std::move(args)); !done) return done;
@@ -228,8 +229,8 @@ std::expected<void, WorkerStop> Worker::install_all() {
 }
 
 std::expected<void, WorkerStop> Worker::open_termux() {
-  // --all makes them all and opens none.
-  if (options_.has("no-run") || options_.has("all")) return {};
+  // --all and a queue (-txD) make several and open none.
+  if (options_.has("no-run") || targets_.size() > 1) return {};
   std::vector<std::string> args = {"x11", targets_.front().preset};
   if (options_.has("preview")) args.emplace_back("--preview");
   return step(std::move(args));

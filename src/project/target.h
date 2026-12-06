@@ -100,9 +100,16 @@ Target target_for(const Options& options, bool on_pc);
 /**
  * cli.py's CommandLine.targets(): the presets the options name, one, or
  * with --all every version (the app's and both debuggable APKs', or with
- * --termux Termux's four), in that order.
+ * --termux Termux's four), in that order; two or more of -x, -D and -X
+ * queue one build each, in --all's order (2026-12-06).
  */
 std::vector<Target> targets_for(const Options& options, bool on_pc);
+
+/**
+ * Whether two or more of -x, -D and -X are on: a queue of builds, which,
+ * as --all, opens none (the user, 2026-12-06: "em build em fila nao abre").
+ */
+bool is_queue(const Options& options);
 
 /**
  * The target a build here makes with preset (android, pc-android-max,

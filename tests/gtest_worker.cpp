@@ -118,6 +118,28 @@ TEST(WorkerTest, AllBuildsEveryOneThenChecksThenInstallsInsideTheBoost) {
           "install android-relwithdebinfo --no-prompt", "unboost"));
 }
 
+// -xXD: one build per letter, all inside the boost, then each signed and
+// installed, none opened (the user, 2026-12-06: "xXD funcionar com o
+// maestro fazendo uma fila de builds em vez de recusar", "em build em fila
+// nao abre").
+TEST(WorkerTest, AQueueBuildsEachAndOpensNone) {
+  Recorder runner;
+  std::ostringstream out;
+  EXPECT_THAT(
+      steps_of({"-xXD"}, runner, out),
+      ElementsAre(
+          "battery", "boost", "target android-max", "target android-debug",
+          "target android-relwithdebinfo", "unboost", "sign android-max",
+          "install android-max --no-prompt", "sign android-debug",
+          "install android-debug --no-prompt", "sign android-relwithdebinfo",
+          "install android-relwithdebinfo --no-prompt"));
+  // Termux:X11's queue: built, none opened on X11.
+  Recorder termux;
+  EXPECT_THAT(
+      steps_of({"-txDb"}, termux, out),
+      ElementsAre("battery", "target termux-max", "target termux-debug"));
+}
+
 TEST(WorkerTest, CheckOnlyChecksBoostedAndNothingElse) {
   Recorder runner;
   std::ostringstream out;

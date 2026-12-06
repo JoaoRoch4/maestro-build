@@ -106,6 +106,25 @@ bool on_or_none(const Options& options, std::string_view name) {
   return name.empty() || options.has(name);
 }
 
+// The letters that queue builds, in --all's order: -x, -D, -X. Two or more
+// of them on make one build each (the user, 2026-12-06: "xXD funcionar com
+// o maestro fazendo uma fila de builds em vez de recusar").
+constexpr auto kQueuedVariants = std::to_array<std::string_view>(
+    {"max-optimization", "debuggable", "rel-with-deb-info"});
+
+// The build of one variant, as kPicks reads it with that letter alone on:
+// the first row whose family is on and whose variant is it or none (the
+// cloud has no -x row: its APK is always at -x's).
+Target variant_target(const Options& options, std::string_view variant,
+                      bool on_pc) {
+  const auto pick =
+      std::ranges::find_if(kPicks, [&options, variant](const Pick& row) {
+        return on_or_none(options, row.family) &&
+               (row.variant.empty() || row.variant == variant);
+      });
+  return for_here(*pick->target, on_pc);
+}
+
 }  // namespace
 
 std::string Variant::package(const Packages& packages) const {
@@ -158,7 +177,16 @@ Target target_for(const Options& options, bool on_pc) {
 }
 
 std::vector<Target> targets_for(const Options& options, bool on_pc) {
-  if (!options.has("all")) return {target_for(options, on_pc)};
+  if (!options.has("all")) {
+    if (!is_queue(options)) return {target_for(options, on_pc)};
+    std::vector<Target> queue;
+    for (std::string_view variant : kQueuedVariants) {
+      if (options.has(variant)) {
+        queue.push_back(variant_target(options, variant, on_pc));
+      }
+    }
+    return queue;
+  }
   const auto all =
       std::ranges::find_if(kAllBuilds, [&options](const AllBuilds& row) {
         return on_or_none(options, row.family);
@@ -171,6 +199,13 @@ std::vector<Target> targets_for(const Options& options, bool on_pc) {
     targets.push_back(for_here(*target, on_pc));
   }
   return targets;
+}
+
+bool is_queue(const Options& options) {
+  return std::ranges::count_if(kQueuedVariants,
+                               [&options](std::string_view variant) {
+                                 return options.has(variant);
+                               }) >= 2;
 }
 
 std::optional<Target> target_named(std::string_view preset, bool cloud) {

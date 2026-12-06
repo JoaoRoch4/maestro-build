@@ -83,10 +83,16 @@ TEST_CASE("toggling: on and off, whatever runs it", "[menu]") {
 TEST_CASE("the problem: cli.py's rules and the values as the parser reads",
           "[menu]") {
   MenuModel model(Options{}, false);
+  model.toggle(index_of(model, "preview"));
+  model.toggle(index_of(model, "debuggable"));
+  CHECK(model.problem()->starts_with("--preview is Termux:X11's quick"));
+  model.toggle(index_of(model, "debuggable"));
+  model.toggle(index_of(model, "preview"));
+  // -x with -D is a queue since 2026-12-06, not a problem.
   model.toggle(index_of(model, "termux"));
   model.toggle(index_of(model, "max-optimization"));
   model.toggle(index_of(model, "debuggable"));
-  CHECK(model.problem()->starts_with("--debuggable is a Debug build"));
+  CHECK_FALSE(model.problem().has_value());
   model.toggle(index_of(model, "debuggable"));
   model.toggle(index_of(model, "max-optimization"));
   CHECK_FALSE(model.problem().has_value());

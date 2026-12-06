@@ -213,6 +213,13 @@ TEST_CASE("test: the cloud's Tests run, or here with -l and -R", "[commands]") {
   CHECK(line({"test", "cloud"}) == Commands{cloud});
   CHECK(line({"test", "-l"}) == Commands{here});
   CHECK(line({"test", "local"}) == Commands{here});
+  // The user, 2026-12-06: "pra testar o owlview maestro test project
+  // current": the remembered project, said in full.
+  CHECK(line({"test", "project", "current"}) == Commands{cloud});
+  CHECK(line({"test", "project", "current", "-l"}) == Commands{here});
+  CHECK(line({"self", "test", "test", "project", "current"}) ==
+        Commands{StepRun{.name = "self",
+                         .args = {"test", "test", "project", "current"}}});
   const RunTests some{.where = TestWhere::kLocal, .only = "playlist"};
   CHECK(line({"test", "-l", "-R", "playlist"}) == Commands{some});
   CHECK(line({"test", "-Rplaylist"}) == Commands{some});
@@ -280,6 +287,9 @@ TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   CHECK(line_error({"test", "-g", "-R", "x"})
             .starts_with("test: -R runs some tests here"));
   CHECK(line_error({"test", "-R"}).starts_with("-R needs a regex"));
+  CHECK(line_error({"test", "project"}).starts_with("project needs current"));
+  CHECK(line_error({"test", "project", "OwlView"})
+            .starts_with("test: project OwlView: only current"));
 }
 
 TEST_CASE("a program in the foreground: its exit code", "[process]") {

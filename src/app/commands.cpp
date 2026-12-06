@@ -53,11 +53,87 @@ constexpr std::string_view kChangeUsage =
     "change proj -C <folder> (a path, or the name of a folder beside the "
     "current project); alone, it shows the project";
 constexpr std::string_view kTestUsage =
-    "test [-g|cloud] (GitHub's Tests run of this branch, the default) or "
-    "test -l|local [-R REGEX] (here, natively; -R only the tests it names)";
+    "test [project current] [-g|cloud] (GitHub's Tests run of this branch, "
+    "the default) or test [project current] -l|local [-R REGEX] (here, "
+    "natively; -R only the tests it names)";
 constexpr std::string_view kRepeatUsage =
     "again [-C|current] (this project's last build) or again [-L|last] "
     "(the last build anywhere)";
+
+// What the words of `maestro test` build: the command, and whether -g
+// asked for the cloud (the default, but refused beside -l or -R).
+struct TestDraft {
+  RunTests command;
+  bool cloud = false;
+};
+
+// A word of `maestro test` (CLAUDE.md's rule 11): its name, what its value
+// is (empty when it takes none) and what it sets.
+struct TestWord {
+  std::string_view name;
+  std::string_view needs;
+  std::optional<std::string> (*apply)(TestDraft& draft, std::string_view value);
+};
+
+std::optional<std::string> test_on_cloud(TestDraft& draft, std::string_view) {
+  draft.cloud = true;
+  return std::nullopt;
+}
+
+std::optional<std::string> test_here(TestDraft& draft, std::string_view) {
+  draft.command.where = TestWhere::kLocal;
+  return std::nullopt;
+}
+
+std::optional<std::string> test_only(TestDraft& draft, std::string_view regex) {
+  draft.command.only = std::string(regex);
+  return std::nullopt;
+}
+
+// `maestro test project current` (the user, 2026-12-06: "pra testar o
+// owlview maestro test project current"): the remembered project, the one
+// `maestro test` always tests; `maestro self test` is maestro's own.
+std::optional<std::string> test_project(TestDraft&, std::string_view name) {
+  if (name == "current") return std::nullopt;
+  return std::format(
+      "test: project {}: only current, the remembered project (maestro "
+      "change proj -C <folder> picks another)",
+      name);
+}
+
+constexpr auto kTestWords = std::to_array<TestWord>({
+    {"-g", "", test_on_cloud},
+    {"cloud", "", test_on_cloud},
+    {"--cloud", "", test_on_cloud},
+    {"-l", "", test_here},
+    {"local", "", test_here},
+    {"--local", "", test_here},
+    {"-R", "a regex", test_only},
+    {"--tests-regex", "a regex", test_only},
+    {"project", "current", test_project},
+});
+
+// A word written with its value glued on (-Rplaylist,
+// --tests-regex=playlist): the prefix and the word it stands for.
+struct GluedTestWord {
+  std::string_view prefix;
+  std::string_view name;
+};
+constexpr auto kGluedTestWords = std::to_array<GluedTestWord>({
+    {"--tests-regex=", "--tests-regex"},
+    {"-R", "-R"},
+});
+
+// A test word's name and its glued value (empty when none).
+std::pair<std::string_view, std::string_view> test_word_parts(
+    std::string_view word) {
+  const auto glued =
+      std::ranges::find_if(kGluedTestWords, [word](const GluedTestWord& row) {
+        return word.size() > row.prefix.size() && word.starts_with(row.prefix);
+      });
+  if (glued == kGluedTestWords.end()) return {word, {}};
+  return {glued->name, word.substr(glued->prefix.size())};
+}
 
 bool is_command(std::string_view arg) {
   return arg == kChange || arg == kRepeat || arg == kBuild ||
@@ -206,27 +282,25 @@ class LineParser {
   }
 
   std::optional<std::string> test() {
-    RunTests command;
-    bool cloud = false;
+    TestDraft draft;
     while (more() && !is_command(next())) {
       const std::string& word = args_[index_++];
-      if (word == "-g" || word == "cloud" || word == "--cloud") {
-        cloud = true;
-      } else if (word == "-l" || word == "local" || word == "--local") {
-        command.where = TestWhere::kLocal;
-      } else if (word == "-R" || word == "--tests-regex") {
-        if (!more()) {
-          return std::format("-R needs a regex: maestro {}", kTestUsage);
-        }
-        command.only = args_[index_++];
-      } else if (word.starts_with("-R") && word.size() > 2) {
-        command.only = word.substr(2);
-      } else if (word.starts_with("--tests-regex=")) {
-        command.only = word.substr(std::string_view("--tests-regex=").size());
-      } else {
+      auto [name, value] = test_word_parts(word);
+      const auto found = std::ranges::find(kTestWords, name, &TestWord::name);
+      if (found == kTestWords.end()) {
         return std::format("{} is not test's: maestro {}", word, kTestUsage);
       }
+      if (!found->needs.empty() && value.empty()) {
+        if (!more()) {
+          return std::format("{} needs {}: maestro {}", name, found->needs,
+                             kTestUsage);
+        }
+        value = args_[index_++];
+      }
+      if (auto error = found->apply(draft, value)) return error;
     }
+    RunTests& command = draft.command;
+    const bool cloud = draft.cloud;
     if (cloud && command.where == TestWhere::kLocal) {
       return std::format("test: -g (cloud) or -l (local), not both: maestro {}",
                          kTestUsage);

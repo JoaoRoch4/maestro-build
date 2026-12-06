@@ -4,6 +4,8 @@
 
 #include <PCH.h>
 
+#include "target.h"
+
 namespace maestro {
 
 namespace {
@@ -482,19 +484,23 @@ constexpr auto kOptionRules = std::to_array<OptionRule>({
      "--opt-off takes --all's app off -x's optimization: only with "
      "--all, and not with --cloud (the cloud's is always at -x's) nor "
      "--max-optimization"},
+    // -x, -X and -D together are a queue of builds, one per letter
+    // (targets_for()), not a refusal (the user, 2026-12-06: "xXD funcionar
+    // com o maestro fazendo uma fila de builds em vez de recusar"); the
+    // preview is Termux:X11's one quick build.
     {[](const Options& o, bool) {
-       return o.has("debuggable") &&
-              (o.has("preview") || o.has("max-optimization"));
+       return o.has("preview") &&
+              (o.has("debuggable") || o.has("rel-with-deb-info"));
      },
-     "--debuggable is a Debug build: not with --preview or "
-     "--max-optimization"},
+     "--preview is Termux:X11's quick build: not with --debuggable or "
+     "--rel-with-deb-info"},
+    // A queue opens none (the same day: "em build em fila nao abre"), as
+    // --all: nothing for --log to follow, and --check-only checks one.
     {[](const Options& o, bool) {
-       return o.has("rel-with-deb-info") &&
-              (o.has("preview") || o.has("max-optimization") ||
-               o.has("debuggable"));
+       return is_queue(o) && (o.has("log") || o.has("check-only"));
      },
-     "--rel-with-deb-info is a RelWithDebInfo build: not with "
-     "--preview, --max-optimization or --debuggable"},
+     "-x, -D and -X together are a queue that opens none: not with --log "
+     "or --check-only"},
     {[](const Options& o, bool) {
        return o.has("browsers-on") && (o.has("no-boost") || o.has("cloud"));
      },
@@ -573,6 +579,8 @@ std::string usage_text() {
   maestro test [-g|-l] [-R RE]  the tests: the cloud's Tests run of this
                                 branch (-g, the default), or here, natively
                                 (-l; -R only the ones RE names)
+  maestro test project current  the same, said in full: the remembered
+                                project's (maestro self test: maestro's)
   maestro bc [LETTERS]          buildcloud: GitHub Actions builds, the phone
                                 signs and installs; first it checks GitHub
                                 against here: -push-local commits, -push-cloud

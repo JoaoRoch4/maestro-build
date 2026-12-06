@@ -2,3 +2,8 @@
 # build's database, whose /data/data/com.termux/... paths resolve here too.
 CompileFlags:
   CompilationDatabase: build-termux
+  # Termux's clang++ has its target built in (android24), so the database has
+  # no --target: without this, a clangd built for Linux (the LLVM 23 release in
+  # ~/.local/share/llvm-23) reads Termux's sysroot as glibc's and finds no C++
+  # library. With it, every clangd parses as the phone builds: libc++.
+  Add: [--target=aarch64-unknown-linux-android24]

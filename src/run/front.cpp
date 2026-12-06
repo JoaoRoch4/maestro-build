@@ -121,13 +121,13 @@ std::expected<void, std::string> Front::prepare(std::ostream& out) {
     }
     return {};
   };
-  // pyright (strict) on the project's Python: src/lintstep.cpp.
+  // pyright (strict) on the project's Python: src/checks/lintstep.cpp.
   if (const CheckWants wants = CheckWants::of(options_);
       wants.on && wants.python) {
     if (auto done = run_step({"pyright"}); !done) return done;
   }
   // gh on either side: found or started, watched, logged, downloaded
-  // (src/cloudstep.cpp).
+  // (src/steps/cloudstep.cpp).
   if (options_.has("cloud")) {
     std::vector<std::string> args = {"cloud"};
     for (const Target& target : targets_) {
@@ -138,7 +138,7 @@ std::expected<void, std::string> Front::prepare(std::ostream& out) {
   if (!(options_.has("termux") || options_.has("no-install") ||
         options_.has("check-only"))) {
     // adb connected here, where its port prompt has a terminal
-    // (src/phone.cpp); the worker finds the connection.
+    // (src/phone/phone.cpp); the worker finds the connection.
     std::vector<std::string> args = {"install", targets_.front().preset,
                                      "--connect-only"};
     if (auto port = options_.value("port")) {
@@ -208,7 +208,7 @@ std::optional<int> Front::follow(pid_t worker, const fs::path& log,
   CountInterrupts interrupts;
   LogTail tail(log, offset);
   const bool colored = LineColor::wanted();
-  // On a terminal, the build's view (src/buildview.h): each line as
+  // On a terminal, the build's view (src/ui/buildview.h): each line as
   // `<seconds>: <phase>: <text>` cut to the width, and on the floor the
   // phase, the progress and the stopwatch. Off one, the lines as they are.
   BuildView view;

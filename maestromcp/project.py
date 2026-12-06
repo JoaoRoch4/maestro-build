@@ -1,5 +1,5 @@
 """The project maestro builds and its runs, read the way maestro reads them
-(src/project.cpp, src/settings.cpp, src/runs.cpp), without the program: the
+(src/project/project.cpp, src/core/settings.cpp, src/run/runs.cpp), without the program: the
 remembered project in maestro.yaml, its logs/buildApk-*.log and the .pid
 each worker writes."""
 
@@ -18,7 +18,7 @@ from .repo import BuildError, strip_ansi
 
 LOGS = "logs"
 PREFIX = "buildApk-"
-# The worker's mark on its command line (src/runs.cpp, kWorkerMark): a pid
+# The worker's mark on its command line (src/run/runs.cpp, kWorkerMark): a pid
 # file left by a dead run may name a pid reused by something else.
 WORKER_MARK = b"--native-rerun"
 TERMUX_HOME = Path("/data/data/com.termux/files/home")

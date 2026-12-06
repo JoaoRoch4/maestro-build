@@ -16,7 +16,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
-# The thread-safety analysis as errors (src/attributes.h).
+# The thread-safety analysis as errors (src/core/attributes.h).
 include(cmake/threadsafety.cmake)
 
 find_package(ftxui CONFIG REQUIRED)
@@ -81,47 +81,53 @@ endif()
 
 # Everything without a terminal or a phone: the program and the tests link it.
 add_library(maestro_core STATIC
-  src/apkoutput.cpp
-  src/astdump.cpp
-  src/boost.cpp
-  src/buildcleanup.cpp
-  src/buildlayout.cpp
-  src/cloudstep.cpp
-  src/cmakestep.cpp
-  src/codeindexstep.cpp
-  src/commands.cpp
-  src/cppchecks.cpp
-  src/devicesteps.cpp
-  src/front.cpp
-  src/gradlestep.cpp
-  src/signstep.cpp
-  src/buildview.cpp
-  src/host.cpp
-  src/jobs.cpp
-  src/kotlindaemons.cpp
-  src/linecolor.cpp
-  src/mcp.cpp
-  src/lintstep.cpp
-  src/menu_model.cpp
-  src/options.cpp
-  src/packages.cpp
-  src/phone.cpp
-  src/presets.cpp
-  src/process.cpp
-  src/project.cpp
-  src/readyapk.cpp
-  src/reporter.cpp
-  src/runlog.cpp
-  src/runs.cpp
-  src/selfbuild.cpp
-  src/settings.cpp
-  src/target.cpp
-  src/vcpkgstep.cpp
-  src/worker.cpp
+  src/app/commands.cpp
+  src/app/mcp.cpp
+  src/app/options.cpp
+  src/app/reporter.cpp
+  src/app/selfbuild.cpp
+  src/checks/astdump.cpp
+  src/checks/cppchecks.cpp
+  src/checks/lintstep.cpp
+  src/core/host.cpp
+  src/core/jobs.cpp
+  src/core/process.cpp
+  src/core/settings.cpp
+  src/phone/boost.cpp
+  src/phone/devicesteps.cpp
+  src/phone/phone.cpp
+  src/project/buildcleanup.cpp
+  src/project/buildlayout.cpp
+  src/project/packages.cpp
+  src/project/presets.cpp
+  src/project/project.cpp
+  src/project/target.cpp
+  src/run/front.cpp
+  src/run/runlog.cpp
+  src/run/runs.cpp
+  src/run/worker.cpp
+  src/steps/apkoutput.cpp
+  src/steps/cloudstep.cpp
+  src/steps/cmakestep.cpp
+  src/steps/codeindexstep.cpp
+  src/steps/gradlestep.cpp
+  src/steps/kotlindaemons.cpp
+  src/steps/readyapk.cpp
+  src/steps/signstep.cpp
+  src/steps/vcpkgstep.cpp
+  src/ui/buildview.cpp
+  src/ui/linecolor.cpp
+  src/ui/menu_model.cpp
 )
-target_include_directories(maestro_core PUBLIC src)
+# Every folder of src/ is an include directory, so the #include "x.h" lines
+# stay flat (cmake/sourcedirs.cmake, as OwlView's; the user, 2026-12-06:
+# "organiza o dir do maestro em arvore como owl"). PUBLIC: every target that
+# links maestro_core, the tests too, finds the headers.
+include(cmake/sourcedirs.cmake)
+maestro_source_dirs(MAESTRO_SOURCE_DIRS src)
+target_include_directories(maestro_core PUBLIC ${MAESTRO_SOURCE_DIRS})
 # MAESTRO_SOURCE_DIR: this folder, which is never a project to build
-# (src/project.h). The native build sees it through Termux's path to the
+# (src/project/project.h). The native build sees it through Termux's path to the
 # container, the path its executable runs with.
 target_compile_definitions(maestro_core PUBLIC
   MAESTRO_VERSION="${PROJECT_VERSION}"
@@ -139,17 +145,17 @@ endif()
 # What talks to the terminal: the menu, and while the work runs the questions
 # and the spinner, each on a std::jthread of its own (the user, 2026-12-01:
 # waiting for an answer never freezes maestro).
-add_library(maestro_ui STATIC src/menu.cpp src/ui.cpp)
+add_library(maestro_ui STATIC src/ui/menu.cpp src/ui/ui.cpp)
 target_link_libraries(maestro_ui PUBLIC maestro_core ftxui::screen ftxui::dom
   ftxui::component)
 target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
 
 # The program: its commands and the queries of other programs. main.cpp holds
 # one instance of Maestro and one call (the user, 2026-12-01); every class is
-# under the empty MaestroBase (src/maestrobase.h), as the app's are under
+# under the empty MaestroBase (src/core/maestrobase.h), as the app's are under
 # AppBase.
-add_library(maestro_app STATIC src/maestro.cpp src/queries.cpp
-                               src/session.cpp src/testrun.cpp)
+add_library(maestro_app STATIC src/app/maestro.cpp src/app/queries.cpp
+                               src/app/session.cpp src/app/testrun.cpp)
 target_link_libraries(maestro_app PUBLIC maestro_ui)
 target_precompile_headers(maestro_app REUSE_FROM maestro_core)
 

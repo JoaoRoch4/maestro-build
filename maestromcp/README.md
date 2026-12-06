@@ -54,7 +54,7 @@ maestromcp/server.py --upgrade`). Roda no Python 3.15 do uv, como o
 
 ## O outro: `maestro mcp`
 
-O servidor dentro do programa (`src/mcp.cpp`), registrado no `.mcp.json`
+O servidor dentro do programa (`src/app/mcp.cpp`), registrado no `.mcp.json`
 como `maestro` (o `maestro` instalado no PATH). Ferramentas: `status`,
 `build` (as letras do build, sempre em segundo plano com `-B`), `again`,
 `log` (com `offset`, e `which=test` para os testes), `stop`, `unfreeze`,

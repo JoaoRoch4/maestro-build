@@ -607,7 +607,7 @@ int Session::tail() {
   // tail owns the terminal until Ctrl+C: no spinner over its lines.
   ui_.hand_over();
   if (LineColor::wanted()) {
-    // On a terminal, each line in the build's view (src/buildview.h), the
+    // On a terminal, each line in the build's view (src/ui/buildview.h), the
     // floor under them.
     BuildView view;
     code = run_lines(follow, [&view](std::string_view line) {

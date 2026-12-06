@@ -2,7 +2,7 @@
 #
 # Clang's thread-safety analysis (2026-12-05, the user: "como foi feito no
 # owlview otimize o codigo do maestro com atributos do cpp e clang23";
-# src/attributes.h), as the OwlView's cmake/threadsafety.cmake: a member
+# src/core/attributes.h), as the OwlView's cmake/threadsafety.cmake: a member
 # written MAESTRO_GUARDED_BY(m) and touched without that maestro::Mutex held
 # is a compile error, in every target (the tests too, so the cloud's run
 # checks it). The group -Werror=thread-safety covers -attributes too, so an

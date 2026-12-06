@@ -16,6 +16,8 @@ Bom trabalho.
 
 ## agora
 
+Organizar o diretório do maestro em árvore como o OwlView e criar um file index (6 dez 2026)
+Depois da árvore, organizar um unity build (6 dez 2026)
 
 Criar classes como agent controls e agent view para o agente visual e interagir com a interface 
 Criar uma janela interna como log dentro e abas

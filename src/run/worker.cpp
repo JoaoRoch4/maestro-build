@@ -212,7 +212,7 @@ std::expected<void, WorkerStop> Worker::install_all() {
   for (const Target& target : targets_) {
     if (auto done = step({"sign", target.preset}); !done) return done;
     if (options_.has("no-install")) continue;
-    // adb or rish: src/phone.cpp. No prompt here (no terminal), and the
+    // adb or rish: src/phone/phone.cpp. No prompt here (no terminal), and the
     // app's log is the front's, once the worker is over.
     std::vector<std::string> args = {"install", target.preset};
     if (auto port = options_.value("port")) {

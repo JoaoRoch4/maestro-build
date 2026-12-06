@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// What the thread-safety analysis can't see (src/attributes.h): a MutexLock
-// really locks, lets go and takes the lock again, and a
+// What the thread-safety analysis can't see (src/core/attributes.h): a
+// MutexLock really locks, lets go and takes the lock again, and a
 // std::condition_variable_any waits on one. The analysis itself is proved at
 // the configure (cmake/threadsafety.cmake).
 

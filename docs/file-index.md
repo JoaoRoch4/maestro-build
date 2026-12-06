@@ -1,0 +1,268 @@
+# File index
+
+Generated from `git ls-files`. Regenerate after adding or removing files.
+Rules and commands: `CLAUDE.md`; intent and decisions: `docs/design.md`.
+
+## ./
+The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) and the author's list (AutorTodo.md, first of all), the agents' (Todo.md).
+
+- `.clang-format`
+- `.clangd`
+- `.gitignore`
+- `.mcp.json`
+- `AutorTodo.md`
+- `CLAUDE.md`
+- `CMakeLists.txt`
+- `CMakePresets.json`
+- `LICENSE`
+- `Todo.md`
+- `vcpkg-configuration.json`
+- `vcpkg.json`
+
+## .github/
+The cloud: maestro.yml builds and tests maestro with the phone's preset and LLVM on termux-docker; typescript.yml checks src/ts; prune-caches.sh keeps the caches small.
+
+- `.github/prune-caches.sh`
+- `.github/vcpkg-commit`
+
+## .github/termux/
+What maestro.yml runs inside termux-docker: the build, the LLVM .debs unpacked, the Termux packages.
+
+- `.github/termux/build.sh`
+- `.github/termux/extract.sh`
+- `.github/termux/packages.txt`
+
+## .github/vcpkg-downloads/
+A patch vcpkg's fmt needs, and why.
+
+- `.github/vcpkg-downloads/README.md`
+- `.github/vcpkg-downloads/fmt-backport-4813.patch`
+
+## .github/workflows/
+The workflows: maestro (the build), typescript, and Claude's review and mentions.
+
+- `.github/workflows/claude-code-review.yml`
+- `.github/workflows/claude.yml`
+- `.github/workflows/maestro.yml`
+- `.github/workflows/typescript.yml`
+
+## cmake/
+CMake helpers: the folders of src/ as include directories (sourcedirs.cmake) and the proof that clang's thread-safety analysis acts (threadsafety.cmake).
+
+- `cmake/sourcedirs.cmake`
+- `cmake/threadsafety.cmake`
+
+## docs/
+Intent and decisions (design.md, in Portuguese), the LLVM 23 plan, and this index.
+
+- `docs/design.md`
+- `docs/file-index.md`
+- `docs/llvm23-plano.md`
+
+## docs/handoff/
+Prompts left by cloud sessions for the local Claude Code; each goes with the commit that closes it.
+
+- `docs/handoff/2026-12-05-maestro-mcp.md`
+- `docs/handoff/llvm23-local.md`
+
+## maestromcp/
+The MCP server without the program (maestro-standalone, Python with uv): reads what maestro leaves on disk, builds maestro natively, follows maestro.yml.
+
+- `maestromcp/README.md`
+- `maestromcp/__init__.py`
+- `maestromcp/cloud.py`
+- `maestromcp/phone.py`
+- `maestromcp/project.py`
+- `maestromcp/repo.py`
+- `maestromcp/rules.py`
+- `maestromcp/selfbuild.py`
+- `maestromcp/server.py`
+- `maestromcp/server.py.lock`
+
+## maestromcp/tests/
+maestromcp's tests.
+
+- `maestromcp/tests/__init__.py`
+- `maestromcp/tests/smoke.py`
+- `maestromcp/tests/test_cloud.py`
+- `maestromcp/tests/test_project.py`
+- `maestromcp/tests/test_rules.py`
+
+## src/
+The C++ sources, one .h/.cpp pair per class, in folders by role (each folder an include directory, cmake/sourcedirs.cmake; header names unique across them). main.cpp has one Maestro and one call; PCH.h is the one external header; tls_align.cpp aligns Bionic's TLS.
+
+- `src/PCH.h`
+- `src/main.cpp`
+- `src/tls_align.cpp`
+
+## src/app/
+The program: Maestro (main.cpp's instance), the command line (Commands, Options), the Session that runs the user's words, the Queries for other programs, the Reporter's refusals; maestro test (TestRun), maestro self (SelfBuild) and maestro mcp (McpServer).
+
+- `src/app/commands.cpp`
+- `src/app/commands.h`
+- `src/app/maestro.cpp`
+- `src/app/maestro.h`
+- `src/app/mcp.cpp`
+- `src/app/mcp.h`
+- `src/app/options.cpp`
+- `src/app/options.h`
+- `src/app/queries.cpp`
+- `src/app/queries.h`
+- `src/app/reporter.cpp`
+- `src/app/reporter.h`
+- `src/app/selfbuild.cpp`
+- `src/app/selfbuild.h`
+- `src/app/session.cpp`
+- `src/app/session.h`
+- `src/app/testrun.cpp`
+- `src/app/testrun.h`
+
+## src/checks/
+The lint step (LintStep): the C++ checks (CppChecks: clangd --check, clang-tidy, clang-check --analyze) and clang's AST dump made readable (AstDump).
+
+- `src/checks/astdump.cpp`
+- `src/checks/astdump.h`
+- `src/checks/cppchecks.cpp`
+- `src/checks/cppchecks.h`
+- `src/checks/lintstep.cpp`
+- `src/checks/lintstep.h`
+
+## src/core/
+What everything uses: MaestroBase, clang's attributes (Mutex, MutexLock, MAESTRO_GUARDED_BY), the Runner every program goes through (SystemRunner; the tests' fake), the Host (phone or PC), the Settings, the jobs by free memory.
+
+- `src/core/attributes.h`
+- `src/core/host.cpp`
+- `src/core/host.h`
+- `src/core/jobs.cpp`
+- `src/core/jobs.h`
+- `src/core/maestrobase.h`
+- `src/core/process.cpp`
+- `src/core/process.h`
+- `src/core/settings.cpp`
+- `src/core/settings.h`
+
+## src/phone/
+The phone: Phone (Termux's adb over TLS, rish as the fallback, the port scan), the Boost (other apps frozen, high performance), the device steps (battery, install).
+
+- `src/phone/boost.cpp`
+- `src/phone/boost.h`
+- `src/phone/devicesteps.cpp`
+- `src/phone/devicesteps.h`
+- `src/phone/phone.cpp`
+- `src/phone/phone.h`
+
+## src/project/
+The project maestro builds: where it is (project), its CMakePresets.json (Presets), the targets and variants (Target), its packages (Packages), build/'s layout (BuildLayout) and its leftovers (BuildCleanup).
+
+- `src/project/buildcleanup.cpp`
+- `src/project/buildcleanup.h`
+- `src/project/buildlayout.cpp`
+- `src/project/buildlayout.h`
+- `src/project/packages.cpp`
+- `src/project/packages.h`
+- `src/project/presets.cpp`
+- `src/project/presets.h`
+- `src/project/project.cpp`
+- `src/project/project.h`
+- `src/project/target.cpp`
+- `src/project/target.h`
+
+## src/run/
+A build's run: the Front on the proot's terminal, the Worker launched natively, the run's log (RunLog), and the runs in logs/ (Runs: tail, stop).
+
+- `src/run/front.cpp`
+- `src/run/front.h`
+- `src/run/runlog.cpp`
+- `src/run/runlog.h`
+- `src/run/runs.cpp`
+- `src/run/runs.h`
+- `src/run/worker.cpp`
+- `src/run/worker.h`
+
+## src/steps/
+The build's steps, each a *Step run as `maestro step <name>`: vcpkg, CMake, Gradle, signing, the cloud, codeindex; the APK's output, ready-apk/, Kotlin's daemons.
+
+- `src/steps/apkoutput.cpp`
+- `src/steps/apkoutput.h`
+- `src/steps/cloudstep.cpp`
+- `src/steps/cloudstep.h`
+- `src/steps/cmakestep.cpp`
+- `src/steps/cmakestep.h`
+- `src/steps/codeindexstep.cpp`
+- `src/steps/codeindexstep.h`
+- `src/steps/gradlestep.cpp`
+- `src/steps/gradlestep.h`
+- `src/steps/kotlindaemons.cpp`
+- `src/steps/kotlindaemons.h`
+- `src/steps/readyapk.cpp`
+- `src/steps/readyapk.h`
+- `src/steps/signstep.cpp`
+- `src/steps/signstep.h`
+- `src/steps/vcpkgstep.cpp`
+- `src/steps/vcpkgstep.h`
+
+## src/ts/
+TypeScript that runs on Termux's Node, not in maestro (exit codes); dist/ is committed.
+
+- `src/ts/exit.mts`
+- `src/ts/exit.test.mts`
+- `src/ts/package-lock.json`
+- `src/ts/package.json`
+- `src/ts/tsconfig.build.json`
+- `src/ts/tsconfig.json`
+
+## src/ts/dist/
+tsc's output, which the phone runs.
+
+- `src/ts/dist/exit.mjs`
+
+## src/ui/
+The terminal: the FTXUI menu and its model without a terminal (MenuModel), the TerminalUi (questions and spinner, each on a jthread), the run's view (BuildView) and its colors (LineColor).
+
+- `src/ui/buildview.cpp`
+- `src/ui/buildview.h`
+- `src/ui/linecolor.cpp`
+- `src/ui/linecolor.h`
+- `src/ui/menu.cpp`
+- `src/ui/menu.h`
+- `src/ui/menu_model.cpp`
+- `src/ui/menu_model.h`
+- `src/ui/ui.cpp`
+- `src/ui/ui.h`
+
+## tests/
+Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (GoogleTest + gmock, gtest_*.cpp, what runs programs against a fake Runner).
+
+- `tests/gtest_boost.cpp`
+- `tests/gtest_checks.cpp`
+- `tests/gtest_cloudstep.cpp`
+- `tests/gtest_cmakestep.cpp`
+- `tests/gtest_codeindexstep.cpp`
+- `tests/gtest_devicesteps.cpp`
+- `tests/gtest_front.cpp`
+- `tests/gtest_mcp.cpp`
+- `tests/gtest_phone.cpp`
+- `tests/gtest_selfbuild.cpp`
+- `tests/gtest_signstep.cpp`
+- `tests/gtest_testrun.cpp`
+- `tests/gtest_vcpkgstep.cpp`
+- `tests/gtest_worker.cpp`
+- `tests/test_attributes.cpp`
+- `tests/test_buildcleanup.cpp`
+- `tests/test_buildlayout.cpp`
+- `tests/test_buildview.cpp`
+- `tests/test_kotlindaemons.cpp`
+- `tests/test_libraries.cpp`
+- `tests/test_linecolor.cpp`
+- `tests/test_menu.cpp`
+- `tests/test_options.cpp`
+- `tests/test_project.cpp`
+- `tests/test_runlog.cpp`
+- `tests/test_runs.cpp`
+- `tests/test_ui.cpp`
+
+## triplets/
+vcpkg's arm64-termux triplet and its toolchain (byte for byte the phone's ~/vcpkg-triplets and OwlView's triplets/).
+
+- `triplets/arm64-termux.cmake`
+- `triplets/termux-toolchain.cmake`

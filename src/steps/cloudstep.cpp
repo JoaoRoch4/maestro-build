@@ -246,7 +246,8 @@ bool CloudStep::finish(const Target& target, const std::string& run_id,
     return failed(
         std::format("no {} in the artifact", file.filename().string()));
   }
-  // The version of the commit it built, for ready-apk/ (src/readyapk.cpp).
+  // The version of the commit it built, for ready-apk/
+  // (src/steps/readyapk.cpp).
   if (const std::string version = git_out({"show", remote + ":VERSION"});
       !version.empty()) {
     std::ofstream(root_ / target.build_dir / "VERSION") << version << '\n';

@@ -92,12 +92,16 @@ jobs:
           clang++-23 --version | head -n 1
           clang++-23 -v -E -x c++ /dev/null 2>&1 | grep -i 'selected gcc' || true
 
+      # The build folder stays in the hash (no CCACHE_NOHASHDIR): with the
+      # paths relative to CCACHE_BASEDIR, build-fedora's PCH and
+      # build-fedora-tests' had the same command, and the tests' folder got
+      # a PCH that names the other folder's files (run 47677810105). The
+      # runner's workspace is always the same path, so the runs still share.
       - name: ccache's settings
         run: |
           {
             echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
-            echo "CCACHE_NOHASHDIR=1"
             echo "CCACHE_COMPILERCHECK=content"
             echo "CCACHE_MAXSIZE=1G"
           } >> "$GITHUB_ENV"
@@ -172,8 +176,8 @@ jobs:
         run: .github/prune-caches.sh vcpkg-maestro-arm64-linux-clang23- "${{ steps.abi.outputs.key }}"
 
       # The tests' build, then the program's own (the preset fedora, no test:
-      # its folder restores vcpkg's libraries from the archives above, and
-      # ccache has most of its objects from the first).
+      # its folder restores vcpkg's libraries from the archives above; each
+      # folder has its own ccache entries, see ccache's settings).
       - name: Build
         id: build
         timeout-minutes: 45

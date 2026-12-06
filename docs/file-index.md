@@ -4,7 +4,7 @@ Generated from `git ls-files`. Regenerate after adding or removing files.
 Rules and commands: `CLAUDE.md`; intent and decisions: `docs/design.md`.
 
 ## ./
-The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) and the author's list (AutorTodo.md, first of all), the agents' (Todo.md).
+The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) and the author's list (AutorTodo.md, first of all), the agents' (Todo.md) and what they finished (done.md).
 
 - `.clang-format`
 - `.clangd`
@@ -16,6 +16,7 @@ The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) 
 - `CMakePresets.json`
 - `LICENSE`
 - `Todo.md`
+- `done.md`
 - `vcpkg-configuration.json`
 - `vcpkg.json`
 

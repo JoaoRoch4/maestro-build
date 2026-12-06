@@ -3,7 +3,7 @@
 # maestro: OwlView's buildApk.py in C++, with a menu for the arrow keys and
 # touch (docs/design.md). A repository of its own since 2026-12-03
 # (JoaoRoch4/maestro-build; before, maestro/ in OwlView's): built natively on
-# Termux (preset termux, the LLVM 22 of ~/llvm-22: the binary that builds the
+# Termux (preset termux, the LLVM 23 of ~/llvm-23: the binary that builds the
 # app; native sh -c 'cmake --preset termux && cmake --build --preset termux')
 # and, with the same preset and the phone's tools, in the cloud
 # (.github/workflows/maestro.yml: termux-docker, the phone's LLVM from

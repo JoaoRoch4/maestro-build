@@ -10,7 +10,7 @@ Fale português com o usuário. Código, comentários e documentação do códig
 
 Cada uma existe porque já custou caro. Na sessão de 2026-12-05 um agente passou horas montando a nuvem num `termux-docker`, deixou a `main` vermelha e o usuário encerrou: "mais atrapalhou do que ajudou".
 
-1. **Onde se compila de verdade:** no **Termux nativo** do celular (clang 22 do `~/llvm-22` + **libc++** do Termux, preset `termux`) e no workflow `maestro.yml`. O proot Fedora serve para editar, ler e rodar o menu; o build vai pelo `native` (`native sh -c "…"`). Um build no proot, com a libstdc++ do Fedora, **não prova** que compila no celular.
+1. **Onde se compila de verdade:** no **Termux nativo** do celular (clang 23 do `~/llvm-23` + **libc++** do Termux, preset `termux`) e no workflow `maestro.yml`. O proot Fedora serve para editar, ler e rodar o menu; o build vai pelo `native` (`native sh -c "…"`). Um build no proot, com a libstdc++ do Fedora, **não prova** que compila no celular.
 2. **Nada de plataforma de build nova sem perguntar.** Nenhum container, imagem, runner, preset, toolchain, triplet ou LLVM novo, nem troca de onde a nuvem roda. O usuário, 2026-12-05: "esquece termux docker".
 3. **Nada de dependência nova sem perguntar:** porta do vcpkg, pacote do Termux, pacote npm, ferramenta. Tirar uma também se pergunta.
 4. **Travou, pare e pergunte.** Se a correção pede mexer em algo fora do que foi pedido (o workflow, o triplet, o compilador, outro repositório), ou se a segunda tentativa falhou, explique o que viu numa mensagem curta e pergunte. Não abra um desvio por conta própria.
@@ -41,7 +41,7 @@ native sh -c "cmake --build build-termux -j 3 && ctest --test-dir build-termux -
 
 ### O preset `termux`
 
-- clang 22 do `~/llvm-22` (o LLVM 22.1.8 do `JoaoRoch4/termux-llvm`), libc++ 21 do Termux (`_LIBCPP_VERSION` 210000), vcpkg com o triplet `arm64-termux` de `triplets/` (cópia byte a byte do `~/vcpkg-triplets` do celular: **não edite**, senão os hashes ABI mudam e tudo recompila).
+- clang 23 do `~/llvm-23` (o LLVM 23.1.7 do `JoaoRoch4/termux-llvm`, execução 47572426402, desde 2026-12-06; o `~/llvm-22` fica ao lado, para o OwlView), libc++ 21 do Termux (`_LIBCPP_VERSION` 210000), vcpkg com o triplet `arm64-termux` de `triplets/` (cópia byte a byte do `~/vcpkg-triplets` do celular: **não edite**, senão os hashes ABI mudam e tudo recompila).
 - O `triplets/termux-toolchain.cmake` compila as bibliotecas para a API 36 (Android 16 do celular).
 - Port que precise de ajuste para o Termux ganha um overlay em `ports/` (com o `VCPKG_OVERLAY_PORTS` de volta no preset), nunca uma mudança no triplet. No Termux a `libm.so` e a `liblog.so` só existem em `/system/lib64`, que o `find_library` do CMake não procura.
 - **Trocar o LLVM** é trocar, num commit só, o `LLVM_RUN` do `maestro.yml`, o `~/llvm-<major>` do celular e o caminho do compilador no preset. Só com o pedido do usuário.

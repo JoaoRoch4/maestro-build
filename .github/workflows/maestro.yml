@@ -45,10 +45,10 @@ jobs:
     # The first run builds every vcpkg library with Termux's clang.
     timeout-minutes: 150
     env:
-      # The termux-llvm run whose .deb files the phone's ~/llvm-22 was
-      # unpacked from (LLVM 22.1.8, 2026-11-29). A new LLVM is a new run
+      # The termux-llvm run whose .deb files the phone's ~/llvm-23 was
+      # unpacked from (LLVM 23.1.7, 2026-12-06; the 22.1.8 was 46313440712). A new LLVM is a new run
       # here and on the phone together, with the preset's compiler path.
-      LLVM_RUN: '46313440712'
+      LLVM_RUN: '47572426402'
     steps:
       - uses: actions/checkout@v7
 

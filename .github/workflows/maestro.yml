@@ -129,6 +129,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: sudo chown -R "$(id -u):$(id -g)" "$CACHE" "$GITHUB_WORKSPACE"
 
+      # The executable for the phone (the user, 2026-12-06: "faz a nuvem
+      # gerar .elf"): an ELF of Termux's Bionic and libc++, built and tested
+      # above, only when all of it passed. The zip drops the execute bit:
+      #   gh run download <run> -R JoaoRoch4/maestro-build -n maestro-termux-aarch64 && chmod +x maestro
+      - name: The maestro executable (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: maestro-termux-aarch64
+          path: build-termux/maestro
+          if-no-files-found: error
+
       # The libraries this run installed, by their ABI hashes (as OwlView's
       # tests.yml does): the archives of any other ABI go, and what is left
       # is saved under a key of those hashes. Also after a failed build:

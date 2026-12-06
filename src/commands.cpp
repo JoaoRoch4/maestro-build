@@ -20,6 +20,9 @@ constexpr std::string_view kBuildShort = "B";
 constexpr std::string_view kTest = "test";
 // A single step, for the run's worker: everything after it is the step's.
 constexpr std::string_view kStep = "step";
+// adb paired with the phone once (`maestro pair <code> [port]`): the step
+// pair, so everything after it is its own too.
+constexpr std::string_view kPair = "pair";
 
 struct NamedWord {
   std::string_view name;
@@ -55,7 +58,7 @@ constexpr std::string_view kRepeatUsage =
 
 bool is_command(std::string_view arg) {
   return arg == kChange || arg == kRepeat || arg == kBuild ||
-         arg == kBuildShort || arg == kTest || arg == kStep ||
+         arg == kBuildShort || arg == kTest || arg == kStep || arg == kPair ||
          word_of(arg).has_value();
 }
 
@@ -104,6 +107,8 @@ class LineParser {
         error = test();
       } else if (word == kStep) {
         error = step();
+      } else if (word == kPair) {
+        error = pair();
       } else if (auto simple = word_of(word)) {
         error = plain(word, *simple);
       } else {
@@ -169,6 +174,19 @@ class LineParser {
     command.args.assign(args_.begin() + static_cast<std::ptrdiff_t>(index_),
                         args_.end());
     index_ = args_.size();
+    commands_.emplace_back(std::move(command));
+    return std::nullopt;
+  }
+
+  std::optional<std::string> pair() {
+    StepRun command{.name = std::string(kPair), .args = {}};
+    command.args.assign(args_.begin() + static_cast<std::ptrdiff_t>(index_),
+                        args_.end());
+    index_ = args_.size();
+    if (command.args.empty() || command.args.size() > 2) {
+      return "pair: maestro pair <code> [port] (Developer options > Wireless "
+             "debugging > Pair device with pairing code)";
+    }
     commands_.emplace_back(std::move(command));
     return std::nullopt;
   }

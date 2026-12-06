@@ -52,11 +52,26 @@ struct LastBuild {
   bool operator==(const LastBuild&) const = default;
 };
 
+/**
+ * What adb remembers between runs (phone.h, Adb; the user, 2026-12-05:
+ * "faz o maestro lembrar disso"): the phone's, not a project's.
+ */
+struct AdbMemory {
+  /** The wireless debugging port that connected last; empty for none. */
+  std::string port;
+  /** When, in seconds since the epoch; 0 for never. */
+  std::int64_t connected = 0;
+
+  bool operator==(const AdbMemory&) const = default;
+};
+
 struct Config {
   /** The project it builds: the last one, changed by change proj -C. */
   std::string project;
   /** The last build, in whichever project: what `maestro again -L` runs. */
   LastBuild last;
+  /** adb's port and when it connected. */
+  AdbMemory adb;
 
   bool operator==(const Config&) const = default;
 };

@@ -11,6 +11,7 @@
 
 #include "maestrobase.h"
 #include "process.h"
+#include "settings.h"
 
 namespace maestro {
 
@@ -31,6 +32,46 @@ struct PhoneAccess {
  */
 std::vector<std::string> termux(const PhoneAccess& access,
                                 std::vector<std::string> argv);
+
+/**
+ * What a scan of the phone's own ports (127.0.0.1) found: every port that
+ * took a connection, and those that answered adb's first packet as adbd
+ * does (wireless debugging's). It needs neither Shizuku nor mDNS (the user,
+ * 2026-12-05: "já detectar a porta sozinho").
+ */
+struct PortScan {
+  std::vector<int> open; /**< Every port that took a connection. */
+  std::vector<int> adbd; /**< Those that answered like adbd. */
+
+  bool operator==(const PortScan&) const = default;
+};
+
+/**
+ * The ports adbd listens on over wireless debugging: the kernel picks them
+ * from Linux's ephemeral range (32768–60999 by default), so the scan covers
+ * up to the last port.
+ */
+inline constexpr int kFirstAdbdPort = 32768;
+inline constexpr int kLastAdbdPort = 65535;
+
+/** adb's CNXN message ("host::"), the first thing a client sends adbd. */
+std::vector<std::byte> adb_connect_message();
+
+/**
+ * True when header (an adb message's first 24 bytes) is adbd's answer to
+ * CNXN: STLS (wireless debugging's TLS), AUTH or CNXN, with its magic.
+ */
+bool is_adbd_answer(std::span<const std::byte> header);
+
+/**
+ * Connects to every port of 127.0.0.1 from first to last, and sends those
+ * that take it adb_connect_message(); a port is adbd's when its answer is
+ * (is_adbd_answer).
+ */
+PortScan scan_ports(int first, int last);
+
+/** scan_ports() over kFirstAdbdPort to kLastAdbdPort. */
+PortScan scan_phone_ports();
 
 /**
  * What the phone tells the user when it can't be reached: Termux:API's
@@ -80,9 +121,18 @@ class Adb : public MaestroBase {
    * when there is no terminal to ask on.
    */
   using Ask = std::function<std::optional<std::string>()>;
+  /** The phone's ports, as scan_phone_ports() finds them. */
+  using Scan = std::function<PortScan()>;
 
+  /** How long Android keeps a pairing unused (Android 11 and later). */
+  static constexpr std::int64_t kPairingLapse = 7 * 24 * 3600;
+
+  /**
+   * memory: maestro's config file (Config::adb), where the port that
+   * answered and when are kept between runs; empty, nothing is kept.
+   */
   Adb(Runner& runner, PhoneAccess access, Alerts& alerts, std::ostream& out,
-      Ask ask);
+      Ask ask, Scan scan = scan_phone_ports, std::filesystem::path memory = {});
 
   /** An adb command for the phone, run with Termux's adb. */
   std::vector<std::string> command(const std::string& serial,
@@ -101,22 +151,38 @@ class Adb : public MaestroBase {
    */
   std::vector<std::string> mdns_ports();
   /**
-   * The phone's serial, connecting adb when it isn't: the port given, an
-   * existing connection or the one rish finds (`native --adb`), mDNS, and
-   * with prompt the port the user reads in Developer options (opened on
-   * the phone). Wireless debugging is never switched on from here: that
-   * restarts adbd and drops Shizuku.
+   * The phone's serial, connecting adb when it isn't: the port given, the
+   * one remembered (memory), the ports where adbd answers (scan; not on the
+   * PC), an existing connection or the one rish finds (`native --adb`),
+   * mDNS, and with prompt the port the user reads in Developer options
+   * (opened on the phone). The port that connects is remembered. Wireless
+   * debugging is never switched on from here: that restarts adbd and drops
+   * Shizuku.
    */
   std::optional<std::string> serial(const std::string& port, bool prompt);
+  /**
+   * `maestro pair <code> [port]`: pairs Termux's adb with the phone, with
+   * the code and the port of Developer options > Wireless debugging > Pair
+   * device with pairing code. Without port, every open port that isn't
+   * adbd's is tried (scan). The phone keeps the key, so it is done once;
+   * then adb connects (serial()) and the port is remembered.
+   */
+  bool pair(const std::string& code, const std::string& port);
 
  private:
   std::optional<std::string> connect_from_pc(const std::string& port);
+  /** What memory holds; the defaults without one. */
+  AdbMemory recalled() const;
+  /** Keeps serial's port (else port, the one connected on) and now. */
+  void remember(const std::string& serial, const std::string& port);
 
   Runner& runner_;
   PhoneAccess access_;
   Alerts& alerts_;
   std::ostream& out_;
   Ask ask_;
+  Scan scan_;
+  std::filesystem::path memory_;
 };
 
 /** Shizuku's shell (uid 2000), the way in when adb is down. */
@@ -223,8 +289,10 @@ struct InstallRequest {
  */
 class InstallStep : public MaestroBase {
  public:
+  /** scan and memory: Adb's (its constructor). */
   InstallStep(Runner& runner, PhoneAccess access, std::ostream& out,
-              Adb::Ask ask);
+              Adb::Ask ask, Adb::Scan scan = scan_phone_ports,
+              std::filesystem::path memory = {});
   /** apk as package (its activity to open); false at the first failure. */
   bool run(const std::filesystem::path& apk, const std::string& package,
            const std::string& activity, const InstallRequest& request);

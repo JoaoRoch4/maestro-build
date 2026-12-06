@@ -242,6 +242,18 @@ TEST_CASE("step: one step for the run's worker, its arguments its own",
   CHECK(line_error({"step"}).starts_with("step: which one?"));
 }
 
+TEST_CASE("pair: the step pair, with the code and maybe the port",
+          "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::StepRun;
+  CHECK(line({"pair", "123456"}) ==
+        Commands{StepRun{.name = "pair", .args = {"123456"}}});
+  CHECK(line({"pair", "123456", "41000"}) ==
+        Commands{StepRun{.name = "pair", .args = {"123456", "41000"}}});
+  CHECK(line_error({"pair"}).starts_with("pair: maestro pair <code>"));
+  CHECK(line_error({"pair", "1", "2", "3"}).starts_with("pair: maestro pair"));
+}
+
 TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   CHECK(line_error({"change"}).starts_with("change what?"));
   CHECK(line_error({"change", "proj", "-x"})

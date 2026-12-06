@@ -232,6 +232,18 @@ int Session::run_one(const StepRun& command) {
       "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
       "<preset>:<variant>...";
   if (command.name == "worker") return worker(command.args);
+  if (command.name == "pair") {
+    // The phone's, no project's: `maestro pair <code> [port]`.
+    const PhoneAccess access = phone_access(host_.on_pc());
+    Alerts alerts(runner_, access, std::cout);
+    Adb adb(runner_, access, alerts, std::cout, {}, scan_phone_ports,
+            host_.config_path());
+    const bool ok =
+        adb.pair(command.args.at(0),
+                 command.args.size() > 1 ? command.args.at(1) : std::string());
+    std::cout.flush();
+    return ok ? 0 : 1;
+  }
   auto project = enter_project();
   if (!project) return fail(project.error());
   if (command.name == "cloud") {
@@ -379,9 +391,12 @@ int Session::run_one(const StepRun& command) {
     auto packages = read_packages(*project);
     if (!packages) return fail(packages.error());
     const Variant variant = target->variant();
-    // The port typed on this terminal, when there is one to ask on.
+    // The port typed on this terminal, when there is one to ask on. A
+    // native job (an agent's `native maestro B …`) has a tmux pane for
+    // stdin that nobody types in, and its stdout goes through native-run's
+    // `| tee`: no question there, it would wait forever.
     Adb::Ask ask;
-    if (isatty(STDIN_FILENO) == 1) {
+    if (isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1) {
       ask = []() -> std::optional<std::string> {
         std::string line;
         if (!std::getline(std::cin, line)) return std::nullopt;
@@ -389,7 +404,7 @@ int Session::run_one(const StepRun& command) {
       };
     }
     code = InstallStep(runner_, PhoneAccess{on_pc, through_native}, std::cout,
-                       std::move(ask))
+                       std::move(ask), scan_phone_ports, host_.config_path())
                    .run(target->signed_apk(), variant.package(*packages),
                         variant.activity(*packages), request)
                ? 0

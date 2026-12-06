@@ -36,7 +36,202 @@ std::string trimmed(std::string_view text) {
   return std::string(text.substr(first, last - first + 1));
 }
 
+bool all_digits(std::string_view text) {
+  return !text.empty() && std::ranges::all_of(text, [](char letter) {
+    return letter >= '0' && letter <= '9';
+  });
+}
+
+// adb's messages (adb's protocol.txt): a header of six little-endian 32-bit
+// words (command, arg0, arg1, payload length, payload checksum, command's
+// complement), then the payload.
+constexpr std::uint32_t kCnxn = 0x4e584e43;  // "CNXN"
+constexpr std::uint32_t kStls = 0x534c5453;  // "STLS"
+constexpr std::uint32_t kAuth = 0x48545541;  // "AUTH"
+constexpr std::uint32_t kAdbVersion = 0x01000001;
+constexpr std::uint32_t kMaxPayload = 1024U * 1024U;
+constexpr std::size_t kHeaderSize = 24;
+
+void put_word(std::vector<std::byte>& bytes, std::uint32_t word) {
+  for (int shift = 0; shift < 32; shift += 8) {
+    bytes.push_back(static_cast<std::byte>((word >> shift) & 0xffU));
+  }
+}
+
+std::uint32_t word_at(std::span<const std::byte> bytes, std::size_t index) {
+  std::uint32_t word = 0;
+  for (std::size_t i = 0; i < 4; ++i) {
+    word |= std::to_integer<std::uint32_t>(bytes[(index * 4) + i]) << (8 * i);
+  }
+  return word;
+}
+
+// A non-blocking TCP socket, closed when it goes.
+class Socket : public MaestroBase {
+ public:
+  Socket()
+      : fd_(::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)) {}
+  Socket(const Socket&) = delete;
+  Socket& operator=(const Socket&) = delete;
+  Socket(Socket&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
+  Socket& operator=(Socket&&) = delete;
+  ~Socket() {
+    if (fd_ >= 0) ::close(fd_);
+  }
+
+  int fd() const { return fd_; }
+  bool ok() const { return fd_ >= 0; }
+
+ private:
+  int fd_;
+};
+
+enum class Dial { kRefused, kPending, kOpen };
+
+// Starts a connection to 127.0.0.1:port; the loopback usually answers at
+// once, else it is pending.
+Dial dial(const Socket& socket, int port) {
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(static_cast<std::uint16_t>(port));
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  // connect() takes the generic sockaddr every address is passed as.
+  if (::connect(socket.fd(), std::bit_cast<const sockaddr*>(&address),
+                sizeof(address)) == 0) {
+    return Dial::kOpen;
+  }
+  return errno == EINPROGRESS ? Dial::kPending : Dial::kRefused;
+}
+
+// Whether a pending connection was made (SO_ERROR is 0 once it is writable).
+bool made(const Socket& socket) {
+  int error = 0;
+  socklen_t size = sizeof(error);
+  return ::getsockopt(socket.fd(), SOL_SOCKET, SO_ERROR, &error, &size) == 0 &&
+         error == 0;
+}
+
+// The ports from first to last that take a connection, a batch of sockets
+// at a time (the open files' limit), each batch given kWait to answer.
+std::vector<int> open_ports(int first, int last) {
+  constexpr int kBatch = 256;
+  constexpr auto kWait = std::chrono::milliseconds(300);
+  std::vector<int> open;
+  for (int start = first; start <= last; start += kBatch) {
+    const int end = std::min(last, start + kBatch - 1);
+    std::vector<std::pair<int, Socket>> pending;
+    for (int port = start; port <= end; ++port) {
+      Socket socket;
+      if (!socket.ok()) continue;
+      switch (dial(socket, port)) {
+        case Dial::kOpen:
+          open.push_back(port);
+          break;
+        case Dial::kPending:
+          pending.emplace_back(port, std::move(socket));
+          break;
+        case Dial::kRefused:
+          break;
+      }
+    }
+    const auto deadline = std::chrono::steady_clock::now() + kWait;
+    while (!pending.empty() && std::chrono::steady_clock::now() < deadline) {
+      std::vector<pollfd> watched;
+      for (const auto& [port, socket] : pending) {
+        watched.push_back({.fd = socket.fd(), .events = POLLOUT, .revents = 0});
+      }
+      const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+          deadline - std::chrono::steady_clock::now());
+      if (::poll(watched.data(), static_cast<nfds_t>(watched.size()),
+                 static_cast<int>(std::max<std::int64_t>(left.count(), 0))) <=
+          0) {
+        break;
+      }
+      std::vector<std::pair<int, Socket>> still;
+      for (std::size_t i = 0; i < pending.size(); ++i) {
+        if (watched[i].revents == 0) {
+          still.push_back(std::move(pending[i]));
+        } else if ((watched[i].revents & POLLOUT) != 0 &&
+                   made(pending[i].second)) {
+          open.push_back(pending[i].first);
+        }
+      }
+      pending = std::move(still);
+    }
+  }
+  std::ranges::sort(open);
+  return open;
+}
+
+// Whether 127.0.0.1:port answers adb's CNXN as adbd does, within kWait.
+bool answers_like_adbd(int port) {
+  constexpr int kWait = 1000;  // milliseconds
+  Socket socket;
+  if (!socket.ok()) return false;
+  const Dial dialed = dial(socket, port);
+  if (dialed == Dial::kRefused) return false;
+  if (dialed == Dial::kPending) {
+    pollfd watched{.fd = socket.fd(), .events = POLLOUT, .revents = 0};
+    if (::poll(&watched, 1, kWait) != 1 || !made(socket)) return false;
+  }
+  const std::vector<std::byte> message = adb_connect_message();
+  if (::send(socket.fd(), message.data(), message.size(), MSG_NOSIGNAL) !=
+      static_cast<ssize_t>(message.size())) {
+    return false;
+  }
+  std::array<std::byte, kHeaderSize> header{};
+  std::size_t got = 0;
+  while (got < header.size()) {
+    pollfd watched{.fd = socket.fd(), .events = POLLIN, .revents = 0};
+    if (::poll(&watched, 1, kWait) != 1) return false;
+    const std::span<std::byte> rest = std::span(header).subspan(got);
+    const ssize_t read = ::recv(socket.fd(), rest.data(), rest.size(), 0);
+    if (read <= 0) return false;
+    got += static_cast<std::size_t>(read);
+  }
+  return is_adbd_answer(header);
+}
+
 }  // namespace
+
+std::vector<std::byte> adb_connect_message() {
+  constexpr std::string_view kPayload("host::\0", 7);
+  std::uint32_t checksum = 0;
+  for (const char letter : kPayload) {
+    checksum += static_cast<unsigned char>(letter);
+  }
+  std::vector<std::byte> message;
+  put_word(message, kCnxn);
+  put_word(message, kAdbVersion);
+  put_word(message, kMaxPayload);
+  put_word(message, static_cast<std::uint32_t>(kPayload.size()));
+  put_word(message, checksum);
+  put_word(message, kCnxn ^ 0xffffffffU);
+  for (const char letter : kPayload) {
+    message.push_back(static_cast<std::byte>(letter));
+  }
+  return message;
+}
+
+bool is_adbd_answer(std::span<const std::byte> header) {
+  if (header.size() < kHeaderSize) return false;
+  const std::uint32_t command = word_at(header, 0);
+  const bool known = command == kStls || command == kAuth || command == kCnxn;
+  return known && word_at(header, 5) == (command ^ 0xffffffffU);
+}
+
+PortScan scan_ports(int first, int last) {
+  PortScan found;
+  found.open = open_ports(first, last);
+  for (const int port : found.open) {
+    if (answers_like_adbd(port)) found.adbd.push_back(port);
+  }
+  return found;
+}
+
+PortScan scan_phone_ports() {
+  return scan_ports(kFirstAdbdPort, kLastAdbdPort);
+}
 
 std::vector<std::string> termux(const PhoneAccess& access,
                                 std::vector<std::string> argv) {
@@ -97,12 +292,36 @@ void Alerts::no_adb(std::string_view what) {
 }
 
 Adb::Adb(Runner& runner, PhoneAccess access, Alerts& alerts, std::ostream& out,
-         Ask ask)
+         Ask ask, Scan scan, fs::path memory)
     : runner_(runner),
       access_(access),
       alerts_(alerts),
       out_(out),
-      ask_(std::move(ask)) {}
+      ask_(std::move(ask)),
+      scan_(std::move(scan)),
+      memory_(std::move(memory)) {}
+
+AdbMemory Adb::recalled() const {
+  if (memory_.empty()) return {};
+  auto config = load_config(memory_);
+  return config ? config->adb : AdbMemory{};
+}
+
+void Adb::remember(const std::string& serial, const std::string& port) {
+  if (memory_.empty()) return;
+  // The serial's own port (127.0.0.1:38807), else the one connected on (an
+  // mDNS serial has none).
+  const std::string own = serial.substr(serial.rfind(':') + 1);
+  const std::string kept = all_digits(own) ? own : port;
+  if (!all_digits(kept)) return;
+  auto config = load_config(memory_);
+  if (!config) return;
+  config->adb = {.port = kept,
+                 .connected = static_cast<std::int64_t>(std::time(nullptr))};
+  if (auto error = save_config(memory_, *config)) {
+    out_ << std::format("(adb's port not remembered: {})\n", *error);
+  }
+}
 
 std::vector<std::string> Adb::command(const std::string& serial,
                                       std::vector<std::string> args) const {
@@ -173,15 +392,36 @@ std::vector<std::string> Adb::mdns_ports() {
 }
 
 std::optional<std::string> Adb::serial(const std::string& port, bool prompt) {
+  // Whatever connects, its port is kept for the next run.
+  auto kept = [this](std::optional<std::string> serial, const std::string& on) {
+    if (serial) remember(*serial, on);
+    return serial;
+  };
   if (!port.empty()) {
-    if (auto serial = connect(port)) return serial;
+    if (auto serial = connect(port)) return kept(serial, port);
     out_ << std::format("(could not connect on port {})\n", port);
   }
-  if (auto serial = connect()) return serial;
+  const AdbMemory memory = recalled();
+  if (!memory.port.empty() && memory.port != port) {
+    if (auto serial = connect(memory.port)) return kept(serial, memory.port);
+  }
+  // adbd known by its answer: neither Shizuku nor mDNS. Not the PC's ports.
+  PortScan scanned;
+  const bool scans = !access_.on_pc && scan_;
+  if (scans) {
+    scanned = scan_();
+    for (const int found : scanned.adbd) {
+      const std::string found_port = std::to_string(found);
+      if (found_port == port || found_port == memory.port) continue;
+      out_ << std::format("(adbd answers on port {})\n", found_port);
+      if (auto serial = connect(found_port)) return kept(serial, found_port);
+    }
+  }
+  if (auto serial = connect()) return kept(serial, {});
   for (const std::string& found : mdns_ports()) {
     out_ << std::format("(wireless debugging announced over mDNS on port {})\n",
                         found);
-    if (auto serial = connect(found)) return serial;
+    if (auto serial = connect(found)) return kept(serial, found);
   }
   // Not in the native re-run: its stdin is a tmux pane nobody types in.
   if (prompt && ask_) {
@@ -198,12 +438,77 @@ std::optional<std::string> Adb::serial(const std::string& port, bool prompt) {
          << std::flush;
     if (const std::optional<std::string> typed = ask_()) {
       if (const std::string port_typed = trimmed(*typed); !port_typed.empty()) {
-        if (auto serial = connect(port_typed)) return serial;
+        if (auto serial = connect(port_typed)) return kept(serial, port_typed);
       }
     }
   }
+  if (scans && !scanned.adbd.empty()) {
+    // adbd is there and turned Termux's key away: never paired, or Android
+    // dropped the pairing (7 days unused, Android 11 and later).
+    out_ << "(adbd answers, but not to Termux's key: pair it once with "
+            "`maestro pair <code> [port]`, the code of Developer options > "
+            "Wireless debugging > Pair device with pairing code)\n";
+  } else if (scans) {
+    out_ << "(nothing on the phone's ports answers like adbd: is Wireless "
+            "debugging on?)\n";
+  }
+  const std::int64_t now = std::time(nullptr);
+  if (memory.connected != 0 && now - memory.connected > kPairingLapse) {
+    out_ << "(adb last connected over 7 days ago: Android drops a pairing "
+            "unused that long, unless Developer options' \"Disable adb "
+            "authorization timeout\" is on)\n";
+  }
   alerts_.no_adb("can't install or follow the app's log through it");
   return std::nullopt;
+}
+
+bool Adb::pair(const std::string& code, const std::string& port) {
+  if (code.size() != 6 || !all_digits(code)) {
+    out_ << "The pairing code is the 6 digits of Developer options > "
+            "Wireless debugging > Pair device with pairing code: maestro "
+            "pair <code> [port]\n";
+    return false;
+  }
+  std::vector<std::string> addresses;
+  if (access_.on_pc) {
+    if (port.empty()) {
+      out_ << "On the PC, give the pairing port too: maestro pair <code> "
+              "<port>\n";
+      return false;
+    }
+    for (const std::string_view host : kPhoneHosts) {
+      addresses.push_back(std::format("{}:{}", host, port));
+    }
+  } else if (!port.empty()) {
+    addresses.push_back("127.0.0.1:" + port);
+  } else if (scan_) {
+    // The pairing port is open while its dialog shows, and isn't adbd's.
+    const PortScan scanned = scan_();
+    for (const int open : scanned.open) {
+      if (!std::ranges::contains(scanned.adbd, open)) {
+        addresses.push_back(std::format("127.0.0.1:{}", open));
+      }
+    }
+  }
+  if (addresses.empty()) {
+    out_ << "No pairing port: is the Pair device with pairing code dialog "
+            "open on the phone?\n";
+    return false;
+  }
+  for (const std::string& address : addresses) {
+    const Captured said =
+        quiet(runner_, 30, termux(access_, {"adb", "pair", address, code}));
+    if (said.out.contains("Successfully paired")) {
+      out_ << std::format(
+          "Paired on {}: the phone keeps Termux's adb key, and maestro finds "
+          "the port by itself from now on.\n",
+          address);
+      serial({}, /*prompt=*/false);
+      return true;
+    }
+  }
+  out_ << "Not paired: a wrong code or port, or the dialog closed.\n";
+  return false;
 }
 
 bool Rish::works() { return quiet(runner_, 20, {"rish", "-c", "true"}).ok(); }
@@ -362,12 +667,13 @@ std::optional<PhoneShell> phone_shell(Runner& runner, Adb& adb,
 }
 
 InstallStep::InstallStep(Runner& runner, PhoneAccess access, std::ostream& out,
-                         Adb::Ask ask)
+                         Adb::Ask ask, Adb::Scan scan, fs::path memory)
     : runner_(runner),
       access_(access),
       out_(out),
       alerts_(runner, access, out),
-      adb_(runner, access, alerts_, out, std::move(ask)) {}
+      adb_(runner, access, alerts_, out, std::move(ask), std::move(scan),
+           std::move(memory)) {}
 
 bool InstallStep::run(const fs::path& apk, const std::string& package,
                       const std::string& activity,

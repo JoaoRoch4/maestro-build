@@ -17,6 +17,7 @@ using maestro::InstallRequest;
 using maestro::InstallStep;
 using maestro::Phone;
 using maestro::PhoneAccess;
+using maestro::PortScan;
 using maestro::Runner;
 using maestro::termux;
 using testing::Contains;
@@ -95,9 +96,25 @@ TEST(TermuxTest, NativeFromTheContainerEnvOnThePc) {
 
 class AdbTest : public testing::Test {
  protected:
+  // The phone's ports are scanned_ (never a real scan), and the memory is
+  // memory_ (none unless a test sets it).
   Adb adb(PhoneAccess access, Adb::Ask ask = {}) {
-    return Adb(runner_, access, alerts(access), out_, std::move(ask));
+    return Adb(
+        runner_, access, alerts(access), out_, std::move(ask),
+        [this] { return scanned_; }, memory_);
   }
+  // A config file of the test's own, gone after it.
+  void use_memory() {
+    memory_ = std::filesystem::temp_directory_path() /
+              std::format("maestro-adb-{}.yaml", getpid());
+    std::filesystem::remove(memory_);
+  }
+  void TearDown() override {
+    if (!memory_.empty()) std::filesystem::remove(memory_);
+  }
+
+  PortScan scanned_;
+  std::filesystem::path memory_;
   Alerts& alerts(PhoneAccess access) {
     alerts_.emplace(runner_, access, out_);
     return *alerts_;
@@ -176,6 +193,144 @@ TEST_F(AdbTest, AGivenPortFirst) {
   EXPECT_EQ(runner_.ran.size(), 1U);
 }
 
+TEST(AdbMessageTest, CnxnOutStlsBack) {
+  const std::vector<std::byte> message = maestro::adb_connect_message();
+  ASSERT_EQ(message.size(), 24U + 7U);
+  // "CNXN", little-endian, and the payload "host::" with its NUL.
+  EXPECT_EQ(std::to_integer<char>(message[0]), 'C');
+  EXPECT_EQ(std::to_integer<char>(message[3]), 'N');
+  EXPECT_EQ(std::to_integer<char>(message[24]), 'h');
+  EXPECT_EQ(std::to_integer<char>(message.back()), '\0');
+  // An answer is a known command and its complement.
+  auto header = [](std::uint32_t command, std::uint32_t magic) {
+    std::vector<std::byte> bytes(24);
+    for (std::size_t i = 0; i < 4; ++i) {
+      bytes[i] = static_cast<std::byte>((command >> (8 * i)) & 0xffU);
+      bytes[20 + i] = static_cast<std::byte>((magic >> (8 * i)) & 0xffU);
+    }
+    return bytes;
+  };
+  constexpr std::uint32_t kStls = 0x534c5453;
+  constexpr std::uint32_t kOkay = 0x59414b4f;
+  EXPECT_TRUE(maestro::is_adbd_answer(header(kStls, ~kStls)));
+  EXPECT_FALSE(maestro::is_adbd_answer(header(kStls, kStls)));
+  EXPECT_FALSE(maestro::is_adbd_answer(header(kOkay, ~kOkay)));
+  const std::vector<std::byte> stls = header(kStls, ~kStls);
+  EXPECT_FALSE(maestro::is_adbd_answer(std::span(stls).first(20)));
+}
+
+// A server on 127.0.0.1 of the test's own: with answer, it replies to a
+// CNXN as wireless debugging's adbd does (STLS); without, it never speaks.
+class FakeAdbd {
+ public:
+  explicit FakeAdbd(bool answer) {
+    listener_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // bind() and getsockname() take the generic sockaddr.
+    EXPECT_EQ(::bind(listener_, std::bit_cast<const sockaddr*>(&address),
+                     sizeof(address)),
+              0);
+    socklen_t size = sizeof(address);
+    ::getsockname(listener_, std::bit_cast<sockaddr*>(&address), &size);
+    port_ = ntohs(address.sin_port);
+    ::listen(listener_, 8);
+    thread_ = std::jthread([this, answer](const std::stop_token& stop) {
+      while (!stop.stop_requested()) {
+        pollfd watched{.fd = listener_, .events = POLLIN, .revents = 0};
+        if (::poll(&watched, 1, 50) != 1) continue;
+        const int client = ::accept(listener_, nullptr, nullptr);
+        if (client < 0) continue;
+        std::array<std::byte, 31> got{};
+        pollfd reading{.fd = client, .events = POLLIN, .revents = 0};
+        if (answer && ::poll(&reading, 1, 500) == 1 &&
+            ::recv(client, got.data(), got.size(), MSG_WAITALL) == 31) {
+          constexpr std::uint32_t kStls = 0x534c5453;
+          std::array<std::byte, 24> reply{};
+          for (std::size_t i = 0; i < 4; ++i) {
+            reply[i] = static_cast<std::byte>((kStls >> (8 * i)) & 0xffU);
+            reply[20 + i] = static_cast<std::byte>((~kStls >> (8 * i)) & 0xffU);
+          }
+          ::send(client, reply.data(), reply.size(), MSG_NOSIGNAL);
+        }
+        ::close(client);
+      }
+    });
+  }
+  FakeAdbd(const FakeAdbd&) = delete;
+  FakeAdbd& operator=(const FakeAdbd&) = delete;
+  ~FakeAdbd() {
+    thread_.request_stop();
+    thread_.join();
+    ::close(listener_);
+  }
+  int port() const { return port_; }
+
+ private:
+  int listener_ = -1;
+  int port_ = 0;
+  std::jthread thread_;
+};
+
+TEST(PortScanTest, AdbdKnownByItsAnswer) {
+  const FakeAdbd adbd(/*answer=*/true);
+  const FakeAdbd silent(/*answer=*/false);
+  EXPECT_EQ(maestro::scan_ports(adbd.port(), adbd.port()),
+            (PortScan{.open = {adbd.port()}, .adbd = {adbd.port()}}));
+  EXPECT_EQ(maestro::scan_ports(silent.port(), silent.port()),
+            (PortScan{.open = {silent.port()}, .adbd = {}}));
+}
+
+TEST_F(AdbTest, TheScannedPortConnectsAndIsRemembered) {
+  use_memory();
+  scanned_ = {.open = {38807, 41000}, .adbd = {38807}};
+  runner_.answers["native --adb 38807"] = {{0, "127.0.0.1:38807\n"},
+                                           {0, "127.0.0.1:38807\n"}};
+  EXPECT_EQ(adb(kNative).serial("", false), "127.0.0.1:38807");
+  EXPECT_THAT(out_.str(), HasSubstr("adbd answers on port 38807"));
+  auto config = maestro::load_config(memory_);
+  ASSERT_TRUE(config.has_value());
+  EXPECT_EQ(config->adb.port, "38807");
+  EXPECT_GT(config->adb.connected, 0);
+  // The next run tries the remembered port first, before any scan.
+  scanned_ = {};
+  runner_.ran.clear();
+  EXPECT_EQ(adb(kNative).serial("", false), "127.0.0.1:38807");
+  EXPECT_THAT(runner_.ran, ElementsAre("native --adb 38807"));
+}
+
+TEST_F(AdbTest, AdbdThatRefusesTheKeyAsksForAPairing) {
+  use_memory();
+  maestro::Config config;
+  config.adb = {.port = "39000",
+                .connected = static_cast<std::int64_t>(std::time(nullptr)) -
+                             (8 * 24 * 3600)};
+  ASSERT_FALSE(maestro::save_config(memory_, config).has_value());
+  scanned_ = {.open = {40000}, .adbd = {40000}};
+  EXPECT_FALSE(adb(kNative).serial("", false).has_value());
+  EXPECT_THAT(runner_.ran, Contains("native --adb 39000"));
+  EXPECT_THAT(runner_.ran, Contains("native --adb 40000"));
+  EXPECT_THAT(out_.str(), HasSubstr("maestro pair <code>"));
+  EXPECT_THAT(out_.str(), HasSubstr("over 7 days ago"));
+}
+
+TEST_F(AdbTest, PairsOnTheOpenPortThatIsntAdbds) {
+  scanned_ = {.open = {38807, 41000}, .adbd = {38807}};
+  const std::string pair = "native env " + kPath + " adb pair ";
+  runner_.answers[pair + "127.0.0.1:41000 123456"] = {
+      {0, "Successfully paired to 127.0.0.1:41000 [guid=adb-x]\n"}};
+  runner_.answers["native --adb 38807"] = {{0, "127.0.0.1:38807\n"}};
+  EXPECT_TRUE(adb(kContainer).pair("123456", ""));
+  EXPECT_THAT(runner_.ran, Not(Contains(pair + "127.0.0.1:38807 123456")));
+  EXPECT_THAT(runner_.ran, Contains("native --adb 38807"));
+  EXPECT_THAT(out_.str(), HasSubstr("Paired on 127.0.0.1:41000"));
+  // A code that isn't six digits runs nothing.
+  runner_.ran.clear();
+  EXPECT_FALSE(adb(kContainer).pair("12ab", ""));
+  EXPECT_TRUE(runner_.ran.empty());
+}
+
 class PhoneTest : public AdbTest {
  protected:
   Phone phone(const Adb& through, std::optional<std::string> serial) {
@@ -244,7 +399,7 @@ TEST(InstallStepTest, NoAdbNoShizukuNoInstaller) {
   std::ostringstream out;
   InstallRequest request;
   request.prompt = false;
-  EXPECT_FALSE(InstallStep(runner, kContainer, out, {})
+  EXPECT_FALSE(InstallStep(runner, kContainer, out, {}, {})
                    .run("a.apk", "com.app", "com.app/com.app.A", request));
   EXPECT_THAT(out.str(), HasSubstr("no adb and no Shizuku to install with"));
   EXPECT_TRUE(std::ranges::any_of(runner.ran, [](const std::string& line) {
@@ -262,11 +417,11 @@ TEST(InstallStepTest, ConnectOnlyOrLogOnlyInstallNothing) {
   std::ostringstream out;
   InstallRequest request;
   request.connect_only = true;
-  EXPECT_TRUE(InstallStep(runner, kContainer, out, {})
+  EXPECT_TRUE(InstallStep(runner, kContainer, out, {}, {})
                   .run("a.apk", "com.app", "com.app/com.app.A", request));
   request = {};
   request.log_only = true;
-  EXPECT_TRUE(InstallStep(runner, kContainer, out, {})
+  EXPECT_TRUE(InstallStep(runner, kContainer, out, {}, {})
                   .run("a.apk", "com.app", "com.app/com.app.A", request));
   EXPECT_THAT(out.str(), HasSubstr("I Qt: up\n"));
   EXPECT_THAT(runner.ran, Not(Contains(HasSubstr("install"))));

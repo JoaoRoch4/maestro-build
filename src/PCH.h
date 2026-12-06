@@ -108,16 +108,20 @@
 #include <mdspan>  // IWYU pragma: export
 #endif
 
-// POSIX: processes, signals, files and the terminal (Bionic and glibc).
-#include <fcntl.h>      // IWYU pragma: export
-#include <poll.h>       // IWYU pragma: export
-#include <spawn.h>      // IWYU pragma: export
-#include <sys/ioctl.h>  // IWYU pragma: export
-#include <sys/stat.h>   // IWYU pragma: export
-#include <sys/types.h>  // IWYU pragma: export
-#include <sys/wait.h>   // IWYU pragma: export
-#include <termios.h>    // IWYU pragma: export
-#include <unistd.h>     // IWYU pragma: export
+// POSIX: processes, signals, files, the terminal and the sockets of the
+// adb port scan (phone.cpp) (Bionic and glibc).
+#include <arpa/inet.h>   // IWYU pragma: export
+#include <fcntl.h>       // IWYU pragma: export
+#include <netinet/in.h>  // IWYU pragma: export
+#include <poll.h>        // IWYU pragma: export
+#include <spawn.h>       // IWYU pragma: export
+#include <sys/ioctl.h>   // IWYU pragma: export
+#include <sys/socket.h>  // IWYU pragma: export
+#include <sys/stat.h>    // IWYU pragma: export
+#include <sys/types.h>   // IWYU pragma: export
+#include <sys/wait.h>    // IWYU pragma: export
+#include <termios.h>     // IWYU pragma: export
+#include <unistd.h>      // IWYU pragma: export
 
 // vcpkg.json's libraries. The menu (ftxui, all of it).
 #include <ftxui/ftxui.hpp>  // IWYU pragma: export

@@ -534,6 +534,9 @@ std::string usage_text() {
   maestro tail                  follow the newest run's log (Ctrl+C)
   maestro stop                  stop the newest run
   maestro unfreeze              only undo a dead run's boost
+  maestro pair CODE [PORT]      pair Termux's adb with the phone, once (the
+                                code of Wireless debugging > Pair device with
+                                pairing code); then the port is found alone
   maestro mcp                   maestro's MCP server on stdio (for agents)
   maestro help | usage          the options | these examples
 
@@ -566,7 +569,7 @@ std::string help_text() {
       "Build the APK from the sources and update it on the phone, or with\n"
       "termux build the app for Termux:X11. Alone, it shows a menu.\n\n"
       "commands: build (B), test, bc (buildcloud), again, change proj, gh,\n"
-      "tail, stop, unfreeze, mcp, help, usage\n\n"
+      "tail, stop, unfreeze, pair, mcp, help, usage\n\n"
       "the build's options:\n";
   for (const OptionSpec& spec : kOptions) {
     std::string names = display_name(spec);

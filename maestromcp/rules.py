@@ -22,10 +22,6 @@ KNOWN = (
      "libc++ has no std::chrono::clock_cast: use "
      "fs::file_time_type::clock::to_sys(...)",
      "Erros que só a libc++ dá"),
-    (re.compile(r"undefined symbol: qsort_r"),
-     "the cloud's termux-docker Bionic is Android 9, the triplet API 36: "
-     "don't fix or change the cloud's platform unasked",
-     "A nuvem"),
     (re.compile(r"cannot locate symbol|CANNOT LINK EXECUTABLE"),
      "a Termux binary loading Android's older libc++: run vcpkg-built tools "
      "through `native`, not with a hand-made LD_LIBRARY_PATH",

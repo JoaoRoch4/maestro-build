@@ -74,8 +74,9 @@ def start(configure: bool = False, test: bool = True, install: bool = True,
     command = chain(configure, test, install, label)
     if not on_phone():
         raise BuildError("no `native` here: maestro's real build is Termux's "
-                         "(clang 23 + libc++). From the cloud, dispatch "
-                         "maestro.yml on a branch (cloud_dispatch)")
+                         "(clang 23 + libc++). From the cloud, maestro.yml "
+                         "on a branch (cloud_dispatch) proves the Linux "
+                         "build only")
     for log in logs():
         if alive(log):
             raise BuildError(f"a self-build is already running ({log})")

@@ -35,7 +35,8 @@ CLAUDE.md's hard rules apply to every call (resource maestro-standalone://
 rules); the ones that matter most here:
 - The real build is native Termux (clang 23 + libc++). A build in the proot
   or a cloud session proves nothing about the phone; never say it compiled
-  without a green self_build or maestro.yml.
+  there without a green self_build. maestro.yml (Ubuntu arm64, the preset
+  fedora: glibc, libstdc++) proves the Linux build and makes its .elf.
 - One heavy job at a time, none when the phone is hot (phone_status).
 - Stuck twice, or the fix needs something outside the ask (workflow,
   triplet, compiler, another repo): stop and ask the user.

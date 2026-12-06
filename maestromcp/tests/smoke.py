@@ -49,9 +49,9 @@ async def main(network: bool) -> int:
             if "&&" not in body:
                 return 1
             found = await session.call_tool(
-                "diagnose", {"text": "error: undefined symbol: qsort_r"})
+                "diagnose", {"text": "error: no member named 'clock_cast'"})
             print("diagnose:", text_of(found)[:160])
-            if "A nuvem" not in text_of(found):
+            if "libc++" not in text_of(found):
                 return 1
             state = await session.call_tool("status", {})
             print("status:", text_of(state)[:300])

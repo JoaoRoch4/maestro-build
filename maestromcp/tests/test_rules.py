@@ -21,10 +21,11 @@ class RulesTest(unittest.TestCase):
 
     def test_diagnose(self) -> None:
         found = rules.diagnose(
-            "x\nld.lld: error: undefined symbol: qsort_r\n"
-            "error: call to 'to_string' is ambiguous\n")
+            "x\nerror: no member named 'clock_cast' in namespace "
+            "'std::chrono'\nerror: call to 'to_string' is ambiguous\n")
+        self.assertEqual(len(found), 2)
         self.assertEqual({f["claude_md"] for f in found},
-                         {"A nuvem", "Erros que só a libc++ dá"})
+                         {"Erros que só a libc++ dá"})
         self.assertEqual(rules.diagnose("all good"), [])
 
     def test_known_headings_exist(self) -> None:

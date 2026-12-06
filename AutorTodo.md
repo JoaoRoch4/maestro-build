@@ -27,7 +27,7 @@ Linha nova:
 
 
 Fazer o build do maestro no proot Fedora (6 dez 2026) (IA, 6 dez 2026: o preset `fedora` existe desde o `87bce18`, mas nunca compilou: não há `build-fedora/maestro`)
-Escrever o `maestro gh` e o `maestro bc` (buildcloud), que o usage lista mas nunca existiram; o gh vai ter UI (6 dez 2026)
+Escrever o `maestro gh` e o `maestro bc` (buildcloud), que o usage lista mas nunca existiram; o gh vai ter UI (6 dez 2026) (IA, 6 dez 2026: nenhum dos dois existe ainda. O usage lista o `maestro bc` (`src/app/options.cpp`), mas a linha de comando não tem a palavra; o `maestro gh` nem aparece no usage. O que já fala com o GitHub: o `-g` (`src/steps/cloudstep.cpp`: acha ou dispara a execução, acompanha e baixa o artifact) e o `maestro test` (`src/app/testrun.cpp`), que o bc e o gh podem reaproveitar.)
 
 Criar classes como agent controls e agent view para o agente visual e interagir com a interface 
 Criar uma janela interna como log dentro e abas

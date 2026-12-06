@@ -58,7 +58,8 @@ class LineColor : public MaestroBase {
   /**
    * The kind of a line's text: the words in any case and whole (as `\b` in
    * the Python's regular expressions: -Werror and "0 errors" are no error),
-   * and `buildApk: ` lines too, which older logs have.
+   * and `buildApk: ` lines too, which older logs have. A CMake probe's
+   * answer (`-- Performing Test X - Failed`) is plain.
    */
   static Kind kind(std::string_view text);
 

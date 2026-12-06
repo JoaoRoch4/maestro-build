@@ -102,6 +102,16 @@ TEST_CASE("the text takes the color of its kind", "[linecolor]") {
   CHECK(LineColor::kind("0 errors") == Kind::kPlain);
   CHECK(LineColor::kind("Error: x") == Kind::kError);
   CHECK(LineColor::kind("w: x.kt: deprecated") == Kind::kWarning);
+  // A CMake probe's answer: FindThreads on Android, every configure.
+  CHECK(
+      LineColor::kind("-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed") ==
+      Kind::kPlain);
+  CHECK(painted(colors,
+                "10:53:00   1:21  -- Performing Test CMAKE_HAVE_LIBC_PTHREAD "
+                "- Failed\n")
+            .ends_with("  -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - "
+                       "Failed\n"));
+  CHECK(LineColor::kind("-- Build files failed to write") == Kind::kError);
 }
 
 TEST_CASE("lines without a stamp", "[linecolor]") {

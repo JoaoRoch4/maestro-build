@@ -10,6 +10,13 @@ namespace {
 
 constexpr std::int64_t kDay = std::int64_t{24} * 60 * 60;
 
+// A CMake probe prints its answer on its own line: "-- Performing Test
+// CMAKE_HAVE_LIBC_PTHREAD - Failed" is FindThreads learning that Android's
+// libc has the pthreads inside it, in every configure, never a build that
+// failed (the user, 2026-12-06: "ignora esse erro do pthreads que é
+// rigistrado como erro").
+constexpr std::string_view kCMakeProbe = "-- Performing Test ";
+
 // A word's letter, as \b sees one. Only ASCII: a byte of a UTF-8 letter
 // beside "error" is rare in a log, and its quotes and arrows are no letters.
 bool word_char(char c) {
@@ -103,6 +110,7 @@ std::optional<LineColor::Stamp> LineColor::split(std::string_view body) {
 LineColor::Kind LineColor::kind(std::string_view text) {
   if (text.starts_with("==> ")) return Kind::kStep;
   if (text.starts_with("Done in ")) return Kind::kDone;
+  if (text.starts_with(kCMakeProbe)) return Kind::kPlain;
   if (has_word(text, "error") || has_word(text, "failed") ||
       starts_with_any_case(text, "buildApk: ") ||
       starts_with_any_case(text, "maestro: ")) {

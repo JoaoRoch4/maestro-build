@@ -51,6 +51,16 @@ PhoneAccess phone_access(bool on_pc) {
 #endif
 }
 
+// The preset `maestro self` builds: the one this binary came from, so the
+// new binary takes its place.
+SelfPreset self_preset() {
+#ifdef __ANDROID__
+  return SelfBuild::kTermux;  // Termux's maestro, natively.
+#else
+  return SelfBuild::kFedora;  // The proot's, in the container.
+#endif
+}
+
 // The steps boost [--browsers-on], unboost and unfreeze (Boost), in the
 // project at root. Without adb or Shizuku there is no boost, and the build
 // goes on: never a failure.
@@ -238,11 +248,13 @@ int Session::run_one(const StepRun& command) {
     // in this process's place, given the words after self (the menu with
     // none, on a terminal; an agent's run without words just ends).
     if (host_.on_pc()) {
-      return fail("maestro self builds on the phone (the termux preset)");
+      return fail(
+          "maestro self builds on the phone (the termux preset, or the "
+          "fedora one in its proot)");
     }
     const fs::path self = self_path();  // Before the install replaces it.
-    SelfBuild build(runner_, phone_access(false), maestro_source(), self,
-                    std::cout);
+    SelfBuild build(runner_, phone_access(false), self_preset(),
+                    maestro_source(), self, std::cout);
     const fs::path log = build.log_path(std::time(nullptr));
     std::cout << std::format("maestro self: {} (log {})\n",
                              maestro_source().string(), log.string());
@@ -398,7 +410,7 @@ int Session::run_one(const StepRun& command) {
                : 1;
   } else if (command.name == "install") {
     const std::optional<Target> target = target_named(preset, /*cloud=*/true);
-    if (!target || !target->uses_gradle()) {
+    if (!target || !target->makes_apk()) {
       return fail(std::format("no APK with the preset {}", preset));
     }
     InstallRequest request;
@@ -444,7 +456,7 @@ int Session::run_one(const StepRun& command) {
   } else if (command.name == "sign") {
     // A cloud APK is signed here too.
     const std::optional<Target> target = target_named(preset, /*cloud=*/true);
-    if (!target || !target->uses_gradle()) {
+    if (!target || !target->makes_apk()) {
       return fail(std::format("no APK with the preset {}", preset));
     }
     const std::string home =

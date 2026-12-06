@@ -6,10 +6,11 @@ namespace maestro {
 
 namespace fs = std::filesystem;
 
-SelfBuild::SelfBuild(Runner& runner, PhoneAccess access, fs::path source,
-                     fs::path self, std::ostream& out)
+SelfBuild::SelfBuild(Runner& runner, PhoneAccess access, SelfPreset preset,
+                     fs::path source, fs::path self, std::ostream& out)
     : runner_(runner),
       access_(access),
+      preset_(preset),
       source_(std::move(source)),
       self_(std::move(self)),
       out_(out) {}
@@ -33,7 +34,7 @@ int SelfBuild::run(const fs::path& log) {
     out_ << line << std::flush;
     file << line << std::flush;
   };
-  const fs::path build = source_ / kBuildDir;
+  const fs::path build = source_ / preset_.build_dir;
   const std::string jobs = std::to_string(kJobs);
   // One step: its command shown, its lines said, its exit code.
   auto step = [&](std::vector<std::string> argv) {
@@ -42,7 +43,9 @@ int SelfBuild::run(const fs::path& log) {
       shown += (shown.empty() ? "" : " ") + word;
     }
     say(std::format("== {}\n", shown));
-    const auto code = runner_.stream(termux(access_, std::move(argv)), say);
+    const auto code = runner_.stream(
+        preset_.in_termux ? termux(access_, std::move(argv)) : std::move(argv),
+        say);
     if (!code) {
       say(std::format("({})\n", code.error()));
       return 127;
@@ -52,7 +55,8 @@ int SelfBuild::run(const fs::path& log) {
 
   int code = 0;
   if (!fs::exists(build / "CMakeCache.txt", error)) {
-    code = step({"env", "-C", source_.string(), "cmake", "--preset", "termux"});
+    code = step({"env", "-C", source_.string(), "cmake", "--preset",
+                 std::string(preset_.name)});
   }
   if (code == 0) code = step({"cmake", "--build", build.string(), "-j", jobs});
   if (code == 0) {

@@ -22,12 +22,34 @@
                 "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
                 "MAESTRO_TERMUX": "ON"
             }
+        },
+        {
+            "name": "fedora",
+            "displayName": "maestro in the proot's Fedora (glibc, libstdc++), with Fedora's clang 23; installed in the container's ~/.local/bin",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build-fedora",
+            "environment": {
+                "VCPKG_FORCE_SYSTEM_BINARIES": "1",
+                "VCPKG_MAX_CONCURRENCY": "3",
+                "CCACHE_SLOPPINESS": "pch_defines,time_macros,include_file_mtime,include_file_ctime"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_CXX_COMPILER": "/usr/bin/clang++",
+                "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+                "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local",
+                "CMAKE_TOOLCHAIN_FILE": "$env{HOME}/.local/share/vcpkg/scripts/buildsystems/vcpkg.cmake",
+                "VCPKG_TARGET_TRIPLET": "arm64-linux",
+                "VCPKG_HOST_TRIPLET": "arm64-linux"
+            }
         }
     ],
     "buildPresets": [
-        {"name": "termux", "configurePreset": "termux", "jobs": 3}
+        {"name": "termux", "configurePreset": "termux", "jobs": 3},
+        {"name": "fedora", "configurePreset": "fedora", "jobs": 3}
     ],
     "testPresets": [
-        {"name": "termux", "configurePreset": "termux", "output": {"outputOnFailure": true}}
+        {"name": "termux", "configurePreset": "termux", "output": {"outputOnFailure": true}},
+        {"name": "fedora", "configurePreset": "fedora", "output": {"outputOnFailure": true}}
     ]
 }

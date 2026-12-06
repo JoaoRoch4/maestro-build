@@ -19,6 +19,7 @@ namespace fs = std::filesystem;
 using maestro::Captured;
 using maestro::PhoneAccess;
 using maestro::SelfBuild;
+using maestro::SelfPreset;
 using testing::ElementsAre;
 using testing::HasSubstr;
 
@@ -39,6 +40,7 @@ void write_file(const fs::path& file, std::string_view text) {
 class StepRunner : public maestro::Runner {
  public:
   std::vector<std::string> ran;  // Each command's step: configure, build…
+  std::vector<std::vector<std::string>> argvs;  // Each command, whole.
   std::string fail_on;
   fs::path installs_to;
 
@@ -53,6 +55,7 @@ class StepRunner : public maestro::Runner {
   std::expected<int, std::string> stream(
       const std::vector<std::string>& argv,
       const std::function<void(std::string_view)>& on_line) override {
+    argvs.push_back(argv);
     std::string line;
     for (const std::string& word : argv) line += word + " ";
     const std::string step = line.contains("--preset")    ? "configure"
@@ -83,8 +86,8 @@ class SelfBuildTest : public testing::Test {
   }
   void TearDown() override { fs::remove_all(root_); }
 
-  int run() {
-    SelfBuild build(runner_, kNative, source_, self_, out_);
+  int run(SelfPreset preset = SelfBuild::kTermux) {
+    SelfBuild build(runner_, kNative, preset, source_, self_, out_);
     log_ = build.log_path(0);
     return build.run(log_);
   }
@@ -141,6 +144,35 @@ TEST_F(SelfBuildTest, AnInstallElsewhereLeavesTheRunningBinary) {
   EXPECT_EQ(run(), 0);
   EXPECT_EQ(read_file(self_), "old");
   EXPECT_THAT(out_.str(), HasSubstr("the install didn't write"));
+}
+
+// The proot's maestro builds itself with the fedora preset, in its own
+// build folder, its commands run in the container as they are: not through
+// native, whose Termux has no Fedora clang (2026-12-06: "faz a build do
+// proot fedora").
+TEST_F(SelfBuildTest, TheProotsMaestroBuildsTheFedoraPresetInTheContainer) {
+  runner_.installs_to = self_;
+  EXPECT_EQ(run(SelfBuild::kFedora), 0);
+  const std::string build = (source_ / "build-fedora").string();
+  using Argv = std::vector<std::string>;
+  EXPECT_THAT(runner_.argvs,
+              ElementsAre(Argv{"env", "-C", source_.string(), "cmake",
+                               "--preset", "fedora"},
+                          Argv{"cmake", "--build", build, "-j", "3"},
+                          Argv{"ctest", "--test-dir", build, "-j", "3"},
+                          Argv{"cmake", "--install", build}));
+  EXPECT_EQ(read_file(self_), "new");
+}
+
+TEST_F(SelfBuildTest, EachPresetHasItsOwnBuildFolder) {
+  // build-termux's cache is not build-fedora's: still configured.
+  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  EXPECT_EQ(run(SelfBuild::kFedora), 0);
+  EXPECT_THAT(runner_.ran,
+              ElementsAre("configure", "build", "test", "install"));
+  EXPECT_NE(SelfBuild::kTermux, SelfBuild::kFedora);
+  EXPECT_TRUE(SelfBuild::kTermux.in_termux);
+  EXPECT_FALSE(SelfBuild::kFedora.in_termux);
 }
 
 TEST_F(SelfBuildTest, TheBuildFoldersOwnBinaryIsNeverMoved) {

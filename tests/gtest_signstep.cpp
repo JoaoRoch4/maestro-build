@@ -148,4 +148,22 @@ TEST(TargetNamedTest, CloudOnlyWhenAsked) {
   EXPECT_EQ(target_named("pc-android", true)->preset, "pc-android");
 }
 
+// maestro step sign and install take every APK, the cloud's too: on
+// 2026-12-06 `maestro -Ag` downloaded the three and then said "no APK with
+// the preset android-ci-max", the step asking uses_gradle(), which a cloud
+// target's "GitHub Actions" parts never are.
+TEST(TargetNamedTest, TheCloudsApksAreSignedAndInstalledHere) {
+  for (const std::string_view preset :
+       {"android-ci-max", "android-ci-debug", "android-ci-relwithdebinfo"}) {
+    const auto there = target_named(preset, /*cloud=*/true);
+    ASSERT_TRUE(there.has_value()) << preset;
+    EXPECT_TRUE(there->makes_apk()) << preset;
+    EXPECT_FALSE(there->uses_gradle()) << preset;
+  }
+  EXPECT_TRUE(target_named("android-max")->makes_apk());
+  EXPECT_TRUE(target_named("pc-android-debug")->makes_apk());
+  EXPECT_FALSE(target_named("termux")->makes_apk());
+  EXPECT_FALSE(target_named("termux-max", /*cloud=*/true)->makes_apk());
+}
+
 }  // namespace

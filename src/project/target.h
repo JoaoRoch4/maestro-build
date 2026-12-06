@@ -81,6 +81,12 @@ struct Target {
   std::string signed_apk() const;
   /** The APK's builds (androiddeployqt and Gradle), not Termux's. */
   bool uses_gradle() const;
+  /**
+   * An APK to sign and install: one built here (uses_gradle()) or one the
+   * cloud's build-apk.yml built (android-ci-max…), whose parts are "GitHub
+   * Actions" and not Gradle; not Termux's, here or in the cloud.
+   */
+  bool makes_apk() const { return !is_termux(); }
 
   bool operator==(const Target&) const = default;
 };

@@ -218,8 +218,8 @@ TEST_CASE("test: the cloud's Tests run, or here with -l and -R", "[commands]") {
   CHECK(line({"test", "project", "current"}) == Commands{cloud});
   CHECK(line({"test", "project", "current", "-l"}) == Commands{here});
   CHECK(line({"self", "test", "test", "project", "current"}) ==
-        Commands{StepRun{.name = "self",
-                         .args = {"test", "test", "project", "current"}}});
+        Commands{maestro::StepRun{
+            .name = "self", .args = {"test", "test", "project", "current"}}});
   const RunTests some{.where = TestWhere::kLocal, .only = "playlist"};
   CHECK(line({"test", "-l", "-R", "playlist"}) == Commands{some});
   CHECK(line({"test", "-Rplaylist"}) == Commands{some});

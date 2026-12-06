@@ -16,7 +16,8 @@ Bom trabalho.
 
 ## agora
 
-!!!! Consertar a merda que agente fez com turmux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf. O maestro ainda não consegue fazer builds na numvem, nem download, nem log detalhado.
+!!!! Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf. O maestro ainda não consegue fazer builds na nuvem, nem download, nem log detalhado.
+(IA, 6 dez 2026: o .elf já sai da nuvem, veja o AutorDone.md; falta o Ubuntu, e o maestro fazer builds, downloads e log detalhado na nuvem.)
 
 Linha atua 
 1871: vcpkg: -- Building arm64-android36-dbg sem quebra de linha
@@ -25,9 +26,7 @@ Linha nova:
 (Mensagem numero sem confindir com quebra de linha) Contexto: mesagem. hora de inicio (animação similar a do npm. até terminar. Não quebre a linha ainda! Depois: ) hora do termino. Duração da linha. Duração atual de build. Ponto e vigula. Quebra a linha. De cor de fundo verde ameralo de até vinho escuro +5m dependo do tempo +15m vermelho 255 
 
 
-Organizar o diretório do maestro em árvore como o OwlView e criar um file index (6 dez 2026)
-Depois da árvore, organizar um unity build (6 dez 2026)
-Fazer o build do maestro no proot Fedora (6 dez 2026)
+Fazer o build do maestro no proot Fedora (6 dez 2026) (IA, 6 dez 2026: o preset `fedora` existe desde o `87bce18`, mas nunca compilou: não há `build-fedora/maestro`)
 Escrever o `maestro gh` e o `maestro bc` (buildcloud), que o usage lista mas nunca existiram; o gh vai ter UI (6 dez 2026)
 
 Criar classes como agent controls e agent view para o agente visual e interagir com a interface 

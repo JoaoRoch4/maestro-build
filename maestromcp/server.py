@@ -33,7 +33,7 @@ read from disk, maestro itself built natively in Termux, and maestro.yml on
 GitHub. The program's own server (`maestro mcp`) starts project builds.
 CLAUDE.md's hard rules apply to every call (resource maestro-standalone://
 rules); the ones that matter most here:
-- The real build is native Termux (clang 22 + libc++). A build in the proot
+- The real build is native Termux (clang 23 + libc++). A build in the proot
   or a cloud session proves nothing about the phone; never say it compiled
   without a green self_build or maestro.yml.
 - One heavy job at a time, none when the phone is hot (phone_status).

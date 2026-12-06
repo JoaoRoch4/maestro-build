@@ -11,7 +11,7 @@
 # working. Run it in Termux itself (not in a proot).
 #
 #   ./extract.sh <folder with the .deb files> [target, default ~/llvm-<major>]
-#   source ~/llvm-22/env.sh     # its clang, clang-format… first in PATH
+#   source ~/llvm-23/env.sh     # its clang, clang-format… first in PATH
 #
 # The binaries look for libLLVM.so and libclang-cpp.so (unversioned names)
 # in this folder's lib/ first: their RUNPATH is set to it below, ahead of the

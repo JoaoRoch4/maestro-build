@@ -2,6 +2,8 @@
 
 2026-12-05. Pedido do usuário: "um plano para compilar o llvm 23 no proot e no termux" (a nuvem é outro trabalho, no `JoaoRoch4/termux-llvm`). Nada foi executado ainda; as decisões estão no fim.
 
+**Atualização, 2026-12-06:** o lado do Termux nativo veio pronto da nuvem: o `termux-llvm` compilou o LLVM 23.1.7 (execução 47572426402, com o patch dos runtimes, que passa o sistema Android e o `CMAKE_SYSTEM_PROCESSOR` aos builtins e aos runtimes). Os passos 1 a 4 abaixo não são mais precisos: basta baixar o artifact e seguir do passo 5 (`docs/handoff/llvm23-local.md`). O preset `termux` e o `LLVM_RUN` já apontam para o 23, a pedido do usuário ("Faz e prompt").
+
 ## Resumo
 
 No Termux nativo, o caminho é a mesma receita `libllvm` do termux-packages que o `termux-llvm` usa na nuvem, rodada no próprio celular. Ela sai em `.deb` iguais aos de hoje, e o `extract.sh` os põe em `~/llvm-23` sem mexer no `~/llvm-22`. No proot, o LLVM 23 é só para o Fedora (clangd, clang-format, um build de teste com a libstdc++). Ele não serve aos presets `termux`, que rodam no Bionic. Antes do build longo, um teste curto confere se o defeito dos builtins (`clang_rt.builtins-aarch64.a` sem o `-android`) acontece também no aparelho.

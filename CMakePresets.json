@@ -3,7 +3,7 @@
     "configurePresets": [
         {
             "name": "termux",
-            "displayName": "maestro on Termux (natively on the phone, and in the cloud's termux-docker), with the LLVM 22 of ~/llvm-22",
+            "displayName": "maestro on Termux (natively on the phone, and in the cloud's termux-docker), with the LLVM 23 of ~/llvm-23",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build-termux",
             "environment": {
@@ -13,7 +13,7 @@
             },
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "CMAKE_CXX_COMPILER": "/data/data/com.termux/files/home/llvm-22/bin/clang++",
+                "CMAKE_CXX_COMPILER": "/data/data/com.termux/files/home/llvm-23/bin/clang++",
                 "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
                 "CMAKE_INSTALL_PREFIX": "/data/data/com.termux/files/home/.local",
                 "CMAKE_TOOLCHAIN_FILE": "/data/data/com.termux/files/home/vcpkg/scripts/buildsystems/vcpkg.cmake",

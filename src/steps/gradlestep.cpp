@@ -78,7 +78,7 @@ std::string clock_time(std::chrono::system_clock::time_point when) {
 
 // The step's header and its time, as common.py's step() prints them.
 template <typename Body>
-void step(std::ostream& out, std::string_view name, Body body) {
+void timed_step(std::ostream& out, std::string_view name, Body body) {
   out << std::format("\n==> {}\n", name) << std::flush;
   const auto began = std::chrono::steady_clock::now();
   body();
@@ -113,7 +113,7 @@ std::map<std::string, std::string> GradleStep::properties(
 }
 
 void GradleStep::report(std::ostream& out, bool verbose) const {
-  step(out, "java", [&] {
+  timed_step(out, "java", [&] {
     const char* home = std::getenv("JAVA_HOME");
     const std::string java_home = home != nullptr ? home : "";
     const std::string java = java_home.empty()
@@ -227,7 +227,7 @@ void GradleStep::summary(std::ostream& out,
                          const std::vector<std::string>& lines,
                          std::chrono::system_clock::time_point since,
                          const ApkOutput* output, int shown) const {
-  step(out, "gradle and java", [&] {
+  timed_step(out, "gradle and java", [&] {
     if (std::ranges::none_of(lines, [](const std::string& line) {
           return std::regex_search(line, kGradleDone);
         })) {
@@ -343,7 +343,7 @@ std::vector<std::string> GradleStep::gradlew(
 bool GradleStep::maven_tree(std::ostream& out, std::string_view preset) const {
   const fs::path file = root_ / "logs" / std::format("maven-{}.txt", preset);
   bool ok = false;
-  step(out, "maven (resolved libraries)", [&] {
+  timed_step(out, "maven (resolved libraries)", [&] {
     std::string text;
     auto code = runner_.stream(
         gradlew({"-q", "--no-configuration-cache", "dependencies",

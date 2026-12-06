@@ -104,8 +104,8 @@ std::string short_length(std::int64_t seconds) {
                       : LineColor::length(seconds);
 }
 
-void text_in(std::ostream& out, LineColor::Kind kind, std::string_view text,
-             bool colored) {
+void text_maybe_colored(std::ostream& out, LineColor::Kind kind,
+                        std::string_view text, bool colored) {
   if (!colored || kind == LineColor::Kind::kPlain) {
     out << text;
     return;
@@ -300,7 +300,7 @@ void BuildView::line(std::ostream& out, std::string_view raw) {
     } else {
       out << head;
     }
-    text_in(out, kind, cut(text, room - head_columns), colored_);
+    text_maybe_colored(out, kind, cut(text, room - head_columns), colored_);
     out << '\n';
   }
   tick(out, elapsed_);

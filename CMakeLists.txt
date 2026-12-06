@@ -159,6 +159,12 @@ add_library(maestro_app STATIC src/app/maestro.cpp src/app/queries.cpp
 target_link_libraries(maestro_app PUBLIC maestro_ui)
 target_precompile_headers(maestro_app REUSE_FROM maestro_core)
 
+# The libraries' sources in unity blocks, folder by folder (the user,
+# 2026-12-06: "depois organiza um unity build"; cmake/unity.cmake). main.cpp
+# and tls_align.cpp are alone in their targets, and the tests stay out.
+include(cmake/unity.cmake)
+maestro_unity(maestro_core maestro_ui maestro_app)
+
 add_executable(maestro src/main.cpp)
 target_link_libraries(maestro PRIVATE maestro_app maestro_tls_align)
 target_precompile_headers(maestro REUSE_FROM maestro_core)

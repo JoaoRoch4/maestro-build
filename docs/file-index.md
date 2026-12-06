@@ -47,10 +47,11 @@ The workflows: maestro (the build), typescript, and Claude's review and mentions
 - `.github/workflows/typescript.yml`
 
 ## cmake/
-CMake helpers: the folders of src/ as include directories (sourcedirs.cmake) and the proof that clang's thread-safety analysis acts (threadsafety.cmake).
+CMake helpers: the folders of src/ as include directories (sourcedirs.cmake), the unity blocks (unity.cmake) and the proof that clang's thread-safety analysis acts (threadsafety.cmake).
 
 - `cmake/sourcedirs.cmake`
 - `cmake/threadsafety.cmake`
+- `cmake/unity.cmake`
 
 ## docs/
 Intent and decisions (design.md, in Portuguese), the LLVM 23 plan, and this index.

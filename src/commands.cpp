@@ -23,6 +23,9 @@ constexpr std::string_view kStep = "step";
 // adb paired with the phone once (`maestro pair <code> [port]`): the step
 // pair, so everything after it is its own too.
 constexpr std::string_view kPair = "pair";
+// maestro rebuilt from its own sources, then the new binary opened with the
+// words after it (`maestro self B -x`): the step self, so they are its own.
+constexpr std::string_view kSelf = "self";
 
 struct NamedWord {
   std::string_view name;
@@ -59,7 +62,7 @@ constexpr std::string_view kRepeatUsage =
 bool is_command(std::string_view arg) {
   return arg == kChange || arg == kRepeat || arg == kBuild ||
          arg == kBuildShort || arg == kTest || arg == kStep || arg == kPair ||
-         word_of(arg).has_value();
+         arg == kSelf || word_of(arg).has_value();
 }
 
 // Whether arg leaves its option waiting for a value in the next argument:
@@ -109,6 +112,8 @@ class LineParser {
         error = step();
       } else if (word == kPair) {
         error = pair();
+      } else if (word == kSelf) {
+        error = self();
       } else if (auto simple = word_of(word)) {
         error = plain(word, *simple);
       } else {
@@ -187,6 +192,15 @@ class LineParser {
       return "pair: maestro pair <code> [port] (Developer options > Wireless "
              "debugging > Pair device with pairing code)";
     }
+    commands_.emplace_back(std::move(command));
+    return std::nullopt;
+  }
+
+  std::optional<std::string> self() {
+    StepRun command{.name = std::string(kSelf), .args = {}};
+    command.args.assign(args_.begin() + static_cast<std::ptrdiff_t>(index_),
+                        args_.end());
+    index_ = args_.size();
     commands_.emplace_back(std::move(command));
     return std::nullopt;
   }

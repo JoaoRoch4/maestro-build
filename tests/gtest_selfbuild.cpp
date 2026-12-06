@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+// maestro self (selfbuild.h): the chain in order and stopped at a failure,
+// the log ending with its exit, and the running binary moved aside for the
+// install and put back when the install fails. No program runs: the runner
+// answers, and its install writes the new binary as CMake's would.
+
+#include <PCH.h>
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+
+#include "phone.h"
+#include "selfbuild.h"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+using maestro::Captured;
+using maestro::PhoneAccess;
+using maestro::SelfBuild;
+using testing::ElementsAre;
+using testing::HasSubstr;
+
+const PhoneAccess kNative{false, false};
+
+std::string read_file(const fs::path& file) {
+  std::ifstream in(file);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+
+void write_file(const fs::path& file, std::string_view text) {
+  fs::create_directories(file.parent_path());
+  std::ofstream(file) << text;
+}
+
+// Says one line for each command and answers 0, except the one whose words
+// hold fail_on; the install writes installs_to.
+class StepRunner : public maestro::Runner {
+ public:
+  std::vector<std::string> ran;  // Each command's step: configure, build…
+  std::string fail_on;
+  fs::path installs_to;
+
+  std::expected<int, std::string> run(
+      const std::vector<std::string>&) override {
+    return 0;
+  }
+  std::expected<Captured, std::string> capture(
+      const std::vector<std::string>&) override {
+    return Captured{0, ""};
+  }
+  std::expected<int, std::string> stream(
+      const std::vector<std::string>& argv,
+      const std::function<void(std::string_view)>& on_line) override {
+    std::string line;
+    for (const std::string& word : argv) line += word + " ";
+    const std::string step = line.contains("--preset")    ? "configure"
+                             : line.contains("--build")   ? "build"
+                             : line.contains("ctest")     ? "test"
+                             : line.contains("--install") ? "install"
+                                                          : "?";
+    ran.push_back(step);
+    on_line(step + " says hi\n");
+    if (!fail_on.empty() && line.contains(fail_on)) return 2;
+    if (step == "install" && !installs_to.empty())
+      write_file(installs_to, "new");
+    return 0;
+  }
+  void sleep(int) override {}
+};
+
+class SelfBuildTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    root_ =
+        fs::temp_directory_path() / std::format("maestro-self-{}", getpid());
+    fs::remove_all(root_);
+    source_ = root_ / "maestro-build";
+    self_ = root_ / "bin" / "maestro";
+    fs::create_directories(source_);
+    write_file(self_, "old");
+  }
+  void TearDown() override { fs::remove_all(root_); }
+
+  int run() {
+    SelfBuild build(runner_, kNative, source_, self_, out_);
+    log_ = build.log_path(0);
+    return build.run(log_);
+  }
+
+  fs::path root_;
+  fs::path source_;
+  fs::path self_;
+  fs::path log_;
+  StepRunner runner_;
+  std::ostringstream out_;
+};
+
+TEST_F(SelfBuildTest, TheChainInOrderLoggedAndTheNewBinaryInPlace) {
+  runner_.installs_to = self_;
+  EXPECT_EQ(run(), 0);
+  // No cache yet: configured first.
+  EXPECT_THAT(runner_.ran,
+              ElementsAre("configure", "build", "test", "install"));
+  EXPECT_EQ(log_.parent_path(), source_ / "logs");
+  EXPECT_TRUE(log_.filename().string().starts_with("self-"));
+  const std::string logged = read_file(log_);
+  EXPECT_THAT(logged, HasSubstr("== env PATH="));
+  EXPECT_THAT(logged, HasSubstr("build says hi\n"));
+  EXPECT_TRUE(logged.ends_with("== exit 0\n"));
+  EXPECT_EQ(out_.str(), logged);
+  EXPECT_EQ(read_file(self_), "new");
+  EXPECT_FALSE(fs::exists(self_.string() + ".old"));
+}
+
+TEST_F(SelfBuildTest, AFailedBuildStopsTheChain) {
+  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  runner_.fail_on = "--build";
+  EXPECT_EQ(run(), 2);
+  // A cache: no configure; nothing after the build.
+  EXPECT_THAT(runner_.ran, ElementsAre("build"));
+  EXPECT_TRUE(read_file(log_).ends_with("== exit 2\n"));
+  EXPECT_EQ(read_file(self_), "old");
+}
+
+TEST_F(SelfBuildTest, AFailedInstallPutsTheRunningBinaryBack) {
+  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  runner_.fail_on = "--install";
+  EXPECT_EQ(run(), 2);
+  EXPECT_THAT(runner_.ran, ElementsAre("build", "test", "install"));
+  EXPECT_EQ(read_file(self_), "old");
+  EXPECT_FALSE(fs::exists(self_.string() + ".old"));
+}
+
+TEST_F(SelfBuildTest, AnInstallElsewhereLeavesTheRunningBinary) {
+  write_file(source_ / "build-termux" / "CMakeCache.txt", "");
+  runner_.installs_to = root_ / "elsewhere" / "maestro";
+  EXPECT_EQ(run(), 0);
+  EXPECT_EQ(read_file(self_), "old");
+  EXPECT_THAT(out_.str(), HasSubstr("the install didn't write"));
+}
+
+TEST_F(SelfBuildTest, TheBuildFoldersOwnBinaryIsNeverMoved) {
+  self_ = source_ / "build-termux" / "maestro";
+  write_file(self_, "built");
+  EXPECT_EQ(run(), 0);
+  EXPECT_EQ(read_file(self_), "built");
+  EXPECT_FALSE(fs::exists(self_.string() + ".old"));
+}
+
+}  // namespace

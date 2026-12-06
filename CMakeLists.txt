@@ -111,6 +111,7 @@ add_library(maestro_core STATIC
   src/reporter.cpp
   src/runlog.cpp
   src/runs.cpp
+  src/selfbuild.cpp
   src/settings.cpp
   src/target.cpp
   src/vcpkgstep.cpp
@@ -190,6 +191,7 @@ add_executable(maestro_gtests
   tests/gtest_front.cpp
   tests/gtest_mcp.cpp
   tests/gtest_phone.cpp
+  tests/gtest_selfbuild.cpp
   tests/gtest_signstep.cpp
   tests/gtest_codeindexstep.cpp
   tests/gtest_testrun.cpp

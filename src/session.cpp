@@ -28,6 +28,7 @@
 #include "project.h"
 #include "readyapk.h"
 #include "runs.h"
+#include "selfbuild.h"
 #include "settings.h"
 #include "signstep.h"
 #include "target.h"
@@ -232,6 +233,37 @@ int Session::run_one(const StepRun& command) {
       "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
       "<preset>:<variant>...";
   if (command.name == "worker") return worker(command.args);
+  if (command.name == "self") {
+    // `maestro self [words…]`: rebuilt from its sources, then the new binary
+    // in this process's place, given the words after self (the menu with
+    // none, on a terminal; an agent's run without words just ends).
+    if (host_.on_pc()) {
+      return fail("maestro self builds on the phone (the termux preset)");
+    }
+    const fs::path self = self_path();  // Before the install replaces it.
+    SelfBuild build(runner_, phone_access(false), maestro_source(), self,
+                    std::cout);
+    const fs::path log = build.log_path(std::time(nullptr));
+    std::cout << std::format("maestro self: {} (log {})\n",
+                             maestro_source().string(), log.string());
+    if (const int code = build.run(log); code != 0) return code;
+    const bool terminal =
+        isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1;
+    if (command.args.empty() && !terminal) {
+      std::cout << std::format("The new maestro is in place: {}\n",
+                               self.string());
+      return 0;
+    }
+    std::cout << "Opening the new maestro.\n" << std::flush;
+    std::vector<std::string> words = {self.string()};
+    words.insert(words.end(), command.args.begin(), command.args.end());
+    std::vector<char*> argv;
+    for (std::string& word : words) argv.push_back(word.data());
+    argv.push_back(nullptr);
+    ::execv(self.c_str(), argv.data());
+    return fail(std::format("can't open the new maestro {}: {}", self.string(),
+                            std::strerror(errno)));
+  }
   if (command.name == "pair") {
     // The phone's, no project's: `maestro pair <code> [port]`.
     const PhoneAccess access = phone_access(host_.on_pc());

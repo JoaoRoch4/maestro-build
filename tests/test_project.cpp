@@ -254,6 +254,15 @@ TEST_CASE("pair: the step pair, with the code and maybe the port",
   CHECK(line_error({"pair", "1", "2", "3"}).starts_with("pair: maestro pair"));
 }
 
+TEST_CASE("self: the step self, the words after it for the new binary",
+          "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::StepRun;
+  CHECK(line({"self"}) == Commands{StepRun{.name = "self", .args = {}}});
+  CHECK(line({"self", "B", "-x"}) ==
+        Commands{StepRun{.name = "self", .args = {"B", "-x"}}});
+}
+
 TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   CHECK(line_error({"change"}).starts_with("change what?"));
   CHECK(line_error({"change", "proj", "-x"})

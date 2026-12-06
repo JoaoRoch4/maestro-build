@@ -83,11 +83,12 @@ O proxy recusa os downloads de arquivo do GitHub (os ports do vcpkg falham) e o 
 
 ## O OwlView e o `buildApk.py`
 
-- **A referência é o Python do OwlView:** `buildApk.py` (o lançador) e o pacote `buildapk/` (uma classe por arquivo: `front.py`, `worker.py`, `boost.py`, `layout.py`, `readyapk.py`, `cleanup.py`, `checks/`, `phone/`…). Cada classe C++ daqui porta um deles, com a mesma ordem de passos, as mesmas condições e as mesmas mensagens. Quando o Python muda no OwlView, o maestro porta a mudança. Leia o `CLAUDE.md` e o `buildapk/CLAUDE.md` do OwlView antes de mexer num passo.
+- **O maestro é a referência desde 2026-12-05:** o `buildApk.py` e o pacote `buildapk/` saíram do OwlView para `~/projects/archive/Legacy/` (o usuário: "Coloca na pasta Legacy. Dentro de archive"), congelados. Cada classe C++ daqui porta um arquivo de lá (`front.py`, `worker.py`, `boost.py`, `layout.py`, `readyapk.py`, `cleanup.py`, `checks/`, `phone/`…), e o Python ainda serve para consultar como um passo era, mas ninguém mais o muda. Uma mudança de comportamento do build é feita aqui. Leia o `CLAUDE.md` do OwlView antes de mexer num passo.
+- **Os agentes do OwlView chamam `native maestro`** (o usuário, 2026-12-05: "faz funcionar o comando native maestro", "o native maestro para agentes"), sempre com a linha inteira (`native maestro B -x -B`): o `native` não tem stdin, então o menu e as perguntas travam. Funciona porque o `~/.profile` do Termux, que o `bash -l` do job lê, põe o `~/.local/bin` do Termux no fim do PATH.
 - **O que o maestro lê do projeto:** o `CMakePresets.json` com herança (`Presets`), o `OWL_APP_ID` de `src/core/addresses.h` (`src/packages.cpp`), o `VERSION` (nome do APK em `ready-apk/`), o `run-termux.sh` e o `qml-preview.sh`, o `tests/` e o workflow `Tests` (para o `maestro test`), o `codeindex/`. Pastas de build em `build/build-<nome>` (a do dia a dia é `build/build-no-op`), logs em `logs/`.
-- **Pastas compartilhadas com o `buildApk.py`:** as mesmas pastas de build, o mesmo vcpkg, o carimbo `.buildApk-installed`, os logs, o `<log>.pid` e o `.buildApk-boost.json` no formato do Python. O `stop` e o `unfreeze` de um agem sobre o outro. A limpeza não apaga nada enquanto um `vcpkg` roda.
+- **Pastas que eram compartilhadas com o `buildApk.py`** (o formato continua o mesmo): as mesmas pastas de build, o mesmo vcpkg, o carimbo `.buildApk-installed`, os logs, o `<log>.pid` e o `.buildApk-boost.json` no formato do Python. O `stop` e o `unfreeze` de um agem sobre o outro. A limpeza não apaga nada enquanto um `vcpkg` roda.
 - **Os testes do OwlView rodam na nuvem** (no celular são lentos e esquentam): `maestro test` usa a nuvem por padrão, `-l` roda local.
-- **O MCP `owlview-build`** (`.mcp.json`, pedido do usuário) é o `../OwlView/buildmcp/server.py`: age sobre o OwlView, não sobre o maestro.
+- **O MCP `owlview-build`** (`.mcp.json`, pedido do usuário) é o `../OwlView/buildmcp/server.py`: age sobre o OwlView, não sobre o maestro. Desde 2026-12-05 ele não inicia nem para builds (o `local_build` e o `local_build_stop` saíram com o `buildApk.py`); o `local_build_status` lê o log que o maestro escreve.
 
 ### Contexto do OwlView (do `CLAUDE.md` dele, 2026-12-05)
 
@@ -100,7 +101,6 @@ O que um passo do maestro precisa saber do projeto que compila. Na dúvida, o `C
 - **Toolchain do app:** Qt 6.12.1 (host e alvo da mesma versão, nunca `QT_NO_PACKAGE_VERSION_CHECK`), NDK r30 com o patch `~/android-sdk/termux-patch-ndk.sh` (troca o clang dele pelo `~/llvm-22`), minSdk 36, triplets `arm64-android36` e `arm64-termux`, vcpkg em `~/vcpkg` com a baseline do manifesto. Depois de trocar o compilador, compile com `-c`, porque o ninja não percebe a troca.
 - **Velocidade do build:** PCH, blocos unity (`build/<pasta>/unitybuild/`, que o `-c` preserva), ccache e o cache do ThinLTO (`<build>/thinlto-cache`). Um ThinLTO velho já gerou relocações `AARCH64_AUTH_RELR` que matam o app: `llvm-readelf -d <so> | grep AUTH` não pode imprimir nada, e o `-xc` corrige. O que limita o celular é o aquecimento, não a prioridade.
 - **Nuvem do OwlView:** os testes rodam lá, nunca no celular (lentos e esquentam). O `build-apk.yml` faz o APK sem assinatura (`MediaPlayerApp-unsigned`, `-debug`, `-relDbg`), e o `--cloud` recusa uma execução vermelha. Os caches dele são tão importantes quanto os daqui.
-- **Mudou o `buildapk/` do OwlView?** Recompile o ELF dele (`python3 buildapk/build_elf.py`, uns 5 min nativo). O worker só roda o ELF enquanto ele for mais novo que os fontes.
 - **Scripts do projeto ficam no projeto:** os do OwlView não chamam nada fora da pasta dele. O `.mcp.json` daqui, que aponta para o `buildmcp/` do OwlView, é a única exceção, pedida pelo usuário.
 - **No celular do usuário:** nunca capture a tela nem o Termux:X11 de verdade enquanto ele pode estar usando. O `pkill -f` nativo enxerga os processos do container: mate processos de teste por um arquivo de script.
 - **Prioridades do OwlView:** o `AutorTodo.md` (escrito pelo usuário) vem antes do `TODO.md`. Não edite o `AutorTodo.md` sem um pedido.
@@ -115,7 +115,7 @@ O outro projeto do usuário que conversa com o OwlView. O maestro não o compila
 - **Ferramentas de lá que servem de modelo:** o `tools/phone-server.mts` (servidor nativo no Termux em `127.0.0.1:8730`, com token), o MCP `phone` e a sessão tmux `ibh` do Termux nativo para jobs longos. Não as chame daqui sem o usuário pedir: os scripts de um projeto ficam no projeto.
 - **Comandos no celular mexem no aparelho que o usuário está usando:** pergunte antes de abrir um app ou injetar um toque.
 
-### Regras do app (iguais às do `buildApk.py`)
+### Regras do app (as do antigo `buildApk.py`)
 
 Nunca desinstale o app num `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nunca use o instalador do Android, nunca assine com a chave de debug (sem a de release, a `SignStep` para) e nunca ligue a depuração sem fio.
 

@@ -144,6 +144,12 @@ What everything uses: MaestroBase, clang's attributes (Mutex, MutexLock, MAESTRO
 - `src/core/settings.cpp`
 - `src/core/settings.h`
 
+## src/stl/
+The `::stl` namespace, outside `maestro::` (the user, 2026-12-07: "elas ficam em ::stl::"), byte for byte the same as the OwlView's src/stl/: HDelegate (a call kept without the heap, rule 11) and HTalk (signals and slots on it).
+
+- `src/stl/hdelegate.h`
+- `src/stl/htalk.h`
+
 ## src/phone/
 The phone: Phone (Termux's adb over TLS, rish as the fallback, the port scan), the Boost (other apps frozen, high performance), the device steps (battery, install).
 
@@ -256,6 +262,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_buildcleanup.cpp`
 - `tests/test_buildlayout.cpp`
 - `tests/test_buildview.cpp`
+- `tests/test_hdelegate.cpp`
 - `tests/test_kotlindaemons.cpp`
 - `tests/test_libraries.cpp`
 - `tests/test_linecolor.cpp`

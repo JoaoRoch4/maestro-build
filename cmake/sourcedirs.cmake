@@ -17,6 +17,8 @@ function(maestro_source_dirs out src)
       ${src}          # main.cpp, PCH.h (<PCH.h>), tls_align.cpp
       ${src}/core     # what everything uses: MaestroBase, the attributes,
                       # the Runner, the host, the settings, the jobs
+      ${src}/stl      # ::stl, the OwlView's too: HDelegate (a call without
+                      # the heap) and HTalk (signals and slots on it)
       ${src}/app      # the program: Maestro, the command line, the session,
                       # the queries, maestro test, self and mcp
       ${src}/run      # a build's run: the front, the worker, its log, tail

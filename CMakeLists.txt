@@ -196,6 +196,7 @@ if(MAESTRO_TESTS)
     tests/test_buildcleanup.cpp
     tests/test_buildlayout.cpp
     tests/test_buildview.cpp
+    tests/test_hdelegate.cpp
     tests/test_kotlindaemons.cpp
     tests/test_libraries.cpp
     tests/test_linecolor.cpp

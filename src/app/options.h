@@ -115,6 +115,13 @@ std::string usage_text();
 /** --help (-h): every option with its line. */
 std::string help_text();
 
+/**
+ * help adb: how maestro finds and reaches the phone, pairing, and what a
+ * manual `adb connect` beside mDNS does (the user, 2026-12-07: "registra
+ * isso no maestro help adb").
+ */
+std::string_view adb_help_text();
+
 }  // namespace maestro
 
 #endif  // MAESTRO_OPTIONS_H

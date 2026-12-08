@@ -69,6 +69,7 @@ struct RunTests {
 /** The words that take no letters of their own. */
 enum class Word {
   kHelp,     /**< help, -h, --help: the build's options. */
+  kHelpAdb,  /**< help adb: how maestro reaches the phone, and adb by hand. */
   kUsage,    /**< usage: the commands, their letters and examples. */
   kTail,     /**< tail: follows the newest run's log (buildApk.py's -T). */
   kStop,     /**< stop: stops the newest run (-K). */

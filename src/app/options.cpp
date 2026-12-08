@@ -606,6 +606,8 @@ std::string usage_text() {
                                 pairing code); then the port is found alone
   maestro mcp                   maestro's MCP server on stdio (for agents)
   maestro help | usage          the options | these examples
+  maestro help adb              how maestro reaches the phone, pairing, and
+                                adb by hand (never a second adb connect)
 
 examples:
   maestro B -x -T               ThinLTO and -O3, then the tests
@@ -643,8 +645,43 @@ std::string help_text() {
     if (spec.takes_value) names += " " + std::string(spec.metavar);
     text += std::format("  {:<32} {}\n", names, spec.label);
   }
-  text += "\nmaestro usage shows the commands' letters and examples.\n";
+  text +=
+      "\nmaestro usage shows the commands' letters and examples; maestro "
+      "help adb,\nhow maestro reaches the phone and adb by hand.\n";
   return text;
+}
+
+std::string_view adb_help_text() {
+  // The user, 2026-12-07: "registra isso no maestro help adb", after a
+  // manual adb connect beside mDNS listed the phone twice.
+  return R"(maestro help adb: how maestro reaches the phone, and adb by hand
+
+maestro installs the APK and follows the app's log with adb (Termux's, on the
+phone), always with -s and the phone's serial. It finds the phone in this
+order: -P PORT,
+the port remembered from the last run (adb: in the global maestro.yaml), the
+phone's ports where adbd answers (not on the PC), native --adb, wireless
+debugging announced over mDNS (asked of an adb server of its own, on port
+5038), then the port typed at the prompt (only on a terminal). Without adb,
+it installs with pm install through rish.
+
+Pairing: only a paired key connects. With a key the phone doesn't know,
+adb connect says just "failed to connect", even on the right port. Pair once
+with maestro pair CODE [PORT] (Developer options > Wireless debugging > Pair
+device with pairing code). Every adb that connects needs that key: pair each
+one, or let them share one ~/.android/adbkey. Android drops a pairing unused
+for 7 days, unless "Disable adb authorization timeout" is on. maestro never
+turns wireless debugging on: that restarts adbd and drops Shizuku.
+
+adb by hand: Termux's adb and the container's, when they are the same
+version, share the adb server on port 5037, whichever started it. With
+wireless debugging on, a server the container's adb started connects the
+phone by itself over mDNS, as adb-<id>._adb-tls-connect._tcp. An
+adb connect IP:PORT on top of it lists the phone twice, and every adb command
+without -s then fails with "more than one device/emulator". Run adb devices
+first; if the phone shows twice, drop the manual one:
+adb disconnect IP:PORT.
+)";
 }
 
 }  // namespace maestro

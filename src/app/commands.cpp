@@ -49,6 +49,29 @@ std::optional<Word> word_of(std::string_view arg) {
   return std::nullopt;
 }
 
+// A word's topic, read as a word of its own: help adb is Word::kHelpAdb
+// (the user, 2026-12-07: "registra isso no maestro help adb"). A topic more
+// is a row here, its Word and its page (options.h).
+struct WordTopic {
+  Word word;
+  std::string_view topic;
+  Word becomes;
+};
+constexpr auto kTopics = std::to_array<WordTopic>({
+    {Word::kHelp, "adb", Word::kHelpAdb},
+});
+
+// The topics a word takes, as `a|b` (empty when none), for its error.
+std::string topics_of(Word word) {
+  std::string topics;
+  for (const WordTopic& row : kTopics) {
+    if (row.word != word) continue;
+    if (!topics.empty()) topics += '|';
+    topics += row.topic;
+  }
+  return topics;
+}
+
 constexpr std::string_view kChangeUsage =
     "change proj -C <folder> (a path, or the name of a folder beside the "
     "current project); alone, it shows the project";
@@ -135,12 +158,6 @@ std::pair<std::string_view, std::string_view> test_word_parts(
   return {glued->name, word.substr(glued->prefix.size())};
 }
 
-bool is_command(std::string_view arg) {
-  return arg == kChange || arg == kRepeat || arg == kBuild ||
-         arg == kBuildShort || arg == kTest || arg == kStep || arg == kPair ||
-         arg == kSelf || word_of(arg).has_value();
-}
-
 // Whether arg leaves its option waiting for a value in the next argument:
 // -j, -xj, --jobs, jobs (the build's own words), but not -j2 or --jobs=2.
 bool waits_for_value(std::string_view arg) {
@@ -175,35 +192,56 @@ class LineParser {
     if (more() && !is_command(next())) build();
     while (more()) {
       const std::string& word = args_[index_++];
-      std::optional<std::string> error;
-      if (word == kChange) {
-        error = change();
-      } else if (word == kRepeat) {
-        error = repeat();
-      } else if (word == kBuild || word == kBuildShort) {
-        build();
-      } else if (word == kTest) {
-        error = test();
-      } else if (word == kStep) {
-        error = step();
-      } else if (word == kPair) {
-        error = pair();
-      } else if (word == kSelf) {
-        error = self();
-      } else if (auto simple = word_of(word)) {
-        error = plain(word, *simple);
-      } else {
-        error = std::format(
-            "{}: after another command, a build starts with its word "
-            "(build {} or B {})",
-            word, word, word);
-      }
-      if (error) return std::unexpected(*error);
+      if (auto error = read(word)) return std::unexpected(*error);
     }
     return commands_;
   }
 
  private:
+  // A command word and the member that reads what follows it (CLAUDE.md's
+  // rule 11; the user, 2026-12-07: "variant com ponteiro de função ou lambda
+  // e array constexpr, não std::function que ocupa heap"): a pointer to
+  // member is two words in the table, nothing on the heap.
+  struct CommandWord {
+    std::string_view name;
+    std::optional<std::string> (LineParser::*read)();
+  };
+
+  static std::span<const CommandWord> command_words() {
+    // In a member function the class is complete, so the table can point
+    // to members declared further down.
+    static constexpr auto kCommandWords = std::to_array<CommandWord>({
+        {kChange, &LineParser::change},
+        {kRepeat, &LineParser::repeat},
+        {kBuild, &LineParser::build_word},
+        {kBuildShort, &LineParser::build_word},
+        {kTest, &LineParser::test},
+        {kStep, &LineParser::step},
+        {kPair, &LineParser::pair},
+        {kSelf, &LineParser::self},
+    });
+    return kCommandWords;
+  }
+
+  // Whether arg starts a command: one of the table's, or a word that takes
+  // nothing (kWords).
+  static bool is_command(std::string_view arg) {
+    return std::ranges::contains(command_words(), arg, &CommandWord::name) ||
+           word_of(arg).has_value();
+  }
+
+  // The command word, read with what follows it; the error, or nullopt.
+  std::optional<std::string> read(std::string_view word) {
+    const std::span<const CommandWord> words = command_words();
+    const auto found = std::ranges::find(words, word, &CommandWord::name);
+    if (found != words.end()) return (this->*found->read)();
+    if (auto simple = word_of(word)) return plain(word, *simple);
+    return std::format(
+        "{}: after another command, a build starts with its word "
+        "(build {} or B {})",
+        word, word, word);
+  }
+
   bool more() const { return index_ < args_.size(); }
   const std::string& next() const { return args_[index_]; }
 
@@ -319,15 +357,38 @@ class LineParser {
     return std::nullopt;
   }
 
-  // A word that takes nothing: what follows it is another command.
+  // A word that takes nothing but its topic (help adb, kTopics): what
+  // follows it is another command.
   std::optional<std::string> plain(std::string_view name, Word word) {
+    if (more()) {
+      const auto topic =
+          std::ranges::find_if(kTopics, [&](const WordTopic& row) {
+            return row.word == word && row.topic == next();
+          });
+      if (topic != kTopics.end()) {
+        word = topic->becomes;
+        ++index_;
+      }
+    }
     if (more() && !is_command(next())) {
+      const std::string topics = topics_of(word);
+      if (!topics.empty()) {
+        return std::format("{} is not a topic of {}: maestro {} [{}]", next(),
+                           name, name, topics);
+      }
       return std::format(
           "{} takes nothing: maestro {} (then another command, "
           "as B {})",
           name, name, next());
     }
     commands_.emplace_back(Simple{word});
+    return std::nullopt;
+  }
+
+  // build or B: the build's options up to the next command (never an
+  // error: the build's own rules check them later).
+  std::optional<std::string> build_word() {
+    build();
     return std::nullopt;
   }
 

@@ -2,7 +2,22 @@ AutorDone
 
 As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa sessão que já saíram prontos. A IA escreve cada uma contando a solução, do jeito que o autor pediu no `AutorTodo.md`: explicando o que foi feito, para ensinar. O mais novo em cima. O que os agentes fizeram por conta própria fica no `done.md`.
 
-## 6 dez 2026
+## 7 dez 2026
+
+### `maestro help adb`, e a escada de `if` do leitor de comandos virou tabela
+
+Pedidos: "registra isso no maestro help adb" (o aviso de que um `adb connect` à mão, além da conexão do mDNS, lista o celular duas vezes) e "fix" (o leitor da linha de comando ainda era uma escada de `if`), com a regra que veio junto: "variant com ponteiro de função ou lambda e array constexpr, não std::function que ocupa heap", e depois "também chamados por template e constexpr e constexpr std::function podem, desde que não ocupem heap ou excesso de ciclos" (as duas foram para a regra 11 do `CLAUDE.md`).
+
+**A página `maestro help adb`.** Ela conta, em inglês como o resto da ajuda:
+- **Como o maestro acha o celular:** a ordem do `Adb::serial` (`src/phone/phone.cpp`): o `-P`, a porta lembrada, a varredura das portas do celular, o `native --adb`, o mDNS e por fim a pergunta. E todo comando do adb que o maestro manda ao celular leva `-s <serial>`, então a conexão duplicada não o atrapalha. Ela só quebra os comandos digitados à mão.
+- **O pareamento:** só uma chave pareada conecta. Com outra chave, o `adb connect` diz apenas "failed to connect", mesmo na porta certa (foi o que aconteceu hoje com o adb do Fedora).
+- **O adb à mão:** a conexão sozinha pelo mDNS, a duplicata que um `adb connect` cria e o "more than one device/emulator" que vem dela. Antes, `adb devices`; se aparecer duas vezes, `adb disconnect IP:PORT`.
+
+**Como `help adb` virou uma palavra.** O primeiro jeito que pensei foi pôr um campo `topic` na struct `Simple` (a das palavras sem letras, como `tail` e `stop`). Testei antes no clang 23: com `-Wextra`, todo `Simple{Word::kTail}` passaria a avisar `missing field 'topic' initializer`. Ficou assim: `help adb` é um valor do enum, `Word::kHelpAdb`, e uma tabela `constexpr` em `src/app/commands.cpp` (`kTopics`) diz "depois de `help`, a palavra `adb` transforma o comando em `kHelpAdb`". Um tópico novo é uma linha nessa tabela, o texto em `options.cpp` e um `case` na `Session`. `maestro help x` é recusado com a lista dos tópicos (`x is not a topic of help: maestro help [adb]`), e `maestro help adb B -x` mostra a página e depois compila, como as outras palavras.
+
+**A escada do `LineParser::run()`.** Era `if (word == "change") … else if (word == "again") … else if …`, oito casos. Virou a tabela `kCommandWords`: cada linha é a palavra e um **ponteiro para membro** da classe (`&LineParser::change`, `&LineParser::test`…). O `run()` procura a palavra na tabela com `std::ranges::find` e chama `(this->*found->read)()`. Por que ponteiro para membro e não `std::function`: o ponteiro é um valor fixo, conhecido na compilação, e cabe num `constexpr`. O `std::function` guarda o que chama num objeto que pode ir para o heap e não é `constexpr`. O `is_command()`, que era uma corrente de `||` com os mesmos oito nomes, agora lê a mesma tabela (`std::ranges::contains`): os nomes ficam num lugar só. Um detalhe de C++: a tabela fica dentro de uma função membro estática (`command_words()`), porque é só dentro de uma função membro que a classe já está "completa" e o compilador aceita apontar para membros declarados mais abaixo.
+
+Ficaram de fora duas escadas menores do mesmo arquivo: o `change()` (as formas de escrever a pasta: `-C x`, `-Cx`, `--directory=x`, `x`) e o `repeat()` (dois casos). O agente que procura escadas no OwlView foi avisado para não mexer nestes arquivos ao mesmo tempo.
 
 ### Os testes na build própria deles, o `maestro self test`, a fila `-xXD` e o `maestro test project current`
 

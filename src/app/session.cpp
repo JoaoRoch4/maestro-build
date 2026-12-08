@@ -214,6 +214,9 @@ int Session::run_one(const Simple& command) {
     case Word::kHelp:
       std::print("{}", help_text());
       return 0;
+    case Word::kHelpAdb:
+      std::print("{}", adb_help_text());
+      return 0;
     case Word::kUsage:
       std::print("{}", usage_text());
       return 0;

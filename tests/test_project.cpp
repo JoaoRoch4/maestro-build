@@ -197,6 +197,19 @@ TEST_CASE("one line, several commands, each with its own letters",
   CHECK(line({"usage"}) == Commands{Simple{Word::kUsage}});
   CHECK(line({"-h"}) == Commands{Simple{Word::kHelp}});
   CHECK(line({"--help"}) == line({"help"}));
+  // help's topic is a word of its own (the user, 2026-12-07: "registra isso
+  // no maestro help adb"), by any of help's names, and chains like the rest.
+  CHECK(line({"help", "adb"}) == Commands{Simple{Word::kHelpAdb}});
+  CHECK(line({"-h", "adb"}) == line({"help", "adb"}));
+  CHECK(line({"help", "adb", "B", "-x"}) ==
+        Commands{Simple{Word::kHelpAdb}, Build{{"-x"}}});
+  // Every command word, through the table that replaced the ladder of ifs.
+  CHECK(line({"change", "proj", "x", "again", "B", "-x", "test", "tail"}) ==
+        Commands{ChangeProject{"x"}, RepeatBuild{}, Build{{"-x"}}, RunTests{},
+                 Simple{Word::kTail}});
+  CHECK(line({"build", "-x", "pair", "123456"}) ==
+        Commands{Build{{"-x"}},
+                 maestro::StepRun{.name = "pair", .args = {"123456"}}});
   // A word ends a build's options, as the others do; -T is the tests.
   CHECK(line({"B", "-xT", "tail"}) ==
         Commands{Build{{"-xT"}}, Simple{Word::kTail}});
@@ -282,6 +295,11 @@ TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   // The words take nothing.
   CHECK(line_error({"tail", "-x"}).starts_with("tail takes nothing"));
   CHECK(line_error({"usage", "x"}).starts_with("usage takes nothing"));
+  // help takes only its topics, and names them.
+  CHECK(line_error({"help", "x"}) ==
+        "x is not a topic of help: maestro help [adb]");
+  CHECK(line_error({"help", "adb", "x"}).starts_with("help takes nothing"));
+  CHECK(line_error({"tail", "adb"}).starts_with("tail takes nothing"));
   CHECK(line_error({"test", "-x"}).starts_with("-x is not test's"));
   CHECK(line_error({"test", "-g", "-l"}).starts_with("test: -g (cloud) or -l"));
   CHECK(line_error({"test", "-g", "-R", "x"})

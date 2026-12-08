@@ -317,3 +317,17 @@ TEST_CASE("every option of the table is found by its names", "[options]") {
   }
   CHECK(find_option("nothing") == nullptr);
 }
+
+TEST_CASE("help adb: how maestro reaches the phone, and adb by hand",
+          "[options]") {
+  // The user, 2026-12-07: "registra isso no maestro help adb", after a
+  // manual adb connect beside mDNS listed the phone twice.
+  const std::string_view page = adb_help_text();
+  CHECK(page.contains("maestro pair CODE [PORT]"));
+  CHECK(page.contains("failed to connect"));
+  CHECK(page.contains("more than one device/emulator"));
+  CHECK(page.contains("adb disconnect IP:PORT"));
+  // The page is named where the commands are listed.
+  CHECK(help_text().contains("maestro help adb"));
+  CHECK(usage_text().contains("maestro help adb"));
+}

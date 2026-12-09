@@ -21,6 +21,8 @@ Bom trabalho.
 
 Fazer o código do maestro compilar para um .so, e o maestro compilar a si mesmo e só fechar para linkar depois de linkar um exe que prova que funciona (6 dez 2026)
 
+O maestro como host do Doxygen (9 dez 2026: "ligue o server do doxygen do owlview e abra no ff", "faz o maestro doxy open firefox", "e o maestro vira o host", "ai também maestro doxy close", "depois faz o maestro chamar o doxygen automaticamente no build doc"): `maestro doxy open` serve o HTML do Doxygen do projeto e abre no Firefox, `maestro doxy close` desliga, e o build com `-d` abre sozinho no fim.
+
 A linha branca piscando durante o build (9 dez 2026: "o que tá me incomodando agora essa linha branca piscando")
 
 Ajustar as cores no Windows, para o futuro (9 dez 2026): se a pessoa não estiver usando o PowerShell ou o Terminal do Windows, o build sai todo sem cor, só no padrão; e fazer os ajustes chamando as funções do windows.h e do WinRT quando estivermos num ambiente Windows. (IA, 9 dez 2026: no Windows o termcolor usa por padrão o modo antigo do console, que só conhece as 16 cores com nome, e nele as cores RGB (`color<r,g,b>`, `on_color<r,g,b>`) não escrevem nada, sem erro; o fundo pelo tempo da linha nova depende delas. O caminho: no começo, `GetConsoleMode` e `SetConsoleMode` com `ENABLE_VIRTUAL_TERMINAL_PROCESSING` (do windows.h) ligam os códigos ANSI no console do Windows 10 em diante, e o termcolor compila com `TERMCOLOR_USE_ANSI_ESCAPE_SEQUENCES`; se o console recusar, a tela usa a `PlainLook`, sem cor. O WinRT não tem API de console; o que ele pode trazer, a ver no porte.)

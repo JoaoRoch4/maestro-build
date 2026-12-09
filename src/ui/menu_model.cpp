@@ -23,7 +23,8 @@ std::string MenuEntry::label() const {
 
 MenuModel::MenuModel(const Options& start, bool on_pc) : on_pc_(on_pc) {
   for (const OptionSpec& spec : option_table()) {
-    entries_.push_back(MenuEntry{.spec = &spec});
+    // Unset here: apply() sets them from start.
+    entries_.push_back(MenuEntry{.spec = &spec, .checked = false, .value = {}});
   }
   apply(start);
 }

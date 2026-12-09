@@ -7,24 +7,9 @@
 
 #include "linecolor.h"
 #include "maestrobase.h"
+#include "palette.h"
 
 namespace maestro {
-
-/**
- * The parts of a message's line, each in a color of its own (the user,
- * 2026-12-09: "deixa cada topico da linha com uma cor nao tudo branco",
- * "senao cansa olhar").
- */
-enum class LinePart {
-  kSpace,  /**< Between the others. */
-  kNumber, /**< `#12`. */
-  kPhase,  /**< `vcpkg:`, what the build is doing. */
-  kText,   /**< What the log's line says, in its kind's look. */
-  kHour,   /**< When it began or ended, its date before it when shown. */
-  kTook,   /**< How long it took, or has been running. */
-  kBuild,  /**< The run's time when it ended, and the semicolon. */
-  kMark,   /**< The spinner's frame, or `…`. */
-};
 
 /** A part of a line and its text. */
 struct LinePiece {
@@ -35,6 +20,13 @@ struct LinePiece {
 
 /** A line, piece by piece. */
 using LinePieces = std::vector<LinePiece>;
+
+/** A row of a line on the terminal: its pieces, behind the indent or not. */
+struct LineRow {
+  bool indented = false; /**< A row that goes on: LineLayout::indent(). */
+  LinePieces pieces;     /**< Its pieces, none empty. */
+  bool operator==(const LineRow&) const = default;
+};
 
 /** How a message's line takes the terminal's rows. */
 class LineLayout : public MaestroBase {
@@ -63,6 +55,14 @@ class LineLayout : public MaestroBase {
 
   /** The pieces' texts, one after another. */
   static std::string joined(const LinePieces& pieces);
+
+  /**
+   * pieces in wrap()'s rows: a piece that goes on in the next row is split
+   * there. Both looks draw these: TermLook on the terminal, ScreenLook in a
+   * window.
+   */
+  static std::vector<LineRow> split(const LinePieces& pieces,
+                                    std::size_t columns);
 };
 
 /** A termcolor manipulator: a color or a weight written to a stream. */
@@ -93,7 +93,7 @@ concept LineLook = requires(std::ostream& out, LinePart part,
 };
 
 /** No colors: off a terminal, and the tests' screens. */
-class PlainLook : public MaestroBase {
+class PlainLook : public Palette {
  public:
   static void put(std::ostream& /*out*/, LinePart /*part*/,
                   LineColor::Kind /*kind*/, std::int64_t /*seconds*/) {}
@@ -101,32 +101,21 @@ class PlainLook : public MaestroBase {
 };
 
 /**
- * termcolor's colors on a terminal.
- *
- * From a minute on, the whole line's background says how long it took
- * (heat()): a soft green, amber at three minutes, dark wine at five, lighter
- * to red 255 at fifteen and after (the user, 2026-12-09: "De cor de fundo
- * verde ameralo de até vinho escuro +5m dependo do tempo +15m vermelho
- * 255", "o fundo verde é quando passa de 1m antes é fundo do terminal senao
- * fica tudo verde", "e bota um verde mais suave"). Each part has its color
- * in three palettes: on the terminal's own background (under a minute, the
- * named colors, which follow the terminal's theme), on a dark shade and on
- * a light one (24-bit colors that read on them). The text takes its kind's
- * look: the colors it had before on the terminal's background, a weight
- * (bold, underline) on a shade.
+ * The Palette's colors on a terminal, by termcolor (the user, 2026-12-01:
+ * "usa o termcolor para o script ser compatível com o Windows"): under a
+ * minute the named colors, which follow the terminal's theme; on a shade,
+ * the background by how long the line took (heat()) and 24-bit colors that
+ * read on it. termcolor's 24-bit colors are templates (the color is in the
+ * escape the function writes), so they come from the Palette's constants
+ * when maestro compiles; the background in steps of kShadeStep seconds.
  */
-class TermLook : public MaestroBase {
+class TermLook : public Palette {
  public:
-  /** A color as a terminal's 24-bit escapes take it. */
-  struct Rgb {
-    std::uint8_t r = 0; /**< Red. */
-    std::uint8_t g = 0; /**< Green. */
-    std::uint8_t b = 0; /**< Blue. */
-    bool operator==(const Rgb&) const = default;
-  };
+  /** A color, as the tests name it. */
+  using Rgb = maestro::Rgb;
 
-  /** The background of a line that took seconds; none under a minute. */
-  static std::optional<Rgb> heat(std::int64_t seconds);
+  /** The background's gradient comes in steps this long. */
+  static constexpr std::int64_t kShadeStep = 15;
 
   /** part's colors, of a line of kind that took seconds, out to out. */
   static void put(std::ostream& out, LinePart part, LineColor::Kind kind,
@@ -154,27 +143,14 @@ class MessageLine : public MaestroBase {
 
   /** The line out to out on a terminal columns wide: its rows. */
   std::size_t draw(std::ostream& out, std::size_t columns) const {
-    const std::vector<std::string> rows =
-        LineLayout::wrap(LineLayout::joined(pieces_), columns);
-    // Where the rows are in the pieces: a piece can go on in the next row.
-    std::size_t piece = 0;
-    std::size_t inside = 0;
-    for (std::size_t row = 0; row < rows.size(); ++row) {
-      if (row > 0) out << LineLayout::indent(columns);
-      std::string_view rest = rows[row];
-      while (!rest.empty() && piece < pieces_.size()) {
-        const std::string& text = pieces_[piece].text;
-        if (inside == text.size()) {
-          ++piece;
-          inside = 0;
-          continue;
-        }
-        const std::size_t taken = std::min(rest.size(), text.size() - inside);
-        Look::put(out, pieces_[piece].part, kind_, seconds_);
-        out << rest.substr(0, taken);
+    const std::vector<LineRow> rows = LineLayout::split(pieces_, columns);
+    for (const LineRow& row : rows) {
+      // The indent takes no color.
+      if (row.indented) out << LineLayout::indent(columns);
+      for (const LinePiece& piece : row.pieces) {
+        Look::put(out, piece.part, kind_, seconds_);
+        out << piece.text;
         Look::end(out);
-        rest.remove_prefix(taken);
-        inside += taken;
       }
       out << '\n';
     }

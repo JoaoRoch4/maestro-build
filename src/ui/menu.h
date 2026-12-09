@@ -22,6 +22,15 @@ namespace maestro {
 std::optional<MenuAction> run_menu(
     MenuModel& model, const std::function<void(ftxui::App*)>& attach = nullptr);
 
+/**
+ * Option index's row: a checkbox, or its label and a field for its value.
+ * The checkbox flips a copy (shown[index]); the model decides, as
+ * MenuModel::toggle() does for every caller, and the copy follows it. The
+ * menu and Build Config's tab draw the options with it.
+ */
+ftxui::Component menu_entry_row(MenuModel& model, std::size_t index,
+                                std::shared_ptr<bool[]> shown);
+
 }  // namespace maestro
 
 #endif  // MAESTRO_MENU_H

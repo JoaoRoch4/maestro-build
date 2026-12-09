@@ -110,7 +110,21 @@ TEST_CASE("the buttons' arguments", "[menu]") {
         std::vector<std::string>{"max-optimization"});
   CHECK(*model.args_for(MenuAction::kTail) == std::vector<std::string>{"tail"});
   CHECK(*model.args_for(MenuAction::kStop) == std::vector<std::string>{"stop"});
+  CHECK(*model.args_for(MenuAction::kUsage) ==
+        std::vector<std::string>{"usage"});
+  // The main menu's Build again / Retry: the last build's words, again.
+  CHECK(*model.args_for(MenuAction::kAgain) ==
+        std::vector<std::string>{"again"});
   CHECK_FALSE(model.args_for(MenuAction::kQuit).has_value());
+}
+
+TEST_CASE("the entries set again from other options (Custom Build)", "[menu]") {
+  MenuModel model(parsed({"max"}), /*on_pc=*/true);
+  CHECK(model.on_pc());
+  model.apply(parsed({"debuggable", "jobs", "2"}));
+  CHECK(model.args() == std::vector<std::string>{"debuggable", "jobs", "2"});
+  // What isn't in them is cleared.
+  CHECK_FALSE(model.entries()[index_of(model, "max-optimization")].checked);
 }
 
 TEST_CASE("the settings: none yet, saved and read back whole", "[settings]") {

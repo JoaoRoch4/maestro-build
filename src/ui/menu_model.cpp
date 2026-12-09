@@ -23,15 +23,19 @@ std::string MenuEntry::label() const {
 
 MenuModel::MenuModel(const Options& start, bool on_pc) : on_pc_(on_pc) {
   for (const OptionSpec& spec : option_table()) {
-    MenuEntry entry;
-    entry.spec = &spec;
-    if (spec.takes_value) {
+    entries_.push_back(MenuEntry{.spec = &spec});
+  }
+  apply(start);
+}
+
+void MenuModel::apply(const Options& options) {
+  for (MenuEntry& entry : entries_) {
+    if (entry.spec->takes_value) {
       // A repeated option (-o) shows its last value; the menu sets one.
-      entry.value = start.value(spec.name).value_or("");
+      entry.value = options.value(entry.spec->name).value_or("");
     } else {
-      entry.checked = start.has(spec.name);
+      entry.checked = options.has(entry.spec->name);
     }
-    entries_.push_back(std::move(entry));
   }
 }
 
@@ -74,19 +78,24 @@ std::optional<std::string> MenuModel::problem() const {
 
 std::optional<std::vector<std::string>> MenuModel::args_for(
     MenuAction action) const {
-  switch (action) {
-    case MenuAction::kBuild:
-      return args();
-    case MenuAction::kTail:
-      return std::vector<std::string>{"tail"};
-    case MenuAction::kStop:
-      return std::vector<std::string>{"stop"};
-    case MenuAction::kUsage:
-      return std::vector<std::string>{"usage"};
-    case MenuAction::kQuit:
-      return std::nullopt;
-  }
-  return std::nullopt;
+  // The buttons that are a word of their own (the user, 2026-12-06: "sem
+  // esse monte de if else usa std variant e constexpr array"); Build's are
+  // the entries', Quit runs nothing.
+  struct ActionWord {
+    MenuAction action;
+    std::string_view word;
+  };
+  static constexpr auto kActionWords = std::to_array<ActionWord>({
+      {.action = MenuAction::kTail, .word = "tail"},
+      {.action = MenuAction::kStop, .word = "stop"},
+      {.action = MenuAction::kUsage, .word = "usage"},
+      {.action = MenuAction::kAgain, .word = "again"},
+  });
+  if (action == MenuAction::kBuild) return args();
+  const auto found =
+      std::ranges::find(kActionWords, action, &ActionWord::action);
+  if (found == kActionWords.end()) return std::nullopt;
+  return std::vector<std::string>{std::string(found->word)};
 }
 
 }  // namespace maestro

@@ -156,7 +156,24 @@ endif()
 # What talks to the terminal: the menu, and while the work runs the questions
 # and the spinner, each on a std::jthread of its own (the user, 2026-12-01:
 # waiting for an answer never freezes maestro).
-add_library(maestro_ui STATIC src/ui/menu.cpp src/ui/ui.cpp)
+# The windows (the user, 2026-12-06 and 2026-12-09: the AutorTodo.md's
+# interface; "uma janelinha mais interessante em que o log do build é a sua
+# parte da janela"): the Shell, its pages and layouts.
+add_library(
+  maestro_ui STATIC
+  src/ui/menu.cpp
+  src/ui/ui.cpp
+  src/ui/buildconfig.cpp
+  src/ui/custombuild.cpp
+  src/ui/keys.cpp
+  src/ui/listpage.cpp
+  src/ui/mainmenu.cpp
+  src/ui/modal.cpp
+  src/ui/page.cpp
+  src/ui/screenlayout.cpp
+  src/ui/screenlook.cpp
+  src/ui/scrollpage.cpp
+  src/ui/shell.cpp)
 target_link_libraries(maestro_ui PUBLIC maestro_core ftxui::screen ftxui::dom
   ftxui::component)
 target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
@@ -203,6 +220,7 @@ if(MAESTRO_TESTS)
     tests/test_linecolor.cpp
     tests/test_menu.cpp
     tests/test_messageline.cpp
+    tests/test_screenlook.cpp
     tests/test_onlineclock.cpp
     tests/test_options.cpp
     tests/test_project.cpp

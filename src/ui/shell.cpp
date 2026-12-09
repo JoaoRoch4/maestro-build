@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "shell.h"
+
+#include <PCH.h>
+
+#include "keys.h"
+#include "overloaded.h"
+
+namespace maestro {
+
+namespace {
+
+// The keys the Shell takes before any page sees them.
+static constexpr auto kShellKeys = std::to_array<Binding<ShellCommand>>({
+    {Key::kEscape, GoBack{}},
+    {Key::kCtrlC, AskExit{}},
+});
+
+// The second key after C-x, as Emacs binds them.
+static constexpr auto kChordKeys = std::to_array<Binding<ShellCommand>>({
+    {'o', OtherWindow{}},
+    {'k', CloseTab{}},
+    {Key::kRight, NextTab{}},
+    {Key::kLeft, PreviousTab{}},
+});
+
+// The keys a page left alone at its edge: they cross to the other window.
+static constexpr auto kEdgeKeys = std::to_array<Binding<ShellCommand>>({
+    {Key::kRight, FocusTabs{}},
+    {'d', FocusTabs{}},
+    {'D', FocusTabs{}},
+    {Key::kLeft, FocusMenu{}},
+    {'a', FocusMenu{}},
+    {'A', FocusMenu{}},
+});
+
+}  // namespace
+
+/**
+ * The one component the loop knows: every page's component is its child,
+ * so FTXUI's focus (each parent's ActiveChild()) follows the Shell's.
+ */
+class Shell::View : public ftxui::ComponentBase, public MaestroBase {
+ public:
+  explicit View(Shell& shell) : shell_(shell) {}
+
+  ftxui::Element OnRender() override { return shell_.render(); }
+  bool OnEvent(ftxui::Event event) override { return shell_.on_event(event); }
+  ftxui::Component ActiveChild() override {
+    Page* page = shell_.focused_page();
+    return page != nullptr ? page->component() : nullptr;
+  }
+  bool Focusable() const override { return true; }
+  // A click took the focus (TakeFocus()): the window it is in gets the keys.
+  void SetActiveChild(ftxui::ComponentBase* child) override {
+    shell_.focus_child(child);
+  }
+
+ private:
+  Shell& shell_;
+};
+
+ShellHooks ShellHooks::terminal() {
+  return ShellHooks{
+      .size = [] { return ftxui::Terminal::Size(); },
+      .now = [] { return std::chrono::steady_clock::now(); },
+      .build_running = [] { return false; },
+  };
+}
+
+Shell::Shell(ShellHooks hooks)
+    : hooks_(std::move(hooks)), view_(std::make_shared<View>(*this)) {}
+
+Shell::~Shell() {
+  // The pages go before the view: their components leave it first.
+  view_->DetachAllChildren();
+}
+
+// The pages.
+
+void Shell::set_menu(std::unique_ptr<ListPage> menu) {
+  view_->Add(menu->component());
+  menus_.insert(menus_.begin(), std::move(menu));
+}
+
+void Shell::push_menu(std::unique_ptr<ListPage> submenu) {
+  view_->Add(submenu->component());
+  menus_.push_back(std::move(submenu));
+  focus_ = Window::kMenu;
+}
+
+void Shell::open(std::unique_ptr<Page> tab) {
+  auto same = std::ranges::find_if(
+      tabs_, [&tab](const auto& open) { return open->id() == tab->id(); });
+  if (same != tabs_.end()) {
+    active_tab_ = static_cast<std::size_t>(same - tabs_.begin());
+  } else {
+    view_->Add(tab->component());
+    tabs_.push_back(std::move(tab));
+    active_tab_ = tabs_.size() - 1;
+  }
+  focus_ = Window::kTabs;
+}
+
+void Shell::show(std::unique_ptr<Modal> modal) {
+  view_->Add(modal->component());
+  modals_.push_back(std::move(modal));
+}
+
+void Shell::close_modal() {
+  if (modals_.empty()) return;
+  std::unique_ptr<Modal> top = std::move(modals_.back());
+  modals_.pop_back();
+  ftxui::Component component = top->component();
+  bury(std::move(component), std::move(top));
+}
+
+void Shell::close_tab() {
+  if (tabs_.empty() || !tabs_[active_tab_]->closable()) return;
+  std::unique_ptr<Page> tab = std::move(tabs_[active_tab_]);
+  tabs_.erase(tabs_.begin() + static_cast<std::ptrdiff_t>(active_tab_));
+  ftxui::Component component = tab->component();
+  bury(std::move(component), std::move(tab));
+  if (tabs_.empty()) {
+    active_tab_ = 0;
+    focus_ = Window::kMenu;
+    return;
+  }
+  active_tab_ = std::min(active_tab_, tabs_.size() - 1);
+}
+
+void Shell::pop_menu() {
+  // The main menu stays.
+  if (menus_.size() <= 1) return;
+  std::unique_ptr<ListPage> top = std::move(menus_.back());
+  menus_.pop_back();
+  ftxui::Component component = top->component();
+  bury(std::move(component), std::move(top));
+}
+
+void Shell::bury(ftxui::Component component, std::unique_ptr<Page> page) {
+  component->Detach();
+  graveyard_.push_back(std::move(page));
+}
+
+void Shell::settle() { graveyard_.clear(); }
+
+// What people and agents do.
+
+void Shell::apply(const ShellCommand& command) {
+  std::visit(Overloaded{
+                 [this](const GoBack&) { back(); },
+                 [this](const AskExit&) { ask_exit(); },
+                 [this](const OtherWindow&) {
+                   apply(focus_ == Window::kMenu ? ShellCommand{FocusTabs{}}
+                                                 : ShellCommand{FocusMenu{}});
+                 },
+                 [this](const CloseTab&) { close_tab(); },
+                 [this](const NextTab&) { step_tab(1); },
+                 [this](const PreviousTab&) { step_tab(-1); },
+                 [this](const FocusMenu&) { focus_ = Window::kMenu; },
+                 [this](const FocusTabs&) {
+                   if (!tabs_.empty()) focus_ = Window::kTabs;
+                 },
+             },
+             command);
+}
+
+void Shell::back() {
+  // One step, the nearest first: the modal on top, the submenu, the tab.
+  if (Modal* top = modal()) {
+    top->dismiss();
+    return;
+  }
+  if (menus_.size() > 1) {
+    pop_menu();
+    return;
+  }
+  focus_ = Window::kMenu;
+}
+
+void Shell::ask_exit() {
+  // Ctrl+C again on Exit's modal leaves it as it is.
+  if (Modal* top = modal(); top != nullptr && top->id() == "exit") return;
+  show(std::make_unique<ExitModal>(*this));
+}
+
+void Shell::step_tab(std::ptrdiff_t by) {
+  if (tabs_.empty()) return;
+  const auto count = static_cast<std::ptrdiff_t>(tabs_.size());
+  const std::ptrdiff_t at = static_cast<std::ptrdiff_t>(active_tab_) + by;
+  active_tab_ = static_cast<std::size_t>(((at % count) + count) % count);
+  focus_ = Window::kTabs;
+}
+
+void Shell::finish(MenuAction action) {
+  outcome_ = action;
+  done_ = true;
+  MutexLock lock(app_mutex_);
+  if (app_ != nullptr) app_->Exit();
+}
+
+void Shell::quit() { finish(MenuAction::kQuit); }
+
+// What they see.
+
+const ScreenLayout& Shell::layout() const {
+  return ScreenLayout::for_size(size());
+}
+
+Window Shell::focus() const {
+  return menu_focused() ? Window::kMenu : Window::kTabs;
+}
+
+bool Shell::menu_focused() const {
+  return focus_ == Window::kMenu || tabs_.empty();
+}
+
+Page* Shell::focused_page() {
+  if (Modal* top = modal()) return top;
+  if (!menu_focused()) return active_tab();
+  return menus_.empty() ? nullptr : &menu();
+}
+
+ListPage& Shell::menu() { return *menus_.back(); }
+
+Modal* Shell::modal() {
+  return modals_.empty() ? nullptr : modals_.back().get();
+}
+
+Page* Shell::active_tab() {
+  return tabs_.empty() ? nullptr : tabs_[active_tab_].get();
+}
+
+std::vector<Page*> Shell::tabs() {
+  std::vector<Page*> open;
+  for (const auto& tab : tabs_) open.push_back(tab.get());
+  return open;
+}
+
+// The loop.
+
+ftxui::Component Shell::root() { return view_; }
+
+std::optional<MenuAction> Shell::run(ftxui::App& app) {
+  if (done_) return outcome_;
+  {
+    MutexLock lock(app_mutex_);
+    app_ = &app;
+  }
+  app.Loop(root());
+  MutexLock lock(app_mutex_);
+  app_ = nullptr;
+  return outcome_;
+}
+
+void Shell::post(std::function<void()> task) {
+  {
+    MutexLock lock(app_mutex_);
+    if (app_ != nullptr) {
+      app_->Post(std::move(task));
+      return;
+    }
+  }
+  // No loop: the caller is the only thread here.
+  task();
+}
+
+// The View's.
+
+ftxui::Element Shell::render() {
+  const ScreenLayout& shape = layout();
+  Page* tab = active_tab();
+  ShellFrame frame{
+      .menu = menus_.empty() ? ftxui::text("") : menu().component()->Render(),
+      .menu_title = menus_.empty() ? std::string() : menu().title(),
+      .tab_bar = tab_bar(shape),
+      .tab = tab != nullptr
+                 ? tab->component()->Render()
+                 : ftxui::paragraph("No tab open: the menu opens them.") |
+                       ftxui::dim | ftxui::center,
+      .status = status_line(shape),
+      .menu_focused = menu_focused(),
+  };
+  ftxui::Element screen = shape.compose(std::move(frame));
+  if (Modal* top = modal()) {
+    screen = ftxui::dbox({
+        std::move(screen),
+        top->component()->Render() | ftxui::clear_under | ftxui::center,
+    });
+  }
+  return screen;
+}
+
+bool Shell::on_event(ftxui::Event event) {
+  // Whatever the last event closed has finished running.
+  settle();
+  if (event.is_mouse()) return on_mouse(event);
+
+  const std::optional<KeyPress> press = press_of(event);
+  if (press && chord_) {
+    // C-x's second key; an unbound one only ends the chord.
+    chord_ = false;
+    if (auto command = lookup(kChordKeys, *press)) apply(*command);
+    return true;
+  }
+  if (press && *press == KeyPress{Key::kCtrlX}) {
+    chord_ = true;
+    return true;
+  }
+  if (press) {
+    if (auto command = lookup(kShellKeys, *press)) {
+      apply(*command);
+      return true;
+    }
+  }
+
+  Page* page = focused_page();
+  if (page != nullptr && page->component()->OnEvent(event)) return true;
+  // Left alone at the page's edge: to the other window (not from a modal).
+  if (press && modal() == nullptr) {
+    if (auto command = lookup(kEdgeKeys, *press)) {
+      apply(*command);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool Shell::on_mouse(ftxui::Event event) {
+  if (Modal* top = modal()) return top->component()->OnEvent(event);
+
+  const ftxui::Mouse& mouse = event.mouse();
+  const bool pressed = mouse.button == ftxui::Mouse::Left &&
+                       mouse.motion == ftxui::Mouse::Pressed;
+  for (std::size_t i = 0; pressed && i < title_boxes_.size(); ++i) {
+    if (!title_boxes_[i].Contain(mouse.x, mouse.y)) continue;
+    const std::optional<std::size_t> target = title_targets_[i];
+    if (target) active_tab_ = *target;
+    focus_ = target ? Window::kTabs : Window::kMenu;
+    return true;
+  }
+
+  // The windows on the screen: both side by side, or the one shown.
+  const bool one_window = layout().menu_is_tab();
+  ftxui::Components shown;
+  if (!menus_.empty() && (!one_window || menu_focused())) {
+    shown.push_back(menu().component());
+  }
+  if (Page* tab = active_tab(); tab && (!one_window || !menu_focused())) {
+    shown.push_back(tab->component());
+  }
+  return std::ranges::any_of(shown, [&event](const ftxui::Component& window) {
+    return window->OnEvent(event);
+  });
+}
+
+void Shell::focus_child(const ftxui::ComponentBase* child) {
+  if (!menus_.empty() && menu().component().get() == child) {
+    focus_ = Window::kMenu;
+    return;
+  }
+  for (std::size_t i = 0; i < tabs_.size(); ++i) {
+    if (tabs_[i]->component().get() != child) continue;
+    active_tab_ = i;
+    focus_ = Window::kTabs;
+    return;
+  }
+}
+
+ftxui::Element Shell::tab_bar(const ScreenLayout& layout) {
+  title_targets_.clear();
+  std::vector<std::string> titles;
+  if (layout.menu_is_tab()) {
+    title_targets_.emplace_back(std::nullopt);
+    titles.emplace_back("Menu");
+  }
+  for (std::size_t i = 0; i < tabs_.size(); ++i) {
+    title_targets_.emplace_back(i);
+    titles.push_back(tabs_[i]->title());
+  }
+  // The boxes are filled as the frame is drawn (reflect): sized first, so
+  // none moves while it draws.
+  title_boxes_.assign(titles.size(), ftxui::Box{});
+
+  ftxui::Elements cells;
+  for (std::size_t i = 0; i < titles.size(); ++i) {
+    const std::optional<std::size_t> target = title_targets_[i];
+    const bool active =
+        target ? *target == active_tab_ && !tabs_.empty() : menu_focused();
+    const bool keyed = target ? !menu_focused() : menu_focused();
+    ftxui::Element cell = ftxui::text(" " + titles[i] + " ");
+    cell = active && keyed ? cell | ftxui::bold | ftxui::inverted
+           : active        ? cell | ftxui::bold
+                           : cell | ftxui::dim;
+    cells.push_back(cell | ftxui::reflect(title_boxes_[i]));
+  }
+  if (cells.empty()) cells.push_back(ftxui::text(" no tab open ") | ftxui::dim);
+  return ftxui::hbox(std::move(cells));
+}
+
+ftxui::Element Shell::status_line(const ScreenLayout& layout) const {
+  if (chord_) {
+    return ftxui::text("C-x-  o other window · k close tab · ←→ tabs") |
+           ftxui::bold;
+  }
+  return ftxui::text(layout.menu_is_tab()
+                         ? "Esc back · C-c exit · C-x o/k/←→"
+                         : "Esc back · Ctrl+C exit · C-x o other window · "
+                           "C-x k close tab · C-x ←→ tabs") |
+         ftxui::dim;
+}
+
+}  // namespace maestro

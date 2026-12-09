@@ -23,7 +23,7 @@ struct MenuEntry {
 };
 
 /** The actions besides building, each a button that runs at once. */
-enum class MenuAction { kBuild, kTail, kStop, kUsage, kQuit };
+enum class MenuAction { kBuild, kTail, kStop, kUsage, kAgain, kQuit };
 
 class MenuModel : public MaestroBase {
  public:
@@ -43,6 +43,12 @@ class MenuModel : public MaestroBase {
   /** Turns entry i on or off. */
   void toggle(std::size_t index);
 
+  /** Every entry as options set it; what they don't name, cleared. */
+  void apply(const Options& options);
+
+  /** Whether maestro runs on a PC (its options differ). */
+  [[nodiscard]] bool on_pc() const { return on_pc_; }
+
   /**
    * The options as the entries set them (a value with blanks around is
    * trimmed).
@@ -60,7 +66,8 @@ class MenuModel : public MaestroBase {
 
   /**
    * The arguments an action runs with: the entries' for kBuild, the
-   * action's word for the others (nullopt for kQuit).
+   * action's word for the others (kAgain's is `again`: the last build's
+   * words), nullopt for kQuit.
    */
   std::optional<std::vector<std::string>> args_for(MenuAction action) const;
 

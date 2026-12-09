@@ -11,9 +11,10 @@ namespace {
 using ftxui::Component;
 using ftxui::Element;
 
-// One option's row: a checkbox, or its label and a field for its value.
-Component entry_row(MenuModel& model, std::size_t index,
-                    std::shared_ptr<bool[]> shown) {
+}  // namespace
+
+Component menu_entry_row(MenuModel& model, std::size_t index,
+                         std::shared_ptr<bool[]> shown) {
   MenuEntry& entry = model.entries()[index];
   if (entry.spec->takes_value) {
     ftxui::InputOption option = ftxui::InputOption::Default();
@@ -40,8 +41,6 @@ Component entry_row(MenuModel& model, std::size_t index,
   return ftxui::Checkbox(option);
 }
 
-}  // namespace
-
 std::optional<MenuAction> run_menu(
     MenuModel& model, const std::function<void(ftxui::App*)>& attach) {
   auto app = ftxui::App::Fullscreen();
@@ -58,7 +57,7 @@ std::optional<MenuAction> run_menu(
   auto shown = std::make_shared<bool[]>(count);
   ftxui::Components rows;
   for (std::size_t i = 0; i < count; ++i) {
-    rows.push_back(entry_row(model, i, shown));
+    rows.push_back(menu_entry_row(model, i, shown));
   }
   Component entries = ftxui::Container::Vertical(rows);
 

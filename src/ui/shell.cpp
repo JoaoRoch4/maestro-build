@@ -195,6 +195,18 @@ void Shell::step_tab(std::ptrdiff_t by) {
 }
 
 void Shell::finish(MenuAction action) {
+  // The menu's actions start another run or take the terminal (Build,
+  // Again, Tail, Stop, Usage): while the build's window builds, they wait,
+  // and the window's own buttons say what can be done meanwhile. Exit's OK
+  // (kQuit) stops the build, as its modal says.
+  if (action != MenuAction::kQuit && build_running()) {
+    show(std::make_unique<MessageModal>(
+        *this, "build-running", "A build runs",
+        std::vector<std::string>{
+            "The build's window has Stop, Pause and Background.",
+            "Background gives the terminal back; the build goes on."}));
+    return;
+  }
   outcome_ = action;
   done_ = true;
   MutexLock lock(app_mutex_);
@@ -265,6 +277,15 @@ void Shell::post(std::function<void()> task) {
   }
   // No loop: the caller is the only thread here.
   task();
+}
+
+bool Shell::wake(std::function<void()> task) {
+  MutexLock lock(app_mutex_);
+  if (app_ == nullptr) return false;
+  app_->Post(std::move(task));
+  // A task alone may not draw a frame; an event does.
+  app_->PostEvent(ftxui::Event::Custom);
+  return true;
 }
 
 // The View's.

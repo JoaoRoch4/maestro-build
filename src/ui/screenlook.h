@@ -34,6 +34,10 @@ class ScreenLook : public Palette {
   static ftxui::Element line(const LinePieces& pieces, LineColor::Kind kind,
                              std::int64_t seconds, std::size_t columns);
 
+  /** line()'s rows, one element each: a window that scrolls takes them. */
+  static ftxui::Elements rows(const LinePieces& pieces, LineColor::Kind kind,
+                              std::int64_t seconds, std::size_t columns);
+
   /** A window's border: the one with the keys in the bright tone. */
   static ftxui::Decorator frame(bool focused);
 

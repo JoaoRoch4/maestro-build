@@ -35,8 +35,46 @@ class Front : public MaestroBase {
         std::filesystem::path maestro, PhoneAccess access,
         std::string_view system);
 
+  /** A worker started: its pid, the log it writes, where its lines start. */
+  struct Started {
+    pid_t worker = 0;
+    std::filesystem::path log;
+    std::uintmax_t offset = 0;
+  };
+
   /** The run; its exit code (the worker's, when it was followed). */
   int launch(std::ostream& terminal);
+
+  /**
+   * launch()'s first half: the log, prepare() and the worker started; the
+   * error is the exit code, its line said to terminal.
+   */
+  [[nodiscard]] std::expected<Started, int> start(std::ostream& terminal);
+  /**
+   * Resume (the user, 2026-12-09: "o pausar podia ser ele guarda o que já
+   * foi compilado e depois volta usando o cache que já foi criado"): the
+   * same worker again, on the paused run's log (it appends, its hours
+   * counted from the run's start), without prepare(): ninja, ccache and
+   * vcpkg take it from what the paused one built. paused must have ended.
+   */
+  [[nodiscard]] std::expected<Started, std::string> restart(
+      const Started& paused);
+  /**
+   * launch()'s second half, once the worker was followed: code is its exit
+   * (nullopt: left running, 130); the run's exit code, after --log's app
+   * log.
+   */
+  int after(std::optional<int> code, const Started& started,
+            std::ostream& terminal);
+  /** Whether worker ended, and its code (reaped then: asked once). */
+  [[nodiscard]] std::optional<int> exited(pid_t worker) {
+    return runner_.exited(worker);
+  }
+  /**
+   * Stops the run writing log: its pid file waited for (up to 10 s), then
+   * its group (Runs::stop_worker()); whether it was found.
+   */
+  static bool stop(const std::filesystem::path& log);
 
   /**
    * What must happen here before the worker, its lines to out: pyright,
@@ -56,6 +94,9 @@ class Front : public MaestroBase {
   std::filesystem::path log_path(std::time_t now) const;
 
  private:
+  // The worker's command for options, writing log.
+  std::vector<std::string> worker_command(const std::filesystem::path& log,
+                                          const Options& options) const;
   // `maestro step <args…>`.
   std::vector<std::string> step_command(std::vector<std::string> args) const;
   // The run's log from offset until the worker ends: its exit code, or

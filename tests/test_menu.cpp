@@ -122,7 +122,8 @@ TEST_CASE("the entries set again from other options (Custom Build)", "[menu]") {
   MenuModel model(parsed({"max"}), /*on_pc=*/true);
   CHECK(model.on_pc());
   model.apply(parsed({"debuggable", "jobs", "2"}));
-  CHECK(model.args() == std::vector<std::string>{"debuggable", "jobs", "2"});
+  // The words come in the menu's order, not in the order they were given.
+  CHECK(model.args() == std::vector<std::string>{"jobs", "2", "debuggable"});
   // What isn't in them is cleared.
   CHECK_FALSE(model.entries()[index_of(model, "max-optimization")].checked);
 }

@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "messageline.h"
+#include "overloaded.h"
 
 namespace maestro {
 
@@ -543,21 +544,65 @@ void BuildView::leave(std::ostream& out) {
   out.flush();
 }
 
-void BuildView::finish(std::ostream& out, std::int64_t total) {
-  const std::size_t width = refit(out);
+std::size_t BuildView::close_run(std::int64_t total) {
   elapsed_ = std::max(elapsed_, total);
   account(elapsed_);
-  take_live(out);
-  std::size_t added = 0;
-  if (open_) {
-    // The last message ends with the run: its hour then is its own and the
-    // time it took.
-    const std::int64_t took = std::max<std::int64_t>(0, elapsed_ - open_->at);
-    const std::int64_t end = open_->clock + took;
-    added = std::min(
-        end_open(elapsed_, end, days_after(open_->date, end / kSecondsInDay)),
-        shown_.size());
+  if (!open_) return 0;
+  // The last message ends with the run: its hour then is its own and the
+  // time it took.
+  const std::int64_t took = std::max<std::int64_t>(0, elapsed_ - open_->at);
+  const std::int64_t end = open_->clock + took;
+  return std::min(
+      end_open(elapsed_, end, days_after(open_->date, end / kSecondsInDay)),
+      shown_.size());
+}
+
+void BuildView::read(std::string_view raw) {
+  // The entries the line added are entries() now.
+  static_cast<void>(take(raw));
+}
+
+void BuildView::advance(std::int64_t elapsed) {
+  elapsed_ = std::max(elapsed_, elapsed);
+  ++frame_;
+}
+
+void BuildView::close(std::int64_t total) {
+  // The message it ended is entries() now.
+  static_cast<void>(close_run(total));
+}
+
+std::vector<BuildView::Entry> BuildView::entries() const {
+  std::vector<Entry> all;
+  all.reserve(shown_.size() + 1);
+  for (const Shown& shown : shown_) {
+    all.push_back(std::visit(
+        Overloaded{
+            [](const Done& done) {
+              return Entry{.pieces = text_of(done),
+                           .kind = done.message.kind,
+                           .seconds = done.took};
+            },
+            [](const Blank& blank) { return Entry{.pieces = text_of(blank)}; },
+        },
+        shown));
   }
+  if (open_) {
+    const std::int64_t running =
+        std::max<std::int64_t>(0, elapsed_ - open_->at);
+    all.push_back(Entry{
+        .pieces = open_text(
+            *open_, kSpinnerFrames[frame_ % kSpinnerFrames.size()], running),
+        .kind = open_->kind,
+        .seconds = running});
+  }
+  return all;
+}
+
+void BuildView::finish(std::ostream& out, std::int64_t total) {
+  const std::size_t width = refit(out);
+  take_live(out);
+  const std::size_t added = close_run(total);
   for (std::size_t at = shown_.size() - added; at < shown_.size(); ++at) {
     std::visit([&](const auto& it) { put(out, it, width); }, shown_[at]);
   }

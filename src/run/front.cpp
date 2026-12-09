@@ -85,12 +85,17 @@ std::vector<std::string> Front::step_command(
 }
 
 std::vector<std::string> Front::worker_command(const fs::path& log) const {
+  return worker_command(log, options_);
+}
+
+std::vector<std::string> Front::worker_command(const fs::path& log,
+                                               const Options& options) const {
   // The whole run in native Termux: no `native` round trip per command.
   std::vector<std::string> argv;
   if (access_.through_native) argv.emplace_back("native");
   argv.push_back(maestro_.string());
   argv.insert(argv.end(), {"step", "worker"});
-  for (std::string& word : worker_args(options_)) {
+  for (std::string& word : worker_args(options)) {
     argv.push_back(std::move(word));
   }
   argv.insert(argv.end(), {"--native-rerun", "--run-log", log.string()});
@@ -152,16 +157,27 @@ std::expected<void, std::string> Front::prepare(std::ostream& out) {
 }
 
 int Front::launch(std::ostream& terminal) {
+  const std::expected<Started, int> started = start(terminal);
+  if (!started) return started.error();
+  if (options_.has("background")) {
+    terminal << std::format(
+        "running in the background: maestro tail follows it; {}\n", kStopHint);
+    return 0;
+  }
+  return after(follow(started->worker, started->log, started->offset, terminal),
+               *started, terminal);
+}
+
+std::expected<Front::Started, int> Front::start(std::ostream& terminal) {
   const std::time_t now = std::time(nullptr);
   const fs::path log = log_path(now);
   std::error_code error;
   if (log.has_parent_path()) fs::create_directories(log.parent_path(), error);
-  std::optional<std::string> prepared_error;
   {
     std::ofstream file(log, std::ios::trunc);
     if (!file) {
       terminal << std::format("maestro: can't write {}\n", log.string());
-      return 1;
+      return std::unexpected(1);
     }
     RunLog::prune(Runs::kLogs);
     StampedBuf stamped({&terminal, &file}, RunLog::start_of(log).value_or(now));
@@ -170,25 +186,49 @@ int Front::launch(std::ostream& terminal) {
     out.flush();
     if (auto prepared = prepare(out); !prepared) {
       out << std::format("\nmaestro: {}\n", prepared.error());
-      return 1;
+      return std::unexpected(1);
     }
   }
   const std::uintmax_t offset = fs::file_size(log, error);
   auto worker = runner_.start(worker_command(log));
   if (!worker) {
     terminal << std::format("maestro: {}\n", worker.error());
-    return 1;
+    return std::unexpected(1);
   }
-  if (options_.has("background")) {
-    terminal << std::format(
-        "running in the background: maestro tail follows it; {}\n", kStopHint);
-    return 0;
+  return Started{.worker = *worker, .log = log, .offset = offset};
+}
+
+std::expected<Front::Started, std::string> Front::restart(
+    const Started& paused) {
+  const std::time_t now = std::time(nullptr);
+  {
+    std::ofstream file(paused.log, std::ios::app);
+    if (!file) return std::unexpected("can't write " + paused.log.string());
+    StampedBuf stamped({&file}, RunLog::start_of(paused.log).value_or(now));
+    std::ostream out(&stamped);
+    out << "maestro: resumed: the same build, on what it built so far\n";
+    out.flush();
   }
-  const std::optional<int> code = follow(*worker, log, offset, terminal);
+  // What would undo the pause's point, or ask the phone again: --clean
+  // would delete what it built, --free-memory close the user's apps again.
+  static constexpr auto kNotAgain =
+      std::to_array<std::string_view>({"clean", "free-memory"});
+  Options resumed = options_;
+  for (const std::string_view name : kNotAgain) resumed.set(name, false);
+  std::error_code error;
+  const std::uintmax_t offset = fs::file_size(paused.log, error);
+  auto worker = runner_.start(worker_command(paused.log, resumed));
+  if (!worker) return std::unexpected(worker.error());
+  return Started{.worker = *worker, .log = paused.log, .offset = offset};
+}
+
+int Front::after(std::optional<int> code, const Started& started,
+                 std::ostream& terminal) {
   if (!code) return 130;
-  if (*code != 0 && fs::file_size(log, error) <= offset) {
+  std::error_code error;
+  if (*code != 0 && fs::file_size(started.log, error) <= started.offset) {
     std::string command;
-    for (const std::string& arg : worker_command(log)) {
+    for (const std::string& arg : worker_command(started.log)) {
       command += (command.empty() ? "" : " ") + arg;
     }
     terminal << std::format(
@@ -201,6 +241,8 @@ int Front::launch(std::ostream& terminal) {
   }
   return *code;
 }
+
+bool Front::stop(const fs::path& log) { return stop_run(log); }
 
 std::optional<int> Front::follow(pid_t worker, const fs::path& log,
                                  std::uintmax_t offset,

@@ -96,7 +96,7 @@ struct MainMenu::Row {
   std::string_view label;
   ItemKind kind;
   std::string_view later;
-  std::span<const MenuChoice> choices;
+  std::span<const MenuChoice> choices = {};
   void (*press)(MainMenu&) = nullptr;
 };
 

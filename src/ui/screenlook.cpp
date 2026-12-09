@@ -38,6 +38,12 @@ ftxui::Color ScreenLook::color(Rgb rgb) {
 
 ftxui::Element ScreenLook::line(const LinePieces& pieces, LineColor::Kind kind,
                                 std::int64_t seconds, std::size_t columns) {
+  return ftxui::vbox(rows(pieces, kind, seconds, columns));
+}
+
+ftxui::Elements ScreenLook::rows(const LinePieces& pieces,
+                                 LineColor::Kind kind, std::int64_t seconds,
+                                 std::size_t columns) {
   const std::optional<Rgb> background = heat(seconds);
   const bool light = background && Palette::light(*background);
   ftxui::Elements rows;
@@ -55,7 +61,7 @@ ftxui::Element ScreenLook::line(const LinePieces& pieces, LineColor::Kind kind,
     if (background) shown |= ftxui::bgcolor(color(*background));
     rows.push_back(std::move(shown));
   }
-  return ftxui::vbox(std::move(rows));
+  return rows;
 }
 
 ftxui::Decorator ScreenLook::frame(bool focused) {

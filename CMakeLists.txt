@@ -164,6 +164,7 @@ add_library(
   src/ui/menu.cpp
   src/ui/ui.cpp
   src/ui/buildconfig.cpp
+  src/ui/buildpage.cpp
   src/ui/custombuild.cpp
   src/ui/keys.cpp
   src/ui/listpage.cpp
@@ -182,8 +183,9 @@ target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
 # one instance of Maestro and one call (the user, 2026-12-01); every class is
 # under the empty MaestroBase (src/core/maestrobase.h), as the app's are under
 # AppBase.
-add_library(maestro_app STATIC src/app/maestro.cpp src/app/queries.cpp
-                               src/app/session.cpp src/app/testrun.cpp)
+add_library(maestro_app STATIC src/app/buildwindow.cpp src/app/maestro.cpp
+                               src/app/queries.cpp src/app/session.cpp
+                               src/app/testrun.cpp)
 target_link_libraries(maestro_app PUBLIC maestro_ui)
 target_precompile_headers(maestro_app REUSE_FROM maestro_core)
 
@@ -214,6 +216,7 @@ if(MAESTRO_TESTS)
     tests/test_attributes.cpp
     tests/test_buildcleanup.cpp
     tests/test_buildlayout.cpp
+    tests/test_buildpage.cpp
     tests/test_buildview.cpp
     tests/test_kotlindaemons.cpp
     tests/test_libraries.cpp

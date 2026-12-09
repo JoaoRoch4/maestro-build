@@ -8,6 +8,7 @@
 #include "buildcleanup.h"
 #include "buildlayout.h"
 #include "buildview.h"
+#include "buildwindow.h"
 #include "cloudstep.h"
 #include "cmakestep.h"
 #include "codeindexstep.h"
@@ -120,9 +121,20 @@ int Session::run_line(std::vector<std::string> args) {
   auto line = parse_line(args);
   if (!line) return fail(line.error());
   for (const Command& command : *line) {
-    if (const int code = run(command); code != 0) return code;
+    const int code = run(command);
+    // Chosen in the build's window after the run, even one that failed
+    // (Retry).
+    if (next_) return run_next();
+    if (code != 0) return code;
   }
   return 0;
+}
+
+int Session::run_next() {
+  std::vector<std::string> words = *std::exchange(next_, std::nullopt);
+  // Build with nothing set: the plain build, as from the menu.
+  if (words.empty()) return run(Build{});
+  return run_line(std::move(words));
 }
 
 int Session::run(const Command& command) {
@@ -718,9 +730,11 @@ void Session::record(const fs::path& project,
   }
 }
 
-int Session::front(const Options& options) const {
+int Session::front(const Options& options) {
   const bool on_pc = host_.on_pc();
-  Front front(runner_, options, targets_for(options, on_pc), self_path(),
+  std::vector<Target> targets = targets_for(options, on_pc);
+  const std::string preset = targets.front().preset;
+  Front front(runner_, options, std::move(targets), self_path(),
               phone_access(on_pc), on_pc ? "Linux" : "Termux");
   // Before, what an earlier build left; after, this one's, unless its worker
   // still builds (Ctrl+C twice leaves it running): its Gradle client keeps
@@ -728,11 +742,31 @@ int Session::front(const Options& options) const {
   stop_idle_kotlin();
   // The run owns the terminal while it is followed (its lines and Ctrl+C).
   ui_.hand_over();
-  const int code = front.launch(std::cout);
+  // On a terminal, the build's window (the user, 2026-12-09: "o que é mais
+  // essencial que eu quero é que o build não trave o terminal inteiro");
+  // elsewhere (an agent through `native`, a pipe, --background), the lines
+  // as they come.
+  const bool windowed =
+      LineColor::wanted() && ui_.interactive() && !options.has("background");
+  const int code =
+      windowed ? in_window(front, options, preset) : front.launch(std::cout);
   std::cout.flush();
   ui_.take_back();
   stop_idle_kotlin();
   return code;
+}
+
+int Session::in_window(Front& front, const Options& options,
+                       std::string preset) {
+  const std::expected<Front::Started, int> started = front.start(std::cout);
+  if (!started) return started.error();
+  MenuModel model(options, host_.on_pc());
+  BuildWindow window(front, model, std::move(preset));
+  const std::optional<int> code = window.run(*started, std::cout);
+  if (const std::optional<MenuAction> action = window.next()) {
+    next_ = model.args_for(*action);
+  }
+  return front.after(code, *started, std::cout);
 }
 
 int Session::worker(const std::vector<std::string>& args) {

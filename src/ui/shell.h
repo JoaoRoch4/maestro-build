@@ -147,6 +147,14 @@ class Shell : public MaestroBase {
    * doesn't (the tests, an agent's view of a shell not shown).
    */
   void post(std::function<void()> task) MAESTRO_EXCLUDES(app_mutex_);
+  /**
+   * From another thread: task on the UI thread, then a frame drawn, while
+   * the loop runs; false, task dropped, when it doesn't (before run(), or
+   * after it). Unlike post(), never runs task on the caller's thread: what
+   * task would take stays with the caller (BuildWindow's inbox) for the
+   * next one, or for the UI thread once the loop has ended.
+   */
+  bool wake(std::function<void()> task) MAESTRO_EXCLUDES(app_mutex_);
 
  private:
   class View;

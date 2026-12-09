@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#ifndef MAESTRO_BUILDWINDOW_H
+#define MAESTRO_BUILDWINDOW_H
+
+#include <PCH.h>
+
+#include "attributes.h"
+#include "buildpage.h"
+#include "front.h"
+#include "menu_model.h"
+#include "shell.h"
+
+namespace maestro {
+
+/**
+ * The run in the app's windows (the user, 2026-12-09: "o que é mais
+ * essencial que eu quero é que o build não trave o terminal inteiro", "tipo
+ * o nvtop que janelas internas para os gráficos que não consomem o
+ * terminal", "e o emacs mesmo que é praticamente uma interface gráfica
+ * completa dentro do terminal"): the Shell full screen, the main menu in its
+ * window and the build in a tab (BuildPage), while the worker builds in its
+ * own process ("jogar toda essa parte de build em si para outro processo e
+ * aí o processo atual só [cuida da] interface e captura o log que o outro
+ * processo gera": it already was, since the Front).
+ *
+ * Two threads: the loop's (the Shell and its pages) and a reader
+ * (std::jthread) that reads the log, sees the worker end and does what the
+ * buttons ask: stopping a run waits for its pid file (up to 10 s), which
+ * the screen must never wait for. The reader never touches a page: what it
+ * finds waits in the inbox, which the loop's thread empties onto the page
+ * (Shell::wake()), so nothing is lost before the loop starts or after it
+ * ends.
+ */
+class BuildWindow : public BuildControls {
+ public:
+  /** The run front started (its title preset), the menu's model. */
+  BuildWindow(Front& front, MenuModel& model, std::string preset);
+  ~BuildWindow() override;
+  BuildWindow(const BuildWindow&) = delete;
+  BuildWindow& operator=(const BuildWindow&) = delete;
+
+  /**
+   * The windows until the user leaves them, over the worker started: its
+   * exit code (130 for a run paused and not resumed); nullopt when it was
+   * left running (Background). The run's summary goes to terminal after,
+   * when the screen is the terminal's again.
+   */
+  std::optional<int> run(const Front::Started& started, std::ostream& terminal);
+
+  /**
+   * What the main menu chose once the run had ended (Build, Again, Tail…:
+   * while it builds, the menu's actions wait); nullopt for Exit, Background
+   * or Close. The Session runs it next.
+   */
+  [[nodiscard]] std::optional<MenuAction> next() const;
+
+  void stop() override;
+  void pause() override;
+  void resume() override;
+  void background() override;
+
+ private:
+  /** What a button asked the reader to do. */
+  enum class Request { kNone, kStop, kPause, kResume };
+
+  /** What the reader found that the page hasn't shown yet. */
+  struct Inbox {
+    std::vector<std::string> lines;
+    std::int64_t elapsed = 0;
+    /** The run ended (not paused): its seconds and its code. */
+    std::optional<std::pair<std::int64_t, int>> ended;
+  };
+
+  // The reader's loop, until stop is requested.
+  void read(const std::stop_token& stop) MAESTRO_EXCLUDES(mutex_);
+  // A request taken by the reader, on the run now.
+  void act(Request request) MAESTRO_EXCLUDES(mutex_);
+  // Stop and Pause: the worker ended, pausing or not (reader).
+  void end_worker(bool pausing) MAESTRO_EXCLUDES(mutex_);
+  // Resume: the paused worker gone, the same build again (reader).
+  void restart() MAESTRO_EXCLUDES(mutex_);
+  // A request for the reader.
+  void ask(Request request) MAESTRO_EXCLUDES(mutex_);
+  // The inbox onto the page (the loop's thread, or after it).
+  void drain() MAESTRO_EXCLUDES(mutex_);
+  // The run's seconds so far.
+  [[nodiscard]] std::int64_t elapsed() const;
+
+  Front& front_;
+  MenuModel& model_;
+  std::string preset_;
+  Shell shell_;
+  // The build's tab: the Shell owns it; it can't be closed while it runs.
+  BuildPage* page_ = nullptr;
+  // Background, or the run's Close: the worker goes on (UI thread only).
+  bool left_ = false;
+  // When the run began (its log's name): set before the reader starts.
+  std::time_t start_ = 0;
+
+  Mutex mutex_;
+  // The run as it started: Resume starts the same one on its log.
+  std::optional<Front::Started> first_ MAESTRO_GUARDED_BY(mutex_);
+  // The worker now (Resume starts another); none once it ended.
+  std::optional<Front::Started> run_ MAESTRO_GUARDED_BY(mutex_);
+  // The worker's code, once it ended and wasn't paused.
+  std::optional<int> code_ MAESTRO_GUARDED_BY(mutex_);
+  Request request_ MAESTRO_GUARDED_BY(mutex_) = Request::kNone;
+  bool paused_ MAESTRO_GUARDED_BY(mutex_) = false;
+  Inbox inbox_ MAESTRO_GUARDED_BY(mutex_);
+};
+
+}  // namespace maestro
+
+#endif  // MAESTRO_BUILDWINDOW_H

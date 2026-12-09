@@ -113,6 +113,31 @@ class BuildView : public MaestroBase {
    */
   void finish(std::ostream& out, std::int64_t total);
 
+  /**
+   * A message as a window draws it (BuildPage): its pieces, its kind, and
+   * how long it took or has been running.
+   */
+  struct Entry {
+    LinePieces pieces;                              /**< What it shows. */
+    LineColor::Kind kind = LineColor::Kind::kPlain; /**< Its weight. */
+    std::int64_t seconds = 0; /**< Its time: the background's. */
+  };
+
+  /** A line of the log taken in, nothing drawn: a window draws entries(). */
+  void read(std::string_view raw);
+  /**
+   * The run's time now, nothing drawn: the open message's stopwatch at it,
+   * the spinner a step on.
+   */
+  void advance(std::int64_t elapsed);
+  /** The run ended after total seconds, nothing drawn: the last message done.
+   */
+  void close(std::int64_t total);
+  /** The messages kept, oldest first; the open one last, its spinner on. */
+  [[nodiscard]] std::vector<Entry> entries() const;
+  /** The run's time as the last tick or line said it. */
+  [[nodiscard]] std::int64_t elapsed() const { return elapsed_; }
+
   /** The floor's text at elapsed seconds, width wide at most. */
   [[nodiscard]] std::string floor(std::int64_t elapsed) const;
 
@@ -153,6 +178,8 @@ class BuildView : public MaestroBase {
   // The line taken as the next message, or a blank: the message before it
   // ends, and what ended goes to shown_. How many entries shown_ got.
   std::size_t take(std::string_view raw);
+  // The run ended after total: the open message done; the entries added.
+  std::size_t close_run(std::int64_t total);
 
   // The message before ends at at, clock, date, with the blanks that
   // waited.

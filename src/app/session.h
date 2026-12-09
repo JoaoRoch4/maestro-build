@@ -97,7 +97,13 @@ class Session : public Reporter {
   // The run (Front: the worker in a session of its own, its log
   // followed), with Kotlin's idle compile daemons stopped before and after
   // (KotlinDaemons).
-  int front(const Options& options) const;
+  int front(const Options& options);
+  // The run in the build's window (BuildWindow), on a terminal: the worker
+  // started, the window until it is left, then the run's end as launch().
+  int in_window(Front& front, const Options& options, std::string preset);
+  // What the build's window's menu chose after the run: its words (empty:
+  // the plain build).
+  int run_next();
   // `maestro step worker <the build's options> --native-rerun --run-log
   // <log>`: the run itself (run_worker()), in the folder the front ran it
   // in, which is the project.
@@ -114,6 +120,9 @@ class Session : public Reporter {
   Ui& ui_;
   Runner& runner_;
   std::filesystem::path start_;
+  // The words the build's window's menu chose once the run had ended
+  // (Build again, Tail…): run_line() runs them after the line's command.
+  std::optional<std::vector<std::string>> next_;
 };
 
 }  // namespace maestro

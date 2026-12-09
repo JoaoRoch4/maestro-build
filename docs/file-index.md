@@ -99,10 +99,14 @@ The C++ sources, one .h/.cpp pair per class, in folders by role (each folder an 
 - `src/tls_align.cpp`
 
 ## src/app/
-The program: Maestro (main.cpp's instance), the command line (Commands, Options), the Session that runs the user's words, the Queries for other programs, the Reporter's refusals; maestro test (TestRun), maestro self (SelfBuild) and maestro mcp (McpServer).
+The program: Maestro (main.cpp's instance), the command line (Commands, Options), the Session that runs the user's words, the Queries for other programs, the Reporter's refusals; maestro test (TestRun), maestro self (SelfBuild) and maestro mcp (McpServer); the build's window over a running worker (BuildWindow) and maestro doxy, maestro as the host of the project's Doxygen HTML (DoxyHost).
 
+- `src/app/buildwindow.cpp`
+- `src/app/buildwindow.h`
 - `src/app/commands.cpp`
 - `src/app/commands.h`
+- `src/app/doxyhost.cpp`
+- `src/app/doxyhost.h`
 - `src/app/maestro.cpp`
 - `src/app/maestro.h`
 - `src/app/mcp.cpp`
@@ -138,9 +142,10 @@ What everything uses: MaestroBase, clang's attributes (Mutex, MutexLock, MAESTRO
 - `src/core/host.h`
 - `src/core/jobs.cpp`
 - `src/core/jobs.h`
+- `src/core/maestrobase.h`
 - `src/core/onlineclock.cpp`
 - `src/core/onlineclock.h`
-- `src/core/maestrobase.h`
+- `src/core/overloaded.h`
 - `src/core/process.cpp`
 - `src/core/process.h`
 - `src/core/settings.cpp`
@@ -224,18 +229,44 @@ tsc's output, which the phone runs.
 - `src/ts/dist/exit.mjs`
 
 ## src/ui/
-The terminal: the FTXUI menu and its model without a terminal (MenuModel), the TerminalUi (questions and spinner, each on a jthread), the run's view (BuildView) and its colors (LineColor).
+The terminal: the FTXUI menu and its model without a terminal (MenuModel), the TerminalUi (questions and spinner, each on a jthread), the run's view (BuildView) and its colors (LineColor, the Palette's data drawn by MessageLine on the terminal and by ScreenLook in FTXUI, in 24-bit color); the windows and tabs as Emacs keeps them (Shell, Page, ListPage, Modal, ScreenLayout, MainMenu and its pages) and the build's tab (BuildPage: Stop, Pause, Lock, Background).
 
+- `src/ui/buildconfig.cpp`
+- `src/ui/buildconfig.h`
+- `src/ui/buildpage.cpp`
+- `src/ui/buildpage.h`
 - `src/ui/buildview.cpp`
 - `src/ui/buildview.h`
+- `src/ui/custombuild.cpp`
+- `src/ui/custombuild.h`
+- `src/ui/docscontrol.h`
+- `src/ui/keys.cpp`
+- `src/ui/keys.h`
 - `src/ui/linecolor.cpp`
 - `src/ui/linecolor.h`
-- `src/ui/messageline.cpp`
-- `src/ui/messageline.h`
+- `src/ui/listpage.cpp`
+- `src/ui/listpage.h`
+- `src/ui/mainmenu.cpp`
+- `src/ui/mainmenu.h`
 - `src/ui/menu.cpp`
 - `src/ui/menu.h`
 - `src/ui/menu_model.cpp`
 - `src/ui/menu_model.h`
+- `src/ui/messageline.cpp`
+- `src/ui/messageline.h`
+- `src/ui/modal.cpp`
+- `src/ui/modal.h`
+- `src/ui/page.cpp`
+- `src/ui/page.h`
+- `src/ui/palette.h`
+- `src/ui/screenlayout.cpp`
+- `src/ui/screenlayout.h`
+- `src/ui/screenlook.cpp`
+- `src/ui/screenlook.h`
+- `src/ui/scrollpage.cpp`
+- `src/ui/scrollpage.h`
+- `src/ui/shell.cpp`
+- `src/ui/shell.h`
 - `src/ui/ui.cpp`
 - `src/ui/ui.h`
 
@@ -248,6 +279,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_cmakestep.cpp`
 - `tests/gtest_codeindexstep.cpp`
 - `tests/gtest_devicesteps.cpp`
+- `tests/gtest_doxy.cpp`
 - `tests/gtest_front.cpp`
 - `tests/gtest_mcp.cpp`
 - `tests/gtest_phone.cpp`
@@ -259,10 +291,12 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_attributes.cpp`
 - `tests/test_buildcleanup.cpp`
 - `tests/test_buildlayout.cpp`
+- `tests/test_buildpage.cpp`
 - `tests/test_buildview.cpp`
 - `tests/test_kotlindaemons.cpp`
 - `tests/test_libraries.cpp`
 - `tests/test_linecolor.cpp`
+- `tests/test_mainmenu.cpp`
 - `tests/test_menu.cpp`
 - `tests/test_messageline.cpp`
 - `tests/test_onlineclock.cpp`
@@ -270,6 +304,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_project.cpp`
 - `tests/test_runlog.cpp`
 - `tests/test_runs.cpp`
+- `tests/test_screenlook.cpp`
 - `tests/test_ui.cpp`
 
 ## triplets/

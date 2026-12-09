@@ -14,6 +14,9 @@
 
 namespace maestro {
 
+// The run's front (front.h): only session.cpp needs it whole.
+class Front;
+
 /**
  * The user's commands (commands.h), several on one line, each in the
  * project it builds: change proj, again, build, test and the words (help,

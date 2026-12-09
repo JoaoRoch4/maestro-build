@@ -75,6 +75,7 @@ enum class Word {
   kStop,     /**< stop: stops the newest run (-K). */
   kUnfreeze, /**< unfreeze: only undoes a dead run's boost (-u). */
   kMcp,      /**< mcp: maestro's MCP server on stdio (mcp.h). */
+  kClock,    /**< clock: the system's hour against the web's (onlineclock.h). */
 };
 
 /** One of the words that take nothing (Word). */

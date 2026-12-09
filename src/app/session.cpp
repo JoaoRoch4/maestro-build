@@ -20,6 +20,7 @@
 #include "lintstep.h"
 #include "mcp.h"
 #include "menu_model.h"
+#include "onlineclock.h"
 #include "options.h"
 #include "packages.h"
 #include "phone.h"
@@ -27,6 +28,7 @@
 #include "process.h"
 #include "project.h"
 #include "readyapk.h"
+#include "runlog.h"
 #include "runs.h"
 #include "selfbuild.h"
 #include "settings.h"
@@ -226,6 +228,8 @@ int Session::run_one(const Simple& command) {
       break;
     case Word::kMcp:
       return mcp();
+    case Word::kClock:
+      return clock();
   }
   auto project = enter_project();
   if (!project) return fail(project.error());
@@ -614,6 +618,23 @@ void Session::after_build(const fs::path& project, const Options& options,
   const std::optional<fs::path> log =
       named ? std::optional<fs::path>(*named) : Runs().newest_log();
   if (log) std::ofstream(*log, std::ios::app) << text;
+}
+
+int Session::clock() {
+  // The user, 2026-12-09: "ajusta o relogio online ja que o proot e termux
+  // erram". The answer, from cpp-httplib in this process: the same on any
+  // system, gh or not; the median of the sites that answered.
+  const std::optional<std::string> bundle = OnlineClock::ca_bundle();
+  const std::optional<OnlineClock::Reading> reading = OnlineClock().measure();
+  const std::time_t now = std::time(nullptr);
+  const std::string system = RunLog::clock(now);
+  if (reading) RunLog::set_clock_offset(reading->offset);
+  std::println("the system's hour: {}", system);
+  std::println("maestro's hour:    {} (clock {})", RunLog::clock(now),
+               OnlineClock::describe(reading));
+  std::println("CA bundle:         {}",
+               bundle.value_or("none found (the system's store)"));
+  return reading ? 0 : 1;
 }
 
 int Session::tail() {

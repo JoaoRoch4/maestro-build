@@ -63,13 +63,34 @@ TEST_CASE("a run's log is named for its preset and start", "[runlog]") {
   CHECK_FALSE(RunLog::start_of("logs/buildApk-x-20261205-061201.txt"));
 }
 
-TEST_CASE("each line starts with the hour and the run's time", "[runlog]") {
+TEST_CASE("each line starts with the date, the hour and the run's time",
+          "[runlog]") {
   const std::time_t start = at(2026, 12, 5, 6, 0, 0);
-  CHECK(RunLog::clock(start) == "06:00:00");
-  CHECK(RunLog::prefix(start + 42, start) == "06:00:42   0:42  ");
-  CHECK(RunLog::prefix(start + 3725, start) == "07:02:05 1:02:05  ");
+  CHECK(RunLog::clock(start) == "05/12/2026 06:00:00");
+  CHECK(RunLog::hour(start) == "06:00:00");
+  CHECK(RunLog::day(start) == "05/12/2026");
+  CHECK(RunLog::prefix(start + 42, start) == "05/12/2026 06:00:42   0:42  ");
+  CHECK(RunLog::prefix(start + 3725, start) == "05/12/2026 07:02:05 1:02:05  ");
   // A clock that went back still says 0:00.
-  CHECK(RunLog::prefix(start - 5, start) == "05:59:55   0:00  ");
+  CHECK(RunLog::prefix(start - 5, start) == "05/12/2026 05:59:55   0:00  ");
+  // Past midnight, the next day.
+  CHECK(RunLog::clock(at(2026, 12, 31, 23, 59, 59) + 1) ==
+        "01/01/2027 00:00:00");
+}
+
+TEST_CASE("the hour moves with the online clock, the run's time doesn't",
+          "[runlog]") {
+  const std::time_t start = 1'000'000'000;
+  const std::string before = RunLog::prefix(start + 42, start);
+  // The internet an hour ahead (OnlineClock).
+  RunLog::set_clock_offset(3600);
+  const std::string after = RunLog::prefix(start + 42, start);
+  const std::string later = RunLog::clock(start + 42);
+  RunLog::set_clock_offset(0);
+  CHECK(later == RunLog::clock(start + 42 + 3600));
+  CHECK(after == later + "   0:42  ");
+  CHECK(before.ends_with("   0:42  "));
+  CHECK(before != after);
 }
 
 TEST_CASE("the stamp goes on lines with text, to every sink", "[runlog]") {
@@ -89,10 +110,10 @@ TEST_CASE("the stamp goes on lines with text, to every sink", "[runlog]") {
     out << " and the rest\nlast";
   }
   const std::string want =
-      "06:00:01   0:01  ==> build\n"
+      "05/12/2026 06:00:01   0:01  ==> build\n"
       "\n"
-      "06:01:10   1:10  half and the rest\n"
-      "06:01:20   1:20  last";
+      "05/12/2026 06:01:10   1:10  half and the rest\n"
+      "05/12/2026 06:01:20   1:20  last";
   CHECK(screen.str() == want);
   CHECK(file.str() == want);
 }

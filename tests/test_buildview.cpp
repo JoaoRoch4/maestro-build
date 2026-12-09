@@ -3,8 +3,10 @@
 #include <PCH.h>
 
 #include "buildview.h"
+#include "messageline.h"
 
 using maestro::BuildView;
+using maestro::LineLayout;
 
 namespace {
 
@@ -73,6 +75,21 @@ std::size_t times(std::string_view text, std::string_view part) {
     ++count;
   }
   return count;
+}
+
+// screen's messages whole again: each row that goes on (behind the indent)
+// joined to the row before it.
+std::string unwrapped(std::string_view screen) {
+  std::string whole;
+  const std::string goes_on = std::format("\n{}", LineLayout::kIndent);
+  for (std::size_t at = 0; at < screen.size();) {
+    if (screen.substr(at).starts_with(goes_on)) {
+      at += goes_on.size();
+      continue;
+    }
+    whole += screen[at++];
+  }
+  return whole;
 }
 
 BuildView plain_view(std::size_t width) {
@@ -148,16 +165,17 @@ TEST_CASE("each message: number, phase, text, its hour, then its end",
   view.line(out,
             "12:01:28   1:28  [1/4] Automatic MOC and UIC for target App\n");
   // A message ends as the next one begins: its hour then, how long it took,
-  // the run's time then and a semicolon. The last one still spins.
+  // the run's time then and a semicolon. The last one still spins, its own
+  // stopwatch after the spinner.
   CHECK(
       screen(out.str(), 200)
           .starts_with("#1 cmake: ==> configure 12:00:05 12:00:45 +40s 0:45;\n"
                        "#2 vcpkg: ==> vcpkg 12:00:45 12:01:28 +43s 1:28;\n"
                        "#3 qt-moc: [1/4] Automatic MOC and UIC for target App "
-                       "12:01:28 ⠋\n"));
+                       "12:01:28 ⠋ +0s\n"));
 }
 
-TEST_CASE("the spinner turns each tick, the last message drawn in place",
+TEST_CASE("the spinner turns each tick, the stopwatch counts, in place",
           "[buildview]") {
   BuildView view = plain_view(80);
   std::ostringstream out;
@@ -165,11 +183,25 @@ TEST_CASE("the spinner turns each tick, the last message drawn in place",
   view.tick(out, 1);
   view.tick(out, 2);
   const std::string shown = screen(out.str(), 80);
-  CHECK(shown.starts_with("#1 build: ==> build (app) 12:00:00 ⠹\n"));
+  CHECK(shown.starts_with("#1 build: ==> build (app) 12:00:00 ⠹ +2s\n"));
   CHECK(times(shown, "#1 ") == 1);
 }
 
-TEST_CASE("a long message wraps, and is drawn again in place", "[buildview]") {
+TEST_CASE("the date once: the first message, and a new day", "[buildview]") {
+  BuildView view = plain_view(200);
+  std::ostringstream out;
+  view.line(out, "09/12/2026 23:59:50   0:00  ==> build\n");
+  view.line(out, "09/12/2026 23:59:58   0:08  a\n");
+  view.line(out, "10/12/2026 00:00:03   0:13  b\n");
+  CHECK(screen(out.str(), 200)
+            .starts_with("#1 build: ==> build 09/12/2026 23:59:50 23:59:58 "
+                         "+8s 0:08;\n"
+                         "#2 build: a 23:59:58 10/12/2026 00:00:03 +5s "
+                         "0:13;\n"
+                         "#3 build: b 10/12/2026 00:00:03 ⠋ +0s\n"));
+}
+
+TEST_CASE("a long message goes on in rows behind an indent", "[buildview]") {
   BuildView view = plain_view(20);
   std::ostringstream out;
   view.line(out, "12:00:00   0:00  ==> build\n");
@@ -177,22 +209,22 @@ TEST_CASE("a long message wraps, and is drawn again in place", "[buildview]") {
   view.tick(out, 2);
   view.tick(out, 3);
   const std::string shown = screen(out.str(), 20);
-  // Whole, not cut: the terminal wraps it.
-  CHECK(
-      shown.contains("#2 build: a message much longer than twenty 12:00:01 "
-                     "⠹\n"));
+  std::istringstream lines(shown);
+  for (std::string line; std::getline(lines, line);) {
+    // Every row one column short of the width: the view breaks them.
+    const auto columns = std::ranges::count_if(line, [](char c) {
+      return (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+    });
+    CHECK(columns <= 19);
+    // A row that goes on starts behind the indent; a message, with #.
+    CHECK((line.starts_with('#') || line.starts_with(LineLayout::kIndent) ||
+           line.starts_with("build")));
+  }
+  // Whole, not cut, once.
+  CHECK(unwrapped(shown).contains(
+      "#2 build: a message much longer than twenty 12:00:01 ⠹ +2s\n"));
   CHECK(times(shown, "#1 ") == 1);
   CHECK(times(shown, "#2 ") == 1);
-}
-
-TEST_CASE("the rows a line takes", "[buildview]") {
-  CHECK(BuildView::rows("", 10) == 1);
-  CHECK(BuildView::rows("abc", 10) == 1);
-  // Filled to the edge: the view adds a space, so a row more.
-  CHECK(BuildView::rows("0123456789", 10) == 2);
-  CHECK(BuildView::rows("0123456789a", 10) == 2);
-  // A UTF-8 character is one column.
-  CHECK(BuildView::rows("ação", 3) == 2);
 }
 
 TEST_CASE("an empty line waits for the open message to end", "[buildview]") {
@@ -207,7 +239,8 @@ TEST_CASE("an empty line waits for the open message to end", "[buildview]") {
                          "#2 clean: ==> clean: 1.6 s 12:00:01 12:00:01 +0s "
                          "0:01;\n"
                          "\n"
-                         "#3 vcpkg: ==> vcpkg (arm64-termux) 12:00:01 ⠋\n"));
+                         "#3 vcpkg: ==> vcpkg (arm64-termux) 12:00:01 ⠋ "
+                         "+0s\n"));
 }
 
 TEST_CASE("a line that isn't the view's goes above the open message",
@@ -220,7 +253,7 @@ TEST_CASE("a line that isn't the view's goes above the open message",
   view.tick(out, 1);
   CHECK(screen(out.str(), 80)
             .starts_with("\nmaestro: stopping the run\n"
-                         "#1 build: ==> build 12:00:00 ⠙\n"));
+                         "#1 build: ==> build 12:00:00 ⠙ +1s\n"));
 }
 
 TEST_CASE("leaving: the open message stays, without its spinner",
@@ -231,7 +264,7 @@ TEST_CASE("leaving: the open message stays, without its spinner",
   view.tick(out, 5);
   view.leave(out);
   // No floor under it: the terminal's next line is free.
-  CHECK(screen(out.str(), 80) == "#1 build: ==> build 12:00:00 …\n");
+  CHECK(screen(out.str(), 80) == "#1 build: ==> build 12:00:00 … +5s\n");
 }
 
 TEST_CASE("a new width: the screen drawn again from the messages kept",
@@ -260,29 +293,12 @@ TEST_CASE("a new width: the screen drawn again from the messages kept",
   std::istringstream lines(shown);
   for (std::string line; std::getline(lines, line);) used += rows_of(line, 40);
   CHECK(used <= 10);
-  CHECK(shown.contains("#11 maestro: step 11 12:00:10 12:00:11 +1s 0:11;\n"));
-  // Three ticks: the spinner's fourth frame.
-  CHECK(shown.contains("#12 maestro: step 12 12:00:11 ⠸\n"));
+  const std::string whole = unwrapped(shown);
+  CHECK(whole.contains("#11 maestro: step 11 12:00:10 12:00:11 +1s 0:11;\n"));
+  // Three ticks: the spinner's fourth frame; three seconds open.
+  CHECK(whole.contains("#12 maestro: step 12 12:00:11 ⠸ +3s\n"));
   CHECK_FALSE(shown.contains("#1 "));
   CHECK(shown.ends_with(view.floor(14)));
-}
-
-TEST_CASE("the background by how long a message took", "[buildview]") {
-  using Rgb = BuildView::Rgb;
-  constexpr Rgb kGreen{.r = 25, .g = 135, .b = 45};
-  constexpr Rgb kYellow{.r = 220, .g = 190, .b = 0};
-  constexpr Rgb kWine{.r = 94, .g = 18, .b = 36};
-  constexpr Rgb kRed{.r = 255, .g = 0, .b = 0};
-  CHECK(BuildView::heat(0) == kGreen);
-  CHECK(BuildView::heat(-3) == kGreen);
-  CHECK(BuildView::heat(150) == kYellow);
-  CHECK(BuildView::heat(299) != kWine);
-  CHECK(BuildView::heat(300) == kWine);
-  // From five to fifteen minutes, lighter to the red.
-  CHECK(BuildView::heat(600).r > kWine.r);
-  CHECK(BuildView::heat(600).r < kRed.r);
-  CHECK(BuildView::heat(900) == kRed);
-  CHECK(BuildView::heat(5000) == kRed);
 }
 
 TEST_CASE("the floor: phase, progress, warnings, the stopwatch last",
@@ -325,28 +341,40 @@ TEST_CASE("the run's end: the floor becomes the summary", "[buildview]") {
       "linker 10s · 0 warnings · 0 errors\n"));
 }
 
-TEST_CASE("colors on a terminal: the whole line on its shade", "[buildview]") {
+TEST_CASE("colors on a terminal: each part its own", "[buildview]") {
   BuildView view([] { return 80; }, /*colored=*/true,
                  [] { return std::size_t{24}; });
   std::ostringstream out;
   out << termcolor::colorize;
   view.line(out, "12:00:05   0:05  a.cpp:1:1: error: x\n");
-  // Open: green (no time yet), white text, an error's bold and underline.
-  std::ostringstream open;
-  open << termcolor::colorize
-       << termcolor::on_color<
-              25, 135, 45> << termcolor::color<255, 255, 255> << termcolor::bold
-       << termcolor::underline << "#1 maestro: a.cpp:1:1: error: x 12:00:05 ⠋"
-       << termcolor::reset << '\n';
-  CHECK(out.str().contains(open.str()));
-  // Done after five minutes: the dark wine.
+  // A part in its colors, then reset, as the terminal gets it.
+  const auto part = [](std::initializer_list<maestro::Paint> paints,
+                       std::string_view text) {
+    std::ostringstream want;
+    want << termcolor::colorize;
+    for (const maestro::Paint paint : paints) want << paint;
+    want << text << termcolor::reset;
+    return want.str();
+  };
+  // Open, under a minute: the terminal's background, each part a named
+  // color, the error's text bold red.
+  const std::string open = out.str();
+  CHECK(open.contains(part({termcolor::magenta}, "#1")));
+  CHECK(open.contains(part({termcolor::cyan}, "maestro:")));
+  CHECK(open.contains(
+      part({termcolor::bold, termcolor::red}, "a.cpp:1:1: error: x")));
+  CHECK(open.contains(part({termcolor::bright_blue}, "12:00:05")));
+  CHECK(open.contains(part({termcolor::yellow}, "+0s")));
+  // Done after five minutes: the dark wine under every part, light colors
+  // on it, the error's weight.
   view.line(out, "12:05:05   5:05  next\n");
-  std::ostringstream done;
-  done << termcolor::colorize
-       << termcolor::on_color<
-              94, 18, 36> << termcolor::color<255, 255, 255> << termcolor::bold
-       << termcolor::underline
-       << "#1 maestro: a.cpp:1:1: error: x 12:00:05 12:05:05 +5:00 5:05;"
-       << termcolor::reset << '\n';
-  CHECK(out.str().contains(done.str()));
+  const std::string done = out.str();
+  constexpr maestro::Paint kWine = maestro::kPaper<94, 18, 36>;
+  CHECK(done.contains(part({kWine, maestro::kInk<215, 215, 215>}, "#1")));
+  CHECK(done.contains(part({kWine}, " ")));
+  CHECK(done.contains(part({kWine, maestro::kInk<255, 255, 255>,
+                            termcolor::bold, termcolor::underline},
+                           "a.cpp:1:1: error: x")));
+  CHECK(done.contains(part({kWine, maestro::kInk<255, 230, 120>}, "+5:00")));
+  CHECK(done.contains(part({kWine, maestro::kInk<170, 255, 170>}, "5:05;")));
 }

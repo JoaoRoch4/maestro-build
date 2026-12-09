@@ -595,6 +595,8 @@ std::string usage_text() {
   maestro tail                  follow the newest run's log (Ctrl+C)
   maestro stop                  stop the newest run
   maestro unfreeze              only undo a dead run's boost
+  maestro clock                 the system's hour against the internet's (the
+                                hours a run's lines show are the internet's)
   maestro self [WORDS]          rebuild maestro from its sources (logged in its
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu

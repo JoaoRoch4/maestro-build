@@ -194,6 +194,7 @@ TEST_CASE("one line, several commands, each with its own letters",
   CHECK(line({"stop"}) == Commands{Simple{Word::kStop}});
   CHECK(line({"unfreeze"}) == Commands{Simple{Word::kUnfreeze}});
   CHECK(line({"mcp"}) == Commands{Simple{Word::kMcp}});
+  CHECK(line({"clock"}) == Commands{Simple{Word::kClock}});
   CHECK(line({"usage"}) == Commands{Simple{Word::kUsage}});
   CHECK(line({"-h"}) == Commands{Simple{Word::kHelp}});
   CHECK(line({"--help"}) == line({"help"}));

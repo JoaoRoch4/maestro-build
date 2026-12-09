@@ -7,6 +7,7 @@
 
 #include "linecolor.h"
 #include "maestrobase.h"
+#include "messageline.h"
 
 namespace maestro {
 
@@ -19,21 +20,26 @@ namespace maestro {
  * Depois: ) hora do termino. Duração da linha. Duração atual de build.
  * Ponto e vigula. Quebra a linha."):
  *
- *     #12 vcpkg: -- Building arm64-android36-dbg 15:05:07 ⠋
+ *     #12 vcpkg: -- Building arm64-android36-dbg 15:05:07 ⠋ +2:13
  *
- * its number (messages, not the screen's rows: a long one wraps, the user's
- * choice), what the build is doing (phase()), the text and the hour it
- * began, then npm's spinner while it is the last one. When the next message
- * comes, the line is done:
+ * its number (messages, not the screen's rows: a long one goes on in rows of
+ * its own, behind LineLayout::kIndent, the user's choice), what the build is
+ * doing (phase()), the text and the hour it began, then npm's spinner while it
+ * is the last one and its own stopwatch. When the next message comes, the line
+ * is done:
  *
  *     #12 vcpkg: -- Building arm64-android36-dbg 15:05:07 15:19:22 +14:15
  * 31:12;
  *
  * the hour it ended, how long it took, the run's time then and a semicolon.
- * The whole line's background says how long it took (heat()): green, yellow,
- * dark wine at five minutes, red 255 from fifteen on ("De cor de fundo verde
- * ameralo de até vinho escuro +5m dependo do tempo +15m vermelho 255"); the
- * text black or white, whichever reads on it.
+ * From a minute on, the whole line's background says how long it took
+ * (TermLook::heat()): a soft green, amber, dark wine at five minutes, red 255
+ * from fifteen on ("De cor de fundo verde ameralo de até vinho escuro +5m
+ * dependo do tempo +15m vermelho 255"; "o fundo verde é quando passa de 1m"),
+ * the text black or white, whichever reads on it. Under a minute, the
+ * terminal's background and the colors of the line's kind. The date shows
+ * once, on the first message and when the day changes; the log's stamps
+ * have it on every line.
  *
  * Under the last message one line stays on the floor of the terminal (the
  * user, 2026-12-05: "um resumo em uma linha no chão"): the phase, ninja's
@@ -51,14 +57,6 @@ class BuildView : public MaestroBase {
  public:
   /** The terminal's columns or rows, asked each time (they can change). */
   using Size = std::function<std::size_t()>;
-
-  /** A color as a terminal's 24-bit escapes take it. */
-  struct Rgb {
-    std::uint8_t r = 0; /**< Red. */
-    std::uint8_t g = 0; /**< Green. */
-    std::uint8_t b = 0; /**< Blue. */
-    bool operator==(const Rgb&) const = default;
-  };
 
   /** colored: termcolor's colors on the lines and the floor. */
   explicit BuildView(Size width = terminal_width, bool colored = true,
@@ -87,19 +85,6 @@ class BuildView : public MaestroBase {
 
   /** m:ss or h:mm:ss as seconds; nullopt if it isn't one. */
   static std::optional<std::int64_t> seconds_of(std::string_view run);
-
-  /**
-   * The rows text takes on a terminal columns wide: one for each columns
-   * characters begun, and one for an empty text.
-   */
-  static std::size_t rows(std::string_view text, std::size_t columns);
-
-  /**
-   * The background of a message that took seconds: green at once, yellow at
-   * two and a half minutes, dark wine at five, then lighter to red 255 at
-   * fifteen and after.
-   */
-  static Rgb heat(std::int64_t seconds);
 
   /** A line of the log (its newline, if any, included) out to the screen. */
   void line(std::ostream& out, std::string_view raw);
@@ -143,6 +128,8 @@ class BuildView : public MaestroBase {
     LineColor::Kind kind = LineColor::Kind::kPlain; /**< Its weight. */
     std::int64_t clock = 0; /**< The hour it began, in seconds of the day. */
     std::int64_t at = 0;    /**< The run's time it began, in seconds. */
+    std::optional<LineColor::Date> date; /**< The day; older logs: none. */
+    bool dated = false; /**< Its date shown: the first, or a new day. */
   };
 
   /** A message that ended. */
@@ -151,6 +138,7 @@ class BuildView : public MaestroBase {
     std::int64_t took = 0;      /**< How long it lasted, in seconds. */
     std::int64_t build = 0;     /**< The run's time when it ended. */
     std::int64_t end_clock = 0; /**< The hour it ended, as clock. */
+    std::optional<LineColor::Date> end_date; /**< The day it ended. */
   };
 
   /** An empty line of the log: a step's end. */
@@ -166,8 +154,10 @@ class BuildView : public MaestroBase {
   // ends, and what ended goes to shown_. How many entries shown_ got.
   std::size_t take(std::string_view raw);
 
-  // The message before ends at at, clock, with the blanks that waited.
-  std::size_t end_open(std::int64_t at, std::int64_t clock);
+  // The message before ends at at, clock, date, with the blanks that
+  // waited.
+  std::size_t end_open(std::int64_t at, std::int64_t clock,
+                       std::optional<LineColor::Date> date);
 
   // An entry for shown_, the oldest dropped past the screen's worth.
   void keep(Shown shown);
@@ -190,18 +180,26 @@ class BuildView : public MaestroBase {
   void put(std::ostream& out, const Done& done, std::size_t width) const;
   void put(std::ostream& out, const Blank& blank, std::size_t width) const;
 
-  // text drawn as a message of kind that lasted seconds, with its newline:
-  // its rows on a terminal width wide.
-  std::size_t paint(std::ostream& out, std::string text, LineColor::Kind kind,
+  // pieces drawn as a message of kind that lasted seconds, with its
+  // newline (MessageLine): its rows on a terminal width wide.
+  std::size_t paint(std::ostream& out, LinePieces pieces, LineColor::Kind kind,
                     std::int64_t seconds, std::size_t width) const;
 
-  // The open message's line, mark (a spinner's frame or `…`) after its hour.
-  static std::string open_text(const Message& message, std::string_view mark);
+  // A message's pieces up to when it began: number, phase, text, hour.
+  static LinePieces head_of(const Message& message);
+
+  // When a message began: its hour, its date before it when it's dated.
+  static std::string start_text(const Message& message);
+
+  // The open message's line: mark (a spinner's frame or `…`) after its
+  // hour, then how long it has been running, its own stopwatch.
+  static LinePieces open_text(const Message& message, std::string_view mark,
+                              std::int64_t running);
 
   // A done message's line, its times after it and the semicolon; a blank's,
   // empty.
-  static std::string text_of(const Done& done);
-  static std::string text_of(const Blank& blank);
+  static LinePieces text_of(const Done& done);
+  static LinePieces text_of(const Blank& blank);
 
   Size width_;
   bool colored_;
@@ -215,6 +213,8 @@ class BuildView : public MaestroBase {
   int errors_ = 0;
   int messages_ = 0;
   std::optional<Message> open_;
+  // The last message's date: the next shows its own only when it differs.
+  std::optional<LineColor::Date> last_date_;
   // Empty lines that came while a message was open: shown after it ends.
   std::size_t blanks_ = 0;
   std::deque<Shown> shown_;

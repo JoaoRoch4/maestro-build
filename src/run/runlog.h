@@ -36,10 +36,31 @@ class RunLog : public MaestroBase {
   /** The run logs in logs past the newest kKept, removed. */
   static void prune(const std::filesystem::path& logs);
 
-  /** when as the hour of the day, HH:MM:SS, local. */
+  /**
+   * when as the stamps write it, `DD/MM/YYYY HH:MM:SS` (the user,
+   * 2026-12-09: "a data em padrao internacional tambem d/m/a h/m/s", then
+   * "bota 24h entao"), local, plus clock_offset(). The log's name and the
+   * run's time stay on the system's clock, which the front and the worker
+   * share.
+   */
   static std::string clock(std::time_t when);
 
-  /** What starts a line written at now: `06:12:01   0:42  `. */
+  /** clock()'s hour alone, HH:MM:SS. */
+  static std::string hour(std::time_t when);
+
+  /** clock()'s date alone, DD/MM/YYYY. */
+  static std::string day(std::time_t when);
+
+  /**
+   * How far the internet's hour is ahead of the system's, in seconds
+   * (OnlineClock): 0 until measured. Any thread may set it; the hours
+   * written after it are corrected (the user, 2026-12-09: "ajusta o relogio
+   * online").
+   */
+  static void set_clock_offset(std::int64_t seconds);
+  static std::int64_t clock_offset();
+
+  /** What starts a line written at now: `05/12/2026 06:12:01   0:42  `. */
   static std::string prefix(std::time_t now, std::time_t start);
 };
 

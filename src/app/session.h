@@ -69,6 +69,9 @@ class Session : public Reporter {
   int tail();
   // maestro's MCP server on stdio (mcp.h), until the client goes.
   int mcp();
+  // The system's hour against the internet's (onlineclock.h): what a run's
+  // stamps show now, and how far apart they are. 1 without an answer.
+  static int clock();
   // The newest run still going, stopped.
   static int stop();
   // Kotlin's compile daemons, stopped unless a Gradle build is running;

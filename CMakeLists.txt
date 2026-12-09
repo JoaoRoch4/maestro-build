@@ -99,6 +99,7 @@ add_library(maestro_core STATIC
   src/checks/lintstep.cpp
   src/core/host.cpp
   src/core/jobs.cpp
+  src/core/onlineclock.cpp
   src/core/process.cpp
   src/core/settings.cpp
   src/phone/boost.cpp
@@ -126,6 +127,7 @@ add_library(maestro_core STATIC
   src/steps/vcpkgstep.cpp
   src/ui/buildview.cpp
   src/ui/linecolor.cpp
+  src/ui/messageline.cpp
   src/ui/menu_model.cpp
 )
 # Every folder of src/ is an include directory, so the #include "x.h" lines
@@ -200,6 +202,8 @@ if(MAESTRO_TESTS)
     tests/test_libraries.cpp
     tests/test_linecolor.cpp
     tests/test_menu.cpp
+    tests/test_messageline.cpp
+    tests/test_onlineclock.cpp
     tests/test_options.cpp
     tests/test_project.cpp
     tests/test_runs.cpp

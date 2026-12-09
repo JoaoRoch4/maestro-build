@@ -21,7 +21,9 @@ Bom trabalho.
 
 Fazer o código do maestro compilar para um .so, e o maestro compilar a si mesmo e só fechar para linkar depois de linkar um exe que prova que funciona (6 dez 2026)
 
-Ajustar o relógio online, já que o proot e o Termux erram (9 dez 2026) (IA, 9 dez 2026, medido às 15:40: o UTC do sistema, que é o mesmo relógio para o proot, o Termux e o Android, batia no segundo com o `Date` do google.com; o Android está no fuso `America/Porto_Velho` e o proot num link fixo para `America/Boa_Vista`, os dois -04. O autor escolheu o UTC do cabeçalho `Date` do api.github.com, com o fuso do sistema, buscado pelo próprio maestro com a cpp-httplib que já está no vcpkg.json ("baixa uma biblioteca de web no vcpkg para o proprio app acessar a hora", "daai nao depende de gh instalado"). Em andamento.)
+A linha branca piscando durante o build (9 dez 2026: "o que tá me incomodando agora essa linha branca piscando")
+
+Ajustar as cores no Windows, para o futuro (9 dez 2026): se a pessoa não estiver usando o PowerShell ou o Terminal do Windows, o build sai todo sem cor, só no padrão; e fazer os ajustes chamando as funções do windows.h e do WinRT quando estivermos num ambiente Windows. (IA, 9 dez 2026: no Windows o termcolor usa por padrão o modo antigo do console, que só conhece as 16 cores com nome, e nele as cores RGB (`color<r,g,b>`, `on_color<r,g,b>`) não escrevem nada, sem erro; o fundo pelo tempo da linha nova depende delas. O caminho: no começo, `GetConsoleMode` e `SetConsoleMode` com `ENABLE_VIRTUAL_TERMINAL_PROCESSING` (do windows.h) ligam os códigos ANSI no console do Windows 10 em diante, e o termcolor compila com `TERMCOLOR_USE_ANSI_ESCAPE_SEQUENCES`; se o console recusar, a tela usa a `PlainLook`, sem cor. O WinRT não tem API de console; o que ele pode trazer, a ver no porte.)
 
 
 Fazer o build do maestro no proot Fedora (6 dez 2026) (IA, 6 dez 2026: o preset `fedora` existe desde o `87bce18`. Ele compilou pela primeira vez na nuvem nova, no Ubuntu, e o `.elf` de lá roda no proot; no próprio proot ainda não compilou: não há `build-fedora/maestro`)
@@ -90,6 +92,7 @@ Cada flecha representa um botão e o próximo botão deve estar embaixo fazendo 
 Tem que haver uma classe em que todas essas opções podem ser acessados e configuradas por um agente e também garantir que o agente possa haver o processo e interagir com o menu e também conseguir ver o menu em tempo real.
 
 Na aba de Build eu quero que seja possível que o programa não roube o scroll como acontece agora. 
+(9 dez 2026: "não dá para escrolar durante a Build"; "no plano da nova UI a build é a rolar dentro de uma janela do app com botões em cima para parar, para pausar e tal"; "aí podia ter um botão que tranca o scroll")
 E não roda a pé da página de Build um botão para cancelar ou refazer caso os arquivos tenham atualizado.
 
 Talvez no futuro aja uma interface em qml mas que só chama exatamente esse código aqui. Já que esse código tem um sistema de reflexão e sinais avançados da própria biblioteca e não precisa de nenhum módulo do que ter para funcionar inclusive o cpp e qlm para interface vão ser um subprojeto e essa interface vai rodar no processo próprio que só vai chamar esse aqui. Nenhuma biblioteca do qt deve ser implementada no código desse programa aqui quando que te for usado vai ser em outra pasta isolada e não faça nenhuma modificação nesse código aqui para acomodar o qt ele é um código próprio com as bibliotecas próprias que não incluem o qt. Não deve haver compilador do que tem moc nesse projeto essas coisas vão para um projeto de interface separado. 

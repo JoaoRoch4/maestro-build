@@ -7,6 +7,7 @@
 #include "host.h"
 #include "kotlindaemons.h"
 #include "linecolor.h"
+#include "onlineclock.h"
 #include "project.h"
 #include "runlog.h"
 
@@ -304,6 +305,19 @@ int run_worker(Runner& runner, const Options& options,
            path == nullptr ? "" : path, options.has("verbose"), on_pc, jdk)) {
     setenv(name.c_str(), value.c_str(), 1);
   }
+  // The hour from the internet (src/core/onlineclock.h), asked beside the
+  // run's first steps (a second or two): from its answer on, the stamps'
+  // hours are corrected (RunLog::clock_offset()). What it found goes to the
+  // last line, once the thread is done. After the setenv()s: getenv() (its
+  // and OpenSSL's) beside a setenv() is a data race.
+  std::promise<std::optional<OnlineClock::Reading>> clock_found;
+  std::future<std::optional<OnlineClock::Reading>> clock_reading =
+      clock_found.get_future();
+  std::jthread clock_check([&clock_found] {
+    std::optional<OnlineClock::Reading> reading = OnlineClock().measure();
+    if (reading) RunLog::set_clock_offset(reading->offset);
+    clock_found.set_value(std::move(reading));
+  });
   if (!on_pc && !jdk) {
     out << std::format(
         "maestro: no {} (pkg install openjdk-25): Gradle runs on Termux's "
@@ -328,9 +342,14 @@ int run_worker(Runner& runner, const Options& options,
   const std::time_t ended = std::time(nullptr);
   const std::chrono::duration<double> took =
       std::chrono::steady_clock::now() - start;
-  out << std::format("\nDone in {} ({} → {}; this worker {:.0f} s).\n",
-                     LineColor::length(ended - began), RunLog::clock(began),
-                     RunLog::clock(ended), took.count());
+  // The end's date only when the run crossed midnight.
+  const std::string end = RunLog::day(ended) == RunLog::day(began)
+                              ? RunLog::hour(ended)
+                              : RunLog::clock(ended);
+  out << std::format(
+      "\nDone in {} ({} → {}; this worker {:.0f} s; clock {}).\n",
+      LineColor::length(ended - began), RunLog::clock(began), end, took.count(),
+      OnlineClock::describe(clock_reading.get()));
   out.flush();
   return 0;
 }

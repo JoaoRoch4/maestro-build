@@ -56,6 +56,21 @@ bool two_digits(std::string_view text, std::size_t at, std::int64_t& value) {
 
 bool space(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
 
+// `DD/MM/YYYY ` at the start of body (the stamps' date, since 2026-12-09:
+// the user, "a data em padrao internacional tambem d/m/a h/m/s"), into date.
+bool stamp_date(std::string_view body, LineColor::Date& date) {
+  std::int64_t century = 0;
+  std::int64_t years = 0;
+  if (body.size() <= 11 || !two_digits(body, 0, date.day) || body[2] != '/' ||
+      !two_digits(body, 3, date.month) || body[5] != '/' ||
+      !two_digits(body, 6, century) || !two_digits(body, 8, years) ||
+      body[10] != ' ') {
+    return false;
+  }
+  date.year = (century * 100) + years;
+  return true;
+}
+
 // The text in its kind's color.
 void text_in(std::ostream& out, LineColor::Kind kind, std::string_view text) {
   switch (kind) {
@@ -91,6 +106,10 @@ bool LineColor::wanted() {
 
 std::optional<LineColor::Stamp> LineColor::split(std::string_view body) {
   Stamp stamp;
+  if (Date date; stamp_date(body, date)) {
+    stamp.date = date;
+    body.remove_prefix(11);
+  }
   if (!two_digits(body, 0, stamp.hours) || body.size() < 8 || body[2] != ':' ||
       !two_digits(body, 3, stamp.minutes) || body[5] != ':' ||
       !two_digits(body, 6, stamp.seconds)) {
@@ -120,6 +139,10 @@ LineColor::Kind LineColor::kind(std::string_view text) {
     return Kind::kWarning;
   }
   return Kind::kPlain;
+}
+
+std::string LineColor::day(const Date& date) {
+  return std::format("{:02}/{:02}/{:04}", date.day, date.month, date.year);
 }
 
 std::string LineColor::length(std::int64_t seconds) {
@@ -161,6 +184,7 @@ void LineColor::paint(std::ostream& out, std::string_view line) {
   const std::int64_t gap = last_ ? (((now - *last_) % kDay) + kDay) % kDay : 0;
   last_ = now;
   out << termcolor::blue
+      << (stamp->date ? day(*stamp->date) + " " : std::string())
       << std::format("{:02}:{:02}:{:02}", stamp->hours, stamp->minutes,
                      stamp->seconds)
       << termcolor::reset << ' ' << termcolor::magenta

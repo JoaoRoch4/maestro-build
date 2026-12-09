@@ -138,6 +138,8 @@ What everything uses: MaestroBase, clang's attributes (Mutex, MutexLock, MAESTRO
 - `src/core/host.h`
 - `src/core/jobs.cpp`
 - `src/core/jobs.h`
+- `src/core/onlineclock.cpp`
+- `src/core/onlineclock.h`
 - `src/core/maestrobase.h`
 - `src/core/process.cpp`
 - `src/core/process.h`
@@ -228,6 +230,8 @@ The terminal: the FTXUI menu and its model without a terminal (MenuModel), the T
 - `src/ui/buildview.h`
 - `src/ui/linecolor.cpp`
 - `src/ui/linecolor.h`
+- `src/ui/messageline.cpp`
+- `src/ui/messageline.h`
 - `src/ui/menu.cpp`
 - `src/ui/menu.h`
 - `src/ui/menu_model.cpp`
@@ -260,6 +264,8 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_libraries.cpp`
 - `tests/test_linecolor.cpp`
 - `tests/test_menu.cpp`
+- `tests/test_messageline.cpp`
+- `tests/test_onlineclock.cpp`
 - `tests/test_options.cpp`
 - `tests/test_project.cpp`
 - `tests/test_runlog.cpp`

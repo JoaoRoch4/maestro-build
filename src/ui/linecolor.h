@@ -37,8 +37,20 @@ class LineColor : public MaestroBase {
     kWarning, /**< The word warning, or Kotlin's `w: `: yellow. */
   };
 
-  /** A stamped line's parts: `HH:MM:SS <run's time>  <text>`. */
+  /** A day of the calendar, as a stamp writes it: `DD/MM/YYYY`. */
+  struct Date {
+    std::int64_t day = 0;   /**< From 1. */
+    std::int64_t month = 0; /**< From 1. */
+    std::int64_t year = 0;  /**< As written: 2026. */
+    bool operator==(const Date&) const = default;
+  };
+
+  /**
+   * A stamped line's parts: `DD/MM/YYYY HH:MM:SS <run's time>  <text>`
+   * (the date since 2026-12-09), or `HH:MM:SS <run's time>  <text>`.
+   */
   struct Stamp {
+    std::optional<Date> date; /**< The day; older logs have none. */
     std::int64_t hours = 0;   /**< The hour of the day. */
     std::int64_t minutes = 0; /**< Its minute. */
     std::int64_t seconds = 0; /**< Its second. */
@@ -65,6 +77,9 @@ class LineColor : public MaestroBase {
 
   /** A duration as m:ss, or h:mm:ss from an hour on. */
   static std::string length(std::int64_t seconds);
+
+  /** A date as the stamps write it, DD/MM/YYYY (the user's d/m/a). */
+  static std::string day(const Date& date);
 
   /** +Ns, or +m:ss from a minute on, six wide, colored by how long. */
   static void took(std::ostream& out, std::int64_t seconds);

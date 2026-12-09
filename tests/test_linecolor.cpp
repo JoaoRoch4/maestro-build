@@ -114,6 +114,28 @@ TEST_CASE("the text takes the color of its kind", "[linecolor]") {
   CHECK(LineColor::kind("-- Build files failed to write") == Kind::kError);
 }
 
+TEST_CASE("a stamp with its date, and one without", "[linecolor]") {
+  const auto dated =
+      LineColor::split("09/12/2026 16:10:41   0:42  ==> build (app)");
+  REQUIRE(dated.has_value());
+  CHECK(dated->date == LineColor::Date{.day = 9, .month = 12, .year = 2026});
+  CHECK(dated->hours == 16);
+  CHECK(dated->minutes == 10);
+  CHECK(dated->seconds == 41);
+  CHECK(dated->run == "0:42");
+  CHECK(dated->text == "==> build (app)");
+  // Logs before 2026-12-09: the hour alone.
+  const auto old = LineColor::split("16:10:41   0:42  ==> build (app)");
+  REQUIRE(old.has_value());
+  CHECK_FALSE(old->date.has_value());
+  CHECK(old->text == "==> build (app)");
+  CHECK(LineColor::day({.day = 9, .month = 12, .year = 2026}) == "09/12/2026");
+  // The date painted before the hour.
+  LineColor colors;
+  CHECK(plain(painted(colors, "09/12/2026 16:10:41   0:42  x\n"))
+            .starts_with("09/12/2026 16:10:41   0:42"));
+}
+
 TEST_CASE("lines without a stamp", "[linecolor]") {
   LineColor colors;
   CHECK(painted(colors, "\n") == "\n");

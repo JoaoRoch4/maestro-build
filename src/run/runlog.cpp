@@ -13,6 +13,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// RunLog::clock_offset(): set once by the worker's clock thread, read by
+// whoever writes a stamp.
+std::atomic<std::int64_t> g_clock_offset = 0;
+
 // The local time of when, as localtime_r fills it.
 std::tm local(std::time_t when) {
   std::tm parts{};
@@ -87,10 +91,28 @@ void RunLog::prune(const fs::path& logs) {
 }
 
 std::string RunLog::clock(std::time_t when) {
-  const std::tm parts = local(when);
+  return day(when) + " " + hour(when);
+}
+
+std::string RunLog::hour(std::time_t when) {
+  const std::tm parts =
+      local(when + static_cast<std::time_t>(g_clock_offset.load()));
   return std::format("{:02}:{:02}:{:02}", parts.tm_hour, parts.tm_min,
                      parts.tm_sec);
 }
+
+std::string RunLog::day(std::time_t when) {
+  const std::tm parts =
+      local(when + static_cast<std::time_t>(g_clock_offset.load()));
+  return std::format("{:02}/{:02}/{:04}", parts.tm_mday, parts.tm_mon + 1,
+                     parts.tm_year + 1900);
+}
+
+void RunLog::set_clock_offset(std::int64_t seconds) {
+  g_clock_offset.store(seconds);
+}
+
+std::int64_t RunLog::clock_offset() { return g_clock_offset.load(); }
 
 std::string RunLog::prefix(std::time_t now, std::time_t start) {
   return std::format("{} {:>6}  ", clock(now),

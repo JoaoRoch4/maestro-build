@@ -98,13 +98,19 @@ struct MainMenu::Row {
   std::string_view later;
   std::span<const MenuChoice> choices = {};
   void (*press)(MainMenu&) = nullptr;
+  // What it says now, when that changes (Docs (running)); none: label.
+  std::string (*label_now)(const MainMenu&) = nullptr;
+  // Whether it is on the list now; none: always.
+  bool (*shown)(const MainMenu&) = nullptr;
 };
 
-MainMenu::MainMenu(Shell& shell, MenuModel& model, PreviousBuild previous)
+MainMenu::MainMenu(Shell& shell, MenuModel& model, PreviousBuild previous,
+                   DocsControl* docs)
     : ListPage("main-menu", "maestro"),
       shell_(shell),
       model_(model),
-      previous_(previous) {}
+      previous_(previous),
+      docs_(docs) {}
 
 std::optional<std::string> MainMenu::again_label(
     const PreviousBuild& previous) {
@@ -189,6 +195,14 @@ std::vector<ListItem> MainMenu::items() {
       {"vcpkg", "Vcpkg", ItemKind::kTab, "A vcpkg GUI."},
       {"options", "Options", ItemKind::kTab,
        "The program's settings and toggles."},
+      {"docs",
+       "Docs",
+       ItemKind::kExec,
+       "",
+       {},
+       [](MainMenu& menu) { menu.docs(); },
+       [](const MainMenu& menu) { return menu.docs_label(); },
+       [](const MainMenu& menu) { return menu.docs_ != nullptr; }},
       {"help",
        "Help",
        ItemKind::kTab,
@@ -218,15 +232,25 @@ std::vector<ListItem> MainMenu::items() {
       .press = [this] { shell_.finish(MenuAction::kAgain); },
   });
   for (const Row& row : kRows) {
-    std::function<void()> press = [this, &row] {
-      if (row.press == nullptr) {
-        open_later(row);
-        return;
-      }
-      row.press(*this);
-    };
-    items.push_back(ListItem::fixed(std::string(row.id), std::string(row.label),
-                                    kind_name(row.kind), std::move(press)));
+    items.push_back(ListItem{
+        .id = std::string(row.id),
+        .label =
+            [this, &row] {
+              return row.label_now == nullptr ? std::string(row.label)
+                                              : row.label_now(*this);
+            },
+        .kind = kind_name(row.kind),
+        .shown = [this,
+                  &row] { return row.shown == nullptr || row.shown(*this); },
+        .press =
+            [this, &row] {
+              if (row.press == nullptr) {
+                open_later(row);
+                return;
+              }
+              row.press(*this);
+            },
+    });
   }
   return items;
 }
@@ -280,6 +304,17 @@ void MainMenu::exec() {
                                     std::move(press)));
   }
   shell_.push_menu(std::make_unique<SubMenu>("exec", "Exec", std::move(items)));
+}
+
+void MainMenu::docs() {
+  // A second press while it serves stops it.
+  const std::string said = docs_->running() ? docs_->close() : docs_->open();
+  shell_.show(std::make_unique<MessageModal>(shell_, "docs", "Docs",
+                                             std::vector<std::string>{said}));
+}
+
+std::string MainMenu::docs_label() const {
+  return docs_ != nullptr && docs_->running() ? "Docs (running)" : "Docs";
 }
 
 void MainMenu::help() { shell_.open(std::make_unique<HelpPage>(shell_)); }

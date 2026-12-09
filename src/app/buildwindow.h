@@ -7,6 +7,7 @@
 
 #include "attributes.h"
 #include "buildpage.h"
+#include "docscontrol.h"
 #include "front.h"
 #include "menu_model.h"
 #include "shell.h"
@@ -34,8 +35,12 @@ namespace maestro {
  */
 class BuildWindow : public BuildControls {
  public:
-  /** The run front started (its title preset), the menu's model. */
-  BuildWindow(Front& front, MenuModel& model, std::string preset);
+  /**
+   * The run front started (its title preset), the menu's model, and the
+   * Doxygen host the menu's Docs starts (none: no Docs).
+   */
+  BuildWindow(Front& front, MenuModel& model, std::string preset,
+              DocsControl* docs = nullptr);
   ~BuildWindow() override;
   BuildWindow(const BuildWindow&) = delete;
   BuildWindow& operator=(const BuildWindow&) = delete;
@@ -90,6 +95,7 @@ class BuildWindow : public BuildControls {
   Front& front_;
   MenuModel& model_;
   std::string preset_;
+  DocsControl* docs_;
   Shell shell_;
   // The build's tab: the Shell owns it; it can't be closed while it runs.
   BuildPage* page_ = nullptr;

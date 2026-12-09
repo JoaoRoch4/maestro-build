@@ -18,10 +18,12 @@ constexpr auto kPausedEnds = std::chrono::seconds(30);
 
 }  // namespace
 
-BuildWindow::BuildWindow(Front& front, MenuModel& model, std::string preset)
+BuildWindow::BuildWindow(Front& front, MenuModel& model, std::string preset,
+                         DocsControl* docs)
     : front_(front),
       model_(model),
       preset_(std::move(preset)),
+      docs_(docs),
       shell_(ShellHooks{
           .size = [] { return ftxui::Terminal::Size(); },
           .now = [] { return std::chrono::steady_clock::now(); },
@@ -43,7 +45,8 @@ std::optional<int> BuildWindow::run(const Front::Started& started,
     first_ = started;
     run_ = started;
   }
-  shell_.set_menu(std::make_unique<MainMenu>(shell_, model_));
+  shell_.set_menu(
+      std::make_unique<MainMenu>(shell_, model_, PreviousBuild{}, docs_));
   auto page = std::make_unique<BuildPage>(preset_, *this);
   page_ = page.get();
   shell_.open(std::move(page));

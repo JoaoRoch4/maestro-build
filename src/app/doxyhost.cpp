@@ -218,4 +218,24 @@ int DoxyHost::serve(const fs::path& html, int port) {
   return served ? 0 : 1;
 }
 
+DoxyDocs::DoxyDocs(Runner& runner, PhoneAccess access, fs::path project,
+                   fs::path maestro)
+    : host_(runner, access, std::move(project), std::move(maestro), out_) {}
+
+std::string DoxyDocs::open() {
+  static_cast<void>(host_.open());  // What went wrong is in what it said.
+  return said();
+}
+
+std::string DoxyDocs::close() {
+  static_cast<void>(host_.close());  // What went wrong is in what it said.
+  return said();
+}
+
+std::string DoxyDocs::said() {
+  std::string text = std::exchange(out_, std::ostringstream{}).str();
+  while (text.ends_with('\n')) text.pop_back();
+  return text;
+}
+
 }  // namespace maestro

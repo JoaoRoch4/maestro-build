@@ -5,6 +5,7 @@
 
 #include <PCH.h>
 
+#include "docscontrol.h"
 #include "maestrobase.h"
 #include "phone.h"
 #include "process.h"
@@ -91,6 +92,30 @@ class DoxyHost : public MaestroBase {
   std::filesystem::path maestro_;
   std::ostream& out_;
   Hooks hooks_;
+};
+
+/**
+ * The main menu's Docs on a DoxyHost: open and close as `maestro doxy`
+ * does them, what they say given back for the menu's message.
+ */
+class DoxyDocs : public DocsControl {
+ public:
+  DoxyDocs(Runner& runner, PhoneAccess access, std::filesystem::path project,
+           std::filesystem::path maestro);
+
+  [[nodiscard]] bool running() const override {
+    return host_.running().has_value();
+  }
+  std::string open() override;
+  std::string close() override;
+
+ private:
+  // What the host said since the last press.
+  std::string said();
+
+  std::ostringstream out_;
+  // Writes to out_: declared after it.
+  DoxyHost host_;
 };
 
 }  // namespace maestro

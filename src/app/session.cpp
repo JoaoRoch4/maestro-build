@@ -796,7 +796,12 @@ int Session::in_window(Front& front, const Options& options,
   const std::expected<Front::Started, int> started = front.start(std::cout);
   if (!started) return started.error();
   MenuModel model(options, host_.on_pc());
-  BuildWindow window(front, model, std::move(preset));
+  // The menu's Docs: the project's Doxygen host (build() entered the
+  // project: it is the current folder).
+  std::error_code error;
+  DoxyDocs docs(runner_, phone_access(host_.on_pc()), fs::current_path(error),
+                self_path());
+  BuildWindow window(front, model, std::move(preset), &docs);
   const std::optional<int> code = window.run(*started, std::cout);
   if (const std::optional<MenuAction> action = window.next()) {
     next_ = model.args_for(*action);

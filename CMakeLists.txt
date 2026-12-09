@@ -222,6 +222,7 @@ if(MAESTRO_TESTS)
     tests/test_kotlindaemons.cpp
     tests/test_libraries.cpp
     tests/test_linecolor.cpp
+    tests/test_mainmenu.cpp
     tests/test_menu.cpp
     tests/test_messageline.cpp
     tests/test_screenlook.cpp

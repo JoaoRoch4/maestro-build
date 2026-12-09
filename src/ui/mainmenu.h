@@ -5,6 +5,7 @@
 
 #include <PCH.h>
 
+#include "docscontrol.h"
 #include "listpage.h"
 #include "menu_model.h"
 
@@ -45,7 +46,9 @@ struct PreviousBuild {
  */
 class MainMenu : public ListPage {
  public:
-  MainMenu(Shell& shell, MenuModel& model, PreviousBuild previous = {});
+  /** docs: the Doxygen host Docs starts and stops; none: no Docs item. */
+  MainMenu(Shell& shell, MenuModel& model, PreviousBuild previous = {},
+           DocsControl* docs = nullptr);
 
   [[nodiscard]] bool closable() const override { return false; }
 
@@ -71,8 +74,11 @@ class MainMenu : public ListPage {
   void build_config();
   void custom_build();
   void exec();
+  void docs();
   void help();
   void about();
+  // Docs's label now: "Docs (running)" while the host serves.
+  [[nodiscard]] std::string docs_label() const;
   // The rest, each a page saying what it will be.
   void later_tab(std::string_view id, std::string_view title,
                  std::string_view later);
@@ -85,6 +91,7 @@ class MainMenu : public ListPage {
   Shell& shell_;
   MenuModel& model_;
   PreviousBuild previous_;
+  DocsControl* docs_;
 };
 
 /**

@@ -21,11 +21,7 @@ Bom trabalho.
 
 Fazer o código do maestro compilar para um .so, e o maestro compilar a si mesmo e só fechar para linkar depois de linkar um exe que prova que funciona (6 dez 2026)
 
-Linha atua 
-1871: vcpkg: -- Building arm64-android36-dbg sem quebra de linha
-
-Linha nova:
-(Mensagem numero sem confindir com quebra de linha) Contexto: mesagem. hora de inicio (animação similar a do npm. até terminar. Não quebre a linha ainda! Depois: ) hora do termino. Duração da linha. Duração atual de build. Ponto e vigula. Quebra a linha. De cor de fundo verde ameralo de até vinho escuro +5m dependo do tempo +15m vermelho 255 
+Ajustar o relógio online, já que o proot e o Termux erram (9 dez 2026) (IA, 9 dez 2026, medido às 15:40: o UTC do sistema, que é o mesmo relógio para o proot, o Termux e o Android, batia no segundo com o `Date` do google.com; o Android está no fuso `America/Porto_Velho` e o proot num link fixo para `America/Boa_Vista`, os dois -04. O autor escolheu o UTC do cabeçalho `Date` do api.github.com, com o fuso do sistema, buscado pelo próprio maestro com a cpp-httplib que já está no vcpkg.json ("baixa uma biblioteca de web no vcpkg para o proprio app acessar a hora", "daai nao depende de gh instalado"). Em andamento.)
 
 
 Fazer o build do maestro no proot Fedora (6 dez 2026) (IA, 6 dez 2026: o preset `fedora` existe desde o `87bce18`. Ele compilou pela primeira vez na nuvem nova, no Ubuntu, e o `.elf` de lá roda no proot; no próprio proot ainda não compilou: não há `build-fedora/maestro`)

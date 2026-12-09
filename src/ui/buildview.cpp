@@ -8,9 +8,119 @@ namespace maestro {
 
 namespace {
 
-// Back to the start of the terminal's line, the line erased: what the floor
-// stood on is free again.
-constexpr std::string_view kEraseLine = "\r\x1b[2K";
+// Everything from the cursor to the screen's end erased.
+constexpr std::string_view kEraseBelow = "\x1b[J";
+
+// The cursor to the screen's top left corner.
+constexpr std::string_view kHome = "\x1b[H";
+
+// npm's spinner, the TerminalUi's frames (src/ui/ui.cpp): a step each tick.
+constexpr auto kSpinnerFrames = std::to_array<std::string_view>(
+    {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"});
+
+constexpr std::int64_t kSecondsInDay = std::int64_t{24} * 60 * 60;
+
+// The done messages kept for drawing the screen again: more than any
+// terminal's rows.
+constexpr std::size_t kKeptEntries = 512;
+
+// The background by how long a message took (the user, 2026-12-09: "De cor
+// de fundo verde ameralo de até vinho escuro +5m dependo do tempo +15m
+// vermelho 255"; from five to fifteen minutes the wine grows lighter to the
+// red, the user's choice): each stop's color at its second, and between two
+// stops a mix of both.
+struct HeatStop {
+  std::int64_t from;
+  BuildView::Rgb rgb;
+};
+
+constexpr auto kHeatStops = std::to_array<HeatStop>({
+    {.from = 0, .rgb = {.r = 25, .g = 135, .b = 45}},    // green
+    {.from = 150, .rgb = {.r = 220, .g = 190, .b = 0}},  // yellow
+    {.from = 300, .rgb = {.r = 94, .g = 18, .b = 36}},   // dark wine
+    {.from = 900, .rgb = {.r = 255, .g = 0, .b = 0}},    // red 255
+});
+
+static_assert(kHeatStops.front().from == 0);
+
+constexpr BuildView::Rgb heat_of(std::int64_t seconds) {
+  const std::int64_t at = std::max<std::int64_t>(seconds, 0);
+  const auto next = std::ranges::find_if(
+      kHeatStops, [at](const HeatStop& stop) { return stop.from > at; });
+  if (next == kHeatStops.end()) return kHeatStops.back().rgb;
+  const HeatStop& to = *next;
+  const HeatStop& from = *std::prev(next);
+  const auto mix = [&](std::uint8_t a, std::uint8_t b) {
+    return static_cast<std::uint8_t>(
+        a + ((b - a) * (at - from.from) / (to.from - from.from)));
+  };
+  return {.r = mix(from.rgb.r, to.rgb.r),
+          .g = mix(from.rgb.g, to.rgb.g),
+          .b = mix(from.rgb.b, to.rgb.b)};
+}
+
+// termcolor's 24-bit colors are templates (the color is in the escape the
+// function writes), so the gradient is a table of shades made when maestro
+// compiles: one each kShadeStep seconds, up to the last stop.
+constexpr std::int64_t kShadeStep = 15;
+constexpr std::size_t kShadeCount =
+    static_cast<std::size_t>(kHeatStops.back().from / kShadeStep) + 1;
+
+// A termcolor manipulator: a color or a weight written to the stream.
+using Paint = std::ostream& (*)(std::ostream&);
+
+// A shade's background and the text that reads on it.
+struct Shade {
+  Paint background;
+  Paint foreground;
+};
+
+// Whether black reads better than white on rgb: its brightness as the eye
+// weighs the three (ITU-R BT.601), out of 255.
+constexpr bool light(BuildView::Rgb rgb) {
+  return ((299 * rgb.r) + (587 * rgb.g) + (114 * rgb.b)) / 1000 >= 140;
+}
+
+template <std::size_t kIndex>
+constexpr Shade shade_at() {
+  constexpr BuildView::Rgb kRgb =
+      heat_of(static_cast<std::int64_t>(kIndex) * kShadeStep);
+  return {.background = &termcolor::on_color<kRgb.r, kRgb.g, kRgb.b, char>,
+          .foreground = light(kRgb)
+                            ? Paint{&termcolor::color<0, 0, 0, char>}
+                            : Paint{&termcolor::color<255, 255, 255, char>}};
+}
+
+template <std::size_t... kIndex>
+constexpr std::array<Shade, sizeof...(kIndex)> make_shades(
+    std::index_sequence<kIndex...> /*indices*/) {
+  return {{shade_at<kIndex>()...}};
+}
+
+constexpr auto kShades = make_shades(std::make_index_sequence<kShadeCount>{});
+
+const Shade& shade_of(std::int64_t seconds) {
+  const auto step =
+      static_cast<std::size_t>(std::max<std::int64_t>(seconds, 0) / kShadeStep);
+  return kShades[std::min(step, kShades.size() - 1)];
+}
+
+// The weight of a line's kind, over its shade's colors: a step's header in
+// bold, an error bold and underlined, a warning underlined (their red and
+// yellow would vanish on the red and yellow backgrounds).
+struct KindLook {
+  LineColor::Kind kind;
+  std::array<Paint, 2> paints;
+};
+
+constexpr auto kKindLooks = std::to_array<KindLook>({
+    {.kind = LineColor::Kind::kStep,
+     .paints = {{&termcolor::bold<char>, nullptr}}},
+    {.kind = LineColor::Kind::kError,
+     .paints = {{&termcolor::bold<char>, &termcolor::underline<char>}}},
+    {.kind = LineColor::Kind::kWarning,
+     .paints = {{&termcolor::underline<char>, nullptr}}},
+});
 
 bool digit(char c) { return c >= '0' && c <= '9'; }
 
@@ -104,51 +214,59 @@ std::string short_length(std::int64_t seconds) {
                       : LineColor::length(seconds);
 }
 
-void text_maybe_colored(std::ostream& out, LineColor::Kind kind,
-                        std::string_view text, bool colored) {
-  if (!colored || kind == LineColor::Kind::kPlain) {
-    out << text;
-    return;
-  }
-  switch (kind) {
-    case LineColor::Kind::kPlain:
-      break;
-    case LineColor::Kind::kStep:
-      out << termcolor::bold << termcolor::cyan;
-      break;
-    case LineColor::Kind::kDone:
-      out << termcolor::green;
-      break;
-    case LineColor::Kind::kError:
-      out << termcolor::bold << termcolor::red;
-      break;
-    case LineColor::Kind::kWarning:
-      out << termcolor::yellow;
-      break;
-  }
-  out << text << termcolor::reset;
+// How long a message took: +Ns under a minute, else +m:ss (+h:mm:ss).
+std::string took_text(std::int64_t seconds) {
+  return "+" + short_length(seconds);
 }
 
-}  // namespace
+// An hour of the day, in seconds, as HH:MM:SS.
+std::string clock_text(std::int64_t seconds) {
+  const std::int64_t day =
+      ((seconds % kSecondsInDay) + kSecondsInDay) % kSecondsInDay;
+  return std::format("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60,
+                     day % 60);
+}
 
-BuildView::BuildView(Width width, bool colored)
-    : width_(std::move(width)), colored_(colored) {}
+// The hour now, in seconds of the day: an unstamped line's.
+std::int64_t local_clock() {
+  const std::time_t now = std::time(nullptr);
+  std::tm parts{};
+  localtime_r(&now, &parts);
+  return (parts.tm_hour * std::int64_t{3600}) +
+         (parts.tm_min * std::int64_t{60}) + parts.tm_sec;
+}
 
-std::size_t BuildView::terminal_width() {
+// One of stdout's sizes (field of TIOCGWINSZ's answer), else the variable's
+// number, else fallback.
+std::size_t window_size(decltype(winsize::ws_col) winsize::* field,
+                        const char* variable, std::size_t fallback) {
   winsize size{};
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0) {
-    return size.ws_col;
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.*field > 0) {
+    return size.*field;
   }
-  if (const char* columns = std::getenv("COLUMNS")) {
+  if (const char* given = std::getenv(variable)) {
     std::size_t value = 0;
-    const std::string_view text(columns);
+    const std::string_view text(given);
     if (std::from_chars(text.data(), text.data() + text.size(), value).ec ==
             std::errc() &&
         value > 0) {
       return value;
     }
   }
-  return 80;
+  return fallback;
+}
+
+}  // namespace
+
+BuildView::BuildView(Size width, bool colored, Size height)
+    : width_(std::move(width)), colored_(colored), height_(std::move(height)) {}
+
+std::size_t BuildView::terminal_width() {
+  return window_size(&winsize::ws_col, "COLUMNS", 80);
+}
+
+std::size_t BuildView::terminal_height() {
+  return window_size(&winsize::ws_row, "LINES", 24);
 }
 
 std::string BuildView::phase(std::string_view text, std::string_view current) {
@@ -245,6 +363,18 @@ std::optional<std::int64_t> BuildView::seconds_of(std::string_view run) {
   return total;
 }
 
+std::size_t BuildView::rows(std::string_view text, std::size_t columns) {
+  // A text that fills its last row to the edge gets a space from paint():
+  // terminals differ on where the cursor stands then (some wrap at once),
+  // and one column more starts a new row on all of them. So a row more
+  // than the whole rows, always.
+  return (columns_of(text) / std::max<std::size_t>(columns, 1)) + 1;
+}
+
+BuildView::Rgb BuildView::heat(std::int64_t seconds) {
+  return heat_of(seconds);
+}
+
 void BuildView::account(std::int64_t at) {
   const std::int64_t spent = std::max<std::int64_t>(0, at - last_at_);
   last_at_ = std::max(last_at_, at);
@@ -257,14 +387,36 @@ void BuildView::account(std::int64_t at) {
   }
 }
 
-void BuildView::line(std::ostream& out, std::string_view raw) {
+void BuildView::keep(Shown shown) {
+  shown_.push_back(std::move(shown));
+  while (shown_.size() > kKeptEntries) shown_.pop_front();
+}
+
+std::size_t BuildView::end_open(std::int64_t at, std::int64_t clock) {
+  if (!open_) return 0;
+  const std::int64_t took = std::max<std::int64_t>(0, at - open_->at);
+  const std::int64_t build = std::max(at, open_->at);
+  keep(Done{.message = *std::move(open_),
+            .took = took,
+            .build = build,
+            .end_clock = clock});
+  open_.reset();
+  const std::size_t added = 1 + blanks_;
+  for (; blanks_ > 0; --blanks_) keep(Blank{});
+  return added;
+}
+
+std::size_t BuildView::take(std::string_view raw) {
   std::string_view body = raw;
   while (body.ends_with('\n')) body.remove_suffix(1);
-  clear(out);
   if (body.empty()) {
-    out << '\n';
-    tick(out, elapsed_);
-    return;
+    // A step's end: under the open message, once that one ends.
+    if (open_) {
+      ++blanks_;
+      return 0;
+    }
+    keep(Blank{});
+    return 1;
   }
   const std::optional<LineColor::Stamp> stamp = LineColor::split(body);
   const std::string_view text = stamp ? stamp->text : body;
@@ -274,6 +426,9 @@ void BuildView::line(std::ostream& out, std::string_view raw) {
     account(at);
     elapsed_ = std::max(elapsed_, at);
   }
+  const std::int64_t clock =
+      stamp ? (stamp->hours * 3600) + (stamp->minutes * 60) + stamp->seconds
+            : local_clock();
   phase_ = phase(text, phase_);
   if (const auto progress = ninja_progress(text)) {
     progress_ = std::pair{std::get<0>(*progress), std::get<1>(*progress)};
@@ -284,50 +439,179 @@ void BuildView::line(std::ostream& out, std::string_view raw) {
   const LineColor::Kind kind = LineColor::kind(text);
   if (kind == LineColor::Kind::kError) ++errors_;
   if (kind == LineColor::Kind::kWarning) ++warnings_;
-
-  // One column short of the width: a character in the last one makes some
-  // terminals wrap at once.
-  const std::size_t room = std::max<std::size_t>(width_(), 2) - 1;
-  const std::string seconds = std::format("{:>4}", at);
-  const std::string head = std::format("{}: {}: ", seconds, phase_);
-  const std::size_t head_columns = columns_of(head);
-  if (head_columns >= room) {
-    out << cut(head, room) << '\n';
-  } else {
-    if (colored_) {
-      out << termcolor::magenta << seconds << termcolor::reset << ": "
-          << termcolor::cyan << phase_ << termcolor::reset << ": ";
-    } else {
-      out << head;
-    }
-    text_maybe_colored(out, kind, cut(text, room - head_columns), colored_);
-    out << '\n';
-  }
-  tick(out, elapsed_);
+  // The message before ends as this one begins.
+  const std::size_t added = end_open(at, clock);
+  open_ = Message{.number = ++messages_,
+                  .phase = phase_,
+                  .text = cut(text, std::numeric_limits<std::size_t>::max()),
+                  .kind = kind,
+                  .clock = clock,
+                  .at = at};
+  return added;
 }
 
-void BuildView::tick(std::ostream& out, std::int64_t elapsed) {
-  elapsed_ = std::max(elapsed_, elapsed);
-  out << kEraseLine;
+std::string BuildView::open_text(const Message& message,
+                                 std::string_view mark) {
+  return std::format("#{} {}: {} {} {}", message.number, message.phase,
+                     message.text, clock_text(message.clock), mark);
+}
+
+std::string BuildView::text_of(const Done& done) {
+  const Message& message = done.message;
+  return std::format("#{} {}: {} {} {} {} {};", message.number, message.phase,
+                     message.text, clock_text(message.clock),
+                     clock_text(done.end_clock), took_text(done.took),
+                     LineColor::length(done.build));
+}
+
+std::string BuildView::text_of(const Blank& /*blank*/) { return {}; }
+
+std::size_t BuildView::paint(std::ostream& out, std::string text,
+                             LineColor::Kind kind, std::int64_t seconds,
+                             std::size_t width) const {
+  const std::size_t taken = rows(text, width);
+  // The space rows() counts on (a row filled to the edge).
+  if (columns_of(text) % width == 0) text += ' ';
+  if (colored_) {
+    const Shade& shade = shade_of(seconds);
+    out << shade.background << shade.foreground;
+    if (const auto look = std::ranges::find(kKindLooks, kind, &KindLook::kind);
+        look != kKindLooks.end()) {
+      for (const Paint extra : look->paints) {
+        if (extra != nullptr) out << extra;
+      }
+    }
+    // The colors end before the newline: a terminal that scrolls fills the
+    // new row with the background in use.
+    out << text << termcolor::reset;
+  } else {
+    out << text;
+  }
+  out << '\n';
+  return taken;
+}
+
+void BuildView::put(std::ostream& out, const Done& done,
+                    std::size_t width) const {
+  paint(out, text_of(done), done.message.kind, done.took, width);
+}
+
+void BuildView::put(std::ostream& out, const Blank& /*blank*/,
+                    std::size_t /*width*/) const {
+  out << '\n';
+}
+
+void BuildView::take_live(std::ostream& out) {
+  if (!floor_shown_ && open_rows_ == 0) return;
+  // From the floor's row (or the one under the open message) up to where
+  // the open message begins, and everything from there on erased.
+  out << '\r';
+  if (open_rows_ > 0) out << std::format("\x1b[{}A", open_rows_);
+  out << kEraseBelow;
+  floor_shown_ = false;
+  open_rows_ = 0;
+}
+
+void BuildView::put_live(std::ostream& out, std::size_t width) {
+  if (open_) {
+    const std::int64_t running =
+        std::max<std::int64_t>(0, elapsed_ - open_->at);
+    open_rows_ = paint(
+        out, open_text(*open_, kSpinnerFrames[frame_ % kSpinnerFrames.size()]),
+        open_->kind, running, width);
+  }
   if (colored_) {
     out << termcolor::reverse << floor(elapsed_) << termcolor::reset;
   } else {
     out << floor(elapsed_);
   }
-  out.flush();
   floor_shown_ = true;
+  drawn_width_ = width;
+  out.flush();
+}
+
+void BuildView::repaint(std::ostream& out, std::size_t width) {
+  out << kHome << kEraseBelow;
+  floor_shown_ = false;
+  open_rows_ = 0;
+  // The screen's rows less the floor's and the open message's: as many of
+  // the last entries as fit there.
+  std::size_t room = std::max<std::size_t>(height_(), 2) - 1;
+  if (open_) {
+    room -= std::min(room, rows(open_text(*open_, kSpinnerFrames[0]), width));
+  }
+  std::size_t first = shown_.size();
+  for (std::size_t used = 0; first > 0; --first) {
+    const std::size_t need =
+        rows(std::visit([](const auto& it) { return text_of(it); },
+                        shown_[first - 1]),
+             width);
+    if (used + need > room) break;
+    used += need;
+  }
+  for (std::size_t at = first; at < shown_.size(); ++at) {
+    std::visit([&](const auto& it) { put(out, it, width); }, shown_[at]);
+  }
+  put_live(out, width);
+}
+
+std::size_t BuildView::refit(std::ostream& out) {
+  const std::size_t width = std::max<std::size_t>(width_(), 2);
+  // A pinch in Termux, Ctrl and the wheel on a PC: the font's size, so the
+  // columns, changed since the screen was drawn (the user, 2026-12-09:
+  // "quando afastar ele refaz as linhas", "mesma coisa com ctrl scowl up").
+  if (drawn_width_ != 0 && width != drawn_width_) repaint(out, width);
+  return width;
+}
+
+void BuildView::line(std::ostream& out, std::string_view raw) {
+  const std::size_t width = refit(out);
+  take_live(out);
+  const std::size_t added = std::min(take(raw), shown_.size());
+  for (std::size_t at = shown_.size() - added; at < shown_.size(); ++at) {
+    std::visit([&](const auto& it) { put(out, it, width); }, shown_[at]);
+  }
+  put_live(out, width);
+}
+
+void BuildView::tick(std::ostream& out, std::int64_t elapsed) {
+  elapsed_ = std::max(elapsed_, elapsed);
+  ++frame_;
+  const std::size_t width = refit(out);
+  take_live(out);
+  put_live(out, width);
 }
 
 void BuildView::clear(std::ostream& out) {
-  if (!floor_shown_) return;
-  out << kEraseLine;
-  floor_shown_ = false;
+  take_live(out);
+  out.flush();
+}
+
+void BuildView::leave(std::ostream& out) {
+  const std::size_t width = refit(out);
+  take_live(out);
+  if (open_) {
+    paint(out, open_text(*open_, "…"), open_->kind,
+          std::max<std::int64_t>(0, elapsed_ - open_->at), width);
+  }
+  out.flush();
 }
 
 void BuildView::finish(std::ostream& out, std::int64_t total) {
+  const std::size_t width = refit(out);
   elapsed_ = std::max(elapsed_, total);
   account(elapsed_);
-  clear(out);
+  take_live(out);
+  std::size_t added = 0;
+  if (open_) {
+    // The last message ends with the run: its hour then is its own and the
+    // time it took.
+    const std::int64_t took = std::max<std::int64_t>(0, elapsed_ - open_->at);
+    added = std::min(end_open(elapsed_, open_->clock + took), shown_.size());
+  }
+  for (std::size_t at = shown_.size() - added; at < shown_.size(); ++at) {
+    std::visit([&](const auto& it) { put(out, it, width); }, shown_[at]);
+  }
   if (colored_) {
     out << termcolor::bold << summary(elapsed_) << termcolor::reset << '\n';
   } else {

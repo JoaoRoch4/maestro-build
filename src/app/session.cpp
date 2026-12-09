@@ -629,13 +629,15 @@ int Session::tail() {
   ui_.hand_over();
   if (LineColor::wanted()) {
     // On a terminal, each line in the build's view (src/ui/buildview.h), the
-    // floor under them.
+    // floor under them. Without a tick between tail's lines, the spinner
+    // and a new width wait for the next line.
     BuildView view;
     code = run_lines(follow, [&view](std::string_view line) {
       view.line(std::cout, line);
       std::cout.flush();
     });
-    view.clear(std::cout);
+    // The last message stays as it is, `…` for its spinner.
+    view.leave(std::cout);
   } else {
     code = run_foreground(follow);
   }

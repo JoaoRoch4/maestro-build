@@ -208,9 +208,11 @@ std::optional<int> Front::follow(pid_t worker, const fs::path& log,
   CountInterrupts interrupts;
   LogTail tail(log, offset);
   const bool colored = LineColor::wanted();
-  // On a terminal, the build's view (src/ui/buildview.h): each line as
-  // `<seconds>: <phase>: <text>` cut to the width, and on the floor the
-  // phase, the progress and the stopwatch. Off one, the lines as they are.
+  // On a terminal, the build's view (src/ui/buildview.h): each line a
+  // numbered message with its hours and how long it took, the last one with
+  // npm's spinner, and on the floor the phase, the progress and the
+  // stopwatch; drawn again when the terminal's width changes. Off one, the
+  // lines as they are.
   BuildView view;
   const std::time_t start = RunLog::start_of(log).value_or(std::time(nullptr));
   const auto elapsed = [start] {
@@ -238,7 +240,8 @@ std::optional<int> Front::follow(pid_t worker, const fs::path& log,
       return code;
     }
     if (CountInterrupts::count() >= 2) {
-      if (colored) view.clear(terminal);
+      // The last message stays, `…` for its spinner: the run goes on.
+      if (colored) view.leave(terminal);
       terminal << std::format(
           "\nmaestro: the run goes on in the background: maestro tail "
           "follows it again; {}\n",

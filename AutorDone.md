@@ -2,6 +2,32 @@ AutorDone
 
 As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa sessão que já saíram prontos. A IA escreve cada uma contando a solução, do jeito que o autor pediu no `AutorTodo.md`: explicando o que foi feito, para ensinar. O mais novo em cima. O que os agentes fizeram por conta própria fica no `done.md`.
 
+## 9 dez 2026
+
+### A linha nova do log do build, e a tela que se refaz com a pinça
+
+Pedidos (do `AutorTodo.md`): trocar a linha `1871: vcpkg: -- Building arm64-android36-dbg` por "(Mensagem numero sem confindir com quebra de linha) Contexto: mesagem. hora de inicio (animação similar a do npm. até terminar. Não quebre a linha ainda! Depois: ) hora do termino. Duração da linha. Duração atual de build. Ponto e vigula. Quebra a linha. De cor de fundo verde ameralo de até vinho escuro +5m dependo do tempo +15m vermelho 255"; e, na sessão, "recalcular o tamanho com a pinça no terminal quando afastar ele refaz as linhas", "mesma coisa com ctrl scowl up". As três escolhas que você fez na pergunta: a mensagem longa quebra em várias linhas, a cor de fundo vai na linha inteira, e de 5 a 15 min o vinho clareia até o vermelho.
+
+**Como a linha ficou.** Enquanto a mensagem é a última, ela gira o spinner do npm (os mesmos quadros `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏` do menu), um quadro a cada 200 ms:
+
+    #12 vcpkg: -- Building arm64-android36-dbg 15:05:07 ⠙
+
+Quando chega a próxima linha do log, ela termina no mesmo lugar:
+
+    #12 vcpkg: -- Building arm64-android36-dbg 15:05:07 15:19:22 +14:15 31:12;
+
+O `#12` conta mensagens, não linhas da tela: uma mensagem comprida quebra e continua embaixo, com o mesmo número. A hora do fim é o carimbo da próxima linha; a duração é a diferença entre os tempos do build das duas (o `0:42` do carimbo, que não dá a volta à meia-noite como a hora do dia); o último número é o tempo do build naquele momento. A última mensagem termina quando o build acaba, com o tempo total. Uma linha vazia do log (a que separa os passos) que chega com uma mensagem aberta espera ela terminar, para não aparecer no meio. Embaixo de tudo continua o chão (a fase, o `[n/m]` do ninja, avisos, erros e o cronômetro).
+
+**As cores.** O fundo da linha inteira sai de uma tabela de quatro paradas: verde em 0, amarelo em 2:30, vinho escuro em 5:00 e vermelho 255 (`rgb(255,0,0)`) de 15:00 em diante; entre duas paradas, a mistura das duas, proporcional ao tempo. O termcolor (a biblioteca de cores que já usávamos) escreve cores de 24 bits, mas a cor é um parâmetro de *template* (`termcolor::on_color<94, 18, 36>`): ela tem de ser conhecida quando o programa compila. Por isso a tabela de tons (um a cada 15 s, 61 ao todo) é montada **na compilação**: uma função `constexpr` calcula a cor de cada tom, e um `std::index_sequence` gera os 61 ponteiros de função. Nada é calculado nem alocado durante o build (a regra 11). Para cada tom, o texto é preto ou branco, pelo brilho da cor (a fórmula que pesa o verde mais que o vermelho e o azul, como o olho). O vermelho dos erros e o amarelo dos avisos sumiriam nesses fundos, então eles viraram peso: passo em negrito, erro em negrito e sublinhado, aviso sublinhado. Enquanto a mensagem gira, o fundo dela já muda com o tempo que ela está levando: o `-- Building` do vcpkg vai ficando amarelo e depois vinho diante dos seus olhos.
+
+**Como a linha é redesenhada no lugar (comandos do terminal).** O terminal entende sequências que começam com o caractere ESC (`\x1b`). As que a tela usa: `ESC[3A` sobe o cursor 3 linhas, `ESC[J` apaga do cursor até o fim da tela, `ESC[H` leva o cursor ao canto de cima. A cada 200 ms o maestro sobe até o começo da mensagem aberta, apaga dali para baixo (ela e o chão) e escreve os dois de novo com o próximo quadro do spinner. Para saber quantas linhas subir, ele precisa saber quantas linhas da tela a mensagem ocupa: as colunas dela divididas pela largura. Há um detalhe: quando uma linha enche exatamente a última coluna, cada terminal deixa o cursor num lugar diferente (uns já pulam de linha, outros não). Nesse caso o maestro acrescenta um espaço, e a conta fica a mesma em todos: `colunas / largura + 1`.
+
+**A pinça e o Ctrl+roda.** Os dois mudam o tamanho da fonte, e com ele o número de colunas do terminal. A tela guarda as últimas 512 mensagens terminadas e, a cada linha e a cada tick, compara a largura de agora com a do último desenho. Se mudou, ela apaga a tela (`ESC[H ESC[J`) e desenha de novo as últimas mensagens que cabem nas linhas do terminal, a aberta e o chão, já na largura nova. Não depende do terminal refazer as quebras sozinho (o Termux refaz, o xterm não).
+
+**Ctrl+C e o `maestro tail`.** O primeiro Ctrl+C tira a mensagem aberta e o chão, escreve o aviso "stopping the run", e eles voltam embaixo do aviso. O segundo (o build continua sozinho) e o fim do `maestro tail` deixam a última mensagem com `…` no lugar do spinner. O `maestro tail` lê as linhas do `tail -F` e não tem um relógio próprio: nele o spinner e a largura nova só andam quando chega uma linha.
+
+**O código.** Está em `src/ui/buildview.cpp`. Cada linha do log vira uma `Message`; uma que terminou vira `Done`, e uma linha vazia vira `Blank`; o histórico é um `std::variant<Done, Blank>` tratado por `std::visit`. Os testes (`tests/test_buildview.cpp`, 9 novos) refazem a tela a partir do que o maestro escreveu, interpretando esses comandos ESC, e conferem a linha aberta, a terminada, a linha vazia adiada, o `clear` e o `leave`, a quebra de uma mensagem longa e o redesenho numa largura nova, além das cores de cada parada. Prova: o `native maestro self test` no celular, 213 testes passando, sem aviso do compilador.
+
 ## 7 dez 2026
 
 ### `maestro help adb`, e a escada de `if` do leitor de comandos virou tabela

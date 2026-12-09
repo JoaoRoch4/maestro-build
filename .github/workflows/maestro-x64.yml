@@ -1,0 +1,242 @@
+name: maestro-x64
+
+# maestro as an ordinary x86_64 Linux program (the user, 2026-12-09: "Cria
+# um novo work for que geram x 86 normal"): maestro.yml's job on an x86_64
+# runner, with the vcpkg triplet x64-linux instead of arm64-linux. Same
+# compiler (clang 23 from apt.llvm.org), same vcpkg commit, same presets
+# (fedora-tests, then fedora). Two artifacts: the executable
+# (maestro-linux-x86_64) and the vcpkg binary archives of this run
+# (vcpkg-archives-x64-linux), so a Claude cloud session, whose proxy refuses
+# GitHub's source tarballs of repositories outside the project, can install
+# the libraries from them and build maestro itself:
+#   gh run download <run> -R JoaoRoch4/maestro-build -n vcpkg-archives-x64-linux -D ~/.cache/vcpkg-archives
+#   VCPKG_BINARY_SOURCES="clear;files,$HOME/.cache/vcpkg-archives,read"
+# Its caches have keys of their own (x64-linux), apart from maestro.yml's.
+#
+# What this does not prove either: the phone's build (Termux's libc++ 21).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      # src/ts has typescript.yml: it runs on Node, not in maestro.
+      - '!src/ts/**'
+      - 'tests/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'vcpkg-configuration.json'
+      - '.github/**'
+  # Its first runs, before it reaches main (workflow_dispatch only sees
+  # main's workflows): a pull request that changes this file.
+  pull_request:
+    paths:
+      - '.github/workflows/maestro-x64.yml'
+
+concurrency:
+  group: maestro-x64-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write  # Pruning the old caches.
+
+jobs:
+  maestro:
+    runs-on: ubuntu-24.04
+    # The first run builds every vcpkg library (OpenSSL, curl, libgit2…).
+    timeout-minutes: 120
+    env:
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/vcpkg-archives,readwrite'
+      VCPKG_DISABLE_METRICS: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      # The image's name and version, with the machine: the .deb files of
+      # one image don't fit another.
+      - name: The runner's image
+        id: image
+        run: |
+          os=${ImageOS:-$(. /etc/os-release && echo "$ID$VERSION_ID")}
+          echo "id=$os-${ImageVersion:-none}-$(uname -m)" >> "$GITHUB_OUTPUT"
+
+      - name: LLVM's apt repository (clang 23)
+        run: .github/llvm-apt.sh 23
+
+      - name: Ubuntu packages' cache
+        id: apt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/apt-debs
+          key: apt-maestro-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
+
+      - name: Ubuntu packages (.github/apt/maestro.txt)
+        run: |
+          .github/apt-install.sh .github/apt/maestro.txt "$RUNNER_TEMP/apt-debs"
+          du -sh "$RUNNER_TEMP/apt-debs"
+
+      # Saved right away: actions/cache's post step only runs when the whole
+      # job passes.
+      - name: Save the Ubuntu packages' cache
+        if: ${{ !cancelled() && steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/apt-debs
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+
+      - name: The compiler and its C++ library
+        run: |
+          clang++-23 --version | head -n 1
+          clang++-23 -v -E -x c++ /dev/null 2>&1 | grep -i 'selected gcc' || true
+
+      # The build folder stays in the hash (no CCACHE_NOHASHDIR): with the
+      # paths relative to CCACHE_BASEDIR, build-fedora's PCH and
+      # build-fedora-tests' had the same command, and the tests' folder got
+      # a PCH that names the other folder's files (run 47677810105). The
+      # runner's workspace is always the same path, so the runs still share.
+      - name: ccache's settings
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CCACHE_MAXSIZE=1G"
+          } >> "$GITHUB_ENV"
+
+      - name: ccache's cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-maestro-x64-linux-clang23-${{ github.run_id }}
+          restore-keys: ccache-maestro-x64-linux-clang23-
+
+      # Where the preset fedora looks for it ($HOME/.local/share/vcpkg, the
+      # container's), at the phone's commit, which is also
+      # vcpkg-configuration.json's baseline.
+      - name: vcpkg
+        run: |
+          vcpkg_root="$HOME/.local/share/vcpkg"
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$vcpkg_root"
+          git -C "$vcpkg_root" checkout -q "$(cat .github/vcpkg-commit)"
+          "$vcpkg_root/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$vcpkg_root" >> "$GITHUB_ENV"
+          mkdir -p vcpkg-archives
+          # Downloads GitHub refuses the runners (.github/vcpkg-downloads/README.md).
+          mkdir -p "$vcpkg_root/downloads"
+          cp .github/vcpkg-downloads/*.patch "$vcpkg_root/downloads/"
+
+      # The newest archives any run saved (never this key itself: the save
+      # after the configure names them by their libraries' ABI hashes).
+      - name: vcpkg's binary cache
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-archives
+          key: vcpkg-maestro-x64-linux-clang23-newest
+          restore-keys: vcpkg-maestro-x64-linux-clang23-
+
+      # The tests' preset fedora-tests (the fedora preset with MAESTRO_TESTS),
+      # its compiler apt.llvm.org's clang 23 instead of Fedora's
+      # /usr/bin/clang++. Its vcpkg libraries are the ones cached.
+      - name: Configure (preset fedora-tests)
+        id: configure
+        run: cmake --preset fedora-tests -DCMAKE_CXX_COMPILER=clang++-23 -DVCPKG_TARGET_TRIPLET=x64-linux -DVCPKG_HOST_TRIPLET=x64-linux
+
+      # The libraries this run installed, by their ABI hashes: the archives of
+      # any other ABI go, and what is left is saved under a key of those
+      # hashes. Also after a failed configure: vcpkg installs at project(),
+      # before find_package(), so its libraries are kept even then.
+      - name: The libraries' ABI hashes
+        id: abi
+        if: ${{ !cancelled() }}
+        run: |
+          status=build-fedora-tests/vcpkg_installed/vcpkg/status
+          [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
+          abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
+          test -n "$abis"
+          find vcpkg-archives -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
+            grep -qxF "$(basename "$zip" .zip)" <<< "$abis" || rm -- "$zip"
+          done
+          du -sh vcpkg-archives
+          echo "key=vcpkg-maestro-x64-linux-clang23-$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Save vcpkg's binary cache
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-archives
+          key: ${{ steps.abi.outputs.key }}
+
+      - name: Prune the old vcpkg-maestro-x64-linux-clang23-*
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/prune-caches.sh vcpkg-maestro-x64-linux-clang23- "${{ steps.abi.outputs.key }}"
+
+      # The tests' build, then the program's own (the preset fedora, no test:
+      # its folder restores vcpkg's libraries from the archives above; each
+      # folder has its own ccache entries, see ccache's settings).
+      - name: Build
+        id: build
+        timeout-minutes: 45
+        run: |
+          ccache --zero-stats
+          cmake --build --preset fedora-tests -j 4
+          cmake --preset fedora -DCMAKE_CXX_COMPILER=clang++-23 -DVCPKG_TARGET_TRIPLET=x64-linux -DVCPKG_HOST_TRIPLET=x64-linux
+          cmake --build --preset fedora -j 4
+          ccache --show-stats
+
+      # Also after a failed build: what compiled is kept.
+      - name: Save ccache's cache
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-maestro-x64-linux-clang23-${{ github.run_id }}
+
+      - name: Prune the old ccache-maestro-x64-linux-clang23-*
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/prune-caches.sh ccache-maestro-x64-linux-clang23- "ccache-maestro-x64-linux-clang23-${{ github.run_id }}"
+
+      - name: Tests
+        timeout-minutes: 10
+        run: ctest --preset fedora-tests -j 4
+
+      # The versions a cloud session must match for vcpkg's ABI hashes to
+      # find these archives (the compiler and CMake are in them).
+      - name: The versions
+        if: ${{ !cancelled() }}
+        run: |
+          clang++-23 --version | head -n 1
+          cmake --version | head -n 1
+          ninja --version
+          dpkg-query -W clang-23 g++-14
+
+      # The executable: an x86_64 ELF of glibc and libstdc++, uploaded only
+      # when the build and the tests passed. The zip drops the execute bit:
+      #   gh run download <run> -R JoaoRoch4/maestro-build -n maestro-linux-x86_64 && chmod +x maestro
+      - name: What the executable needs
+        run: |
+          ls -l build-fedora/maestro
+          readelf -d build-fedora/maestro | grep NEEDED
+
+      - name: The maestro executable (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: maestro-linux-x86_64
+          path: build-fedora/maestro
+          if-no-files-found: error
+
+      # vcpkg's binary archives of the libraries this run used, for a build
+      # elsewhere without the sources (the header above).
+      - name: The vcpkg archives (artifact)
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg-archives-x64-linux
+          path: vcpkg-archives
+          if-no-files-found: error

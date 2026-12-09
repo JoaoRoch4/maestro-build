@@ -97,8 +97,27 @@ struct StepRun {
   bool operator==(const StepRun&) const = default;
 };
 
-using Command =
-    std::variant<ChangeProject, RepeatBuild, Build, Simple, RunTests, StepRun>;
+/** What `doxy` does with the project's Doxygen HTML. */
+enum class DoxyAction {
+  kOpen,  /**< open (the default): the host up, then the Firefox on it. */
+  kClose, /**< close: the host stopped. */
+  kHost,  /**< host <html>: the host itself, the process open starts. */
+};
+
+/**
+ * maestro as the host of the project's Doxygen HTML (the user, 2026-12-09:
+ * "faz o maestro doxy open firefox", "e o maestro vira o host", "ai tambem
+ * maestro doxy close"): `doxy [open|close]`, and `doxy host <html>` for
+ * the process that serves it (DoxyHost).
+ */
+struct Doxy {
+  DoxyAction action = DoxyAction::kOpen;
+  std::optional<std::string> html; /**< host's folder. */
+  bool operator==(const Doxy&) const = default;
+};
+
+using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple,
+                             RunTests, StepRun, Doxy>;
 
 /**
  * The commands of one line, in order; each runs when the one before it

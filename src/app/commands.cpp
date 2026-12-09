@@ -26,6 +26,21 @@ constexpr std::string_view kPair = "pair";
 // maestro rebuilt from its own sources, then the new binary opened with the
 // words after it (`maestro self B -x`): the step self, so they are its own.
 constexpr std::string_view kSelf = "self";
+// The Doxygen HTML's host (Doxy).
+constexpr std::string_view kDoxy = "doxy";
+constexpr std::string_view kDoxyUsage = "doxy [open | close]";
+
+// doxy's words: its action, and whether a folder follows it (host's).
+struct DoxyWord {
+  std::string_view name;
+  DoxyAction action;
+  bool takes_folder;
+};
+constexpr auto kDoxyWords = std::to_array<DoxyWord>({
+    {.name = "open", .action = DoxyAction::kOpen, .takes_folder = false},
+    {.name = "close", .action = DoxyAction::kClose, .takes_folder = false},
+    {.name = "host", .action = DoxyAction::kHost, .takes_folder = true},
+});
 
 struct NamedWord {
   std::string_view name;
@@ -220,6 +235,7 @@ class LineParser {
         {kStep, &LineParser::step},
         {kPair, &LineParser::pair},
         {kSelf, &LineParser::self},
+        {kDoxy, &LineParser::doxy},
     });
     return kCommandWords;
   }
@@ -316,6 +332,24 @@ class LineParser {
     command.args.assign(args_.begin() + static_cast<std::ptrdiff_t>(index_),
                         args_.end());
     index_ = args_.size();
+    commands_.emplace_back(std::move(command));
+    return std::nullopt;
+  }
+
+  std::optional<std::string> doxy() {
+    Doxy command;
+    if (more() && !is_command(next())) {
+      const auto found = std::ranges::find(kDoxyWords, next(), &DoxyWord::name);
+      if (found == kDoxyWords.end()) {
+        return std::format("{} is not doxy's: maestro {}", next(), kDoxyUsage);
+      }
+      ++index_;
+      command.action = found->action;
+      if (found->takes_folder) {
+        if (!more()) return std::format("doxy {}: which folder?", found->name);
+        command.html = args_[index_++];
+      }
+    }
     commands_.emplace_back(std::move(command));
     return std::nullopt;
   }

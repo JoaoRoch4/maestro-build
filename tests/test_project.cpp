@@ -284,6 +284,26 @@ TEST_CASE("self: the step self, the words after it for the new binary",
         Commands{StepRun{.name = "self", .args = {"B", "-x"}}});
 }
 
+TEST_CASE("doxy: open (alone too), close, and host with its folder",
+          "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::Doxy;
+  using maestro::DoxyAction;
+  CHECK(line({"doxy"}) == Commands{Doxy{}});
+  CHECK(line({"doxy", "open"}) == Commands{Doxy{}});
+  CHECK(line({"doxy", "close"}) ==
+        Commands{Doxy{.action = DoxyAction::kClose, .html = {}}});
+  CHECK(line({"doxy", "host", "/p/build/x/doc/html"}) ==
+        Commands{
+            Doxy{.action = DoxyAction::kHost, .html = "/p/build/x/doc/html"}});
+  // Another command after it, as after any other.
+  CHECK(line({"B", "-d", "doxy", "close", "tail"}) ==
+        Commands{Build{{"-d"}}, Doxy{.action = DoxyAction::kClose, .html = {}},
+                 Simple{Word::kTail}});
+  CHECK(line_error({"doxy", "show"}).starts_with("show is not doxy's"));
+  CHECK(line_error({"doxy", "host"}) == "doxy host: which folder?");
+}
+
 TEST_CASE("a command's letters are its own: others are refused", "[commands]") {
   CHECK(line_error({"change"}).starts_with("change what?"));
   CHECK(line_error({"change", "proj", "-x"})

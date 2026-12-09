@@ -64,6 +64,9 @@ class Session : public Reporter {
   // step: one build step, for the run's worker (`maestro step vcpkg
   // <preset>`), or the worker itself (`maestro step worker …`).
   int run_one(const StepRun& command);
+  // doxy [open|close]: the project's Doxygen HTML served (DoxyHost); doxy
+  // host <html> is the server itself.
+  int run_one(const Doxy& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
   // The newest run's log as it grows (tail -F), its lines painted on a

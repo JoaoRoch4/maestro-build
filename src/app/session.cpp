@@ -13,6 +13,7 @@
 #include "cmakestep.h"
 #include "codeindexstep.h"
 #include "devicesteps.h"
+#include "doxyhost.h"
 #include "front.h"
 #include "gradlestep.h"
 #include "jobs.h"
@@ -552,6 +553,15 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   if (code == 0 && !options.has("background")) {
     after_build(*project, options, started);
   }
+  // -d's Doxygen HTML served and opened in Firefox once the build went well
+  // (the user, 2026-12-09: "depois faz o maestro chamar o doxygen
+  // automaticamente no build doc"), after the worker's unboost: the boost
+  // freezes Firefox. A host already up serves it as it is now.
+  if (code == 0 && options.has("doc") && !options.has("background")) {
+    static_cast<void>(DoxyHost(runner_, phone_access(host_.on_pc()), *project,
+                               self_path(), std::cout)
+                          .open());
+  }
   // The code index after a build that went well (CodeIndexStep): a line
   // that says what it did, never the build's exit code. -k builds nothing.
   if (code == 0 && !options.has("check-only")) {
@@ -562,6 +572,31 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   // after a build that went well, as `maestro B ... test` runs it.
   if (code != 0 || !options.has("test-after")) return code;
   return TestRun(runner_, ui_, host_.termux()).run(RunTests{});
+}
+
+int Session::run_one(const Doxy& command) {
+  // The host itself needs no project: what it serves is its argument.
+  if (command.action == DoxyAction::kHost) {
+    return DoxyHost::serve(command.html.value_or(""), DoxyHost::kPort);
+  }
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  DoxyHost host(runner_, phone_access(host_.on_pc()), *project, self_path(),
+                std::cout);
+  // What open and close call (rule 11: a table of members).
+  struct DoxyRun {
+    DoxyAction action;
+    bool (DoxyHost::*run)();
+  };
+  static constexpr auto kDoxyRuns = std::to_array<DoxyRun>({
+      {.action = DoxyAction::kOpen, .run = &DoxyHost::open},
+      {.action = DoxyAction::kClose, .run = &DoxyHost::close},
+  });
+  const auto found =
+      std::ranges::find(kDoxyRuns, command.action, &DoxyRun::action);
+  const bool ok = found != kDoxyRuns.end() && (host.*found->run)();
+  std::cout.flush();
+  return ok ? 0 : 1;
 }
 
 void Session::move_build_dirs(const fs::path& project) const {

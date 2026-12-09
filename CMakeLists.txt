@@ -183,7 +183,8 @@ target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
 # one instance of Maestro and one call (the user, 2026-12-01); every class is
 # under the empty MaestroBase (src/core/maestrobase.h), as the app's are under
 # AppBase.
-add_library(maestro_app STATIC src/app/buildwindow.cpp src/app/maestro.cpp
+add_library(maestro_app STATIC src/app/buildwindow.cpp src/app/doxyhost.cpp
+                               src/app/maestro.cpp
                                src/app/queries.cpp src/app/session.cpp
                                src/app/testrun.cpp)
 target_link_libraries(maestro_app PUBLIC maestro_ui)
@@ -239,6 +240,7 @@ if(MAESTRO_TESTS)
     tests/gtest_cloudstep.cpp
     tests/gtest_cmakestep.cpp
     tests/gtest_devicesteps.cpp
+    tests/gtest_doxy.cpp
     tests/gtest_front.cpp
     tests/gtest_mcp.cpp
     tests/gtest_phone.cpp

@@ -597,6 +597,10 @@ std::string usage_text() {
   maestro unfreeze              only undo a dead run's boost
   maestro clock                 the system's hour against the internet's (the
                                 hours a run's lines show are the internet's)
+  maestro doxy [open]           serve the project's Doxygen HTML (the newest
+                                build/*/doc/html, made by -d) on
+                                127.0.0.1:8750 and open it in Firefox
+  maestro doxy close            stop serving it
   maestro self [WORDS]          rebuild maestro from its sources (logged in its
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu

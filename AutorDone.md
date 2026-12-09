@@ -4,6 +4,64 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 9 dez 2026
 
+### A janela do build: o log numa aba, com Stop, Pause, Lock e Background
+
+Pedidos: "o que tá me incomodando agora essa linha branca piscando e também o fato que não dá para escrolar durante a Build"; "no plano da nova UI a build é a rolar dentro de uma janela do app com botões em cima para parar, para pausar e tal"; "aí podia ter um botão que tranca o scroll"; "trancar significa que volta o auto scroll e destrancar eu posso rolar para onde eu quiser"; "o pausar podia ser ele guarda o que já foi compilado e depois volta usando o cache que já foi criado"; "o que é mais essencial que eu quero é que o build não trave o terminal inteiro", "tipo o nvtop", "e o emacs mesmo"; "você já podia criar uma hierarquia de classes melhor para desenhar janelas igual tá lá no ui skeleton", "tem que ser atualizado principalmente com o novo sistema de cor"; "e use truecolor de 24 bits rgb". E, do `AutorTodo.md`: a janela interna com o log e abas, o menu principal, o Build Config, o sistema de janelas e abas com classes virtuais, estilo Emacs, que se adapta à rotação; e o atalho que põe o app em segundo plano enquanto o build continua.
+
+**Por que a linha piscava e o scroll fugia.** A tela antiga escrevia direto no terminal: a cada 200 ms ela apagava a última mensagem e o rodapé (`\x1b[J`, "apaga até o fim da tela") e os escrevia de novo. O Termux às vezes desenhava a tela entre o apagar e o escrever, e o rodapé branco piscava. E todo terminal pula para o fim quando chega texto novo, então não dava para rolar. A solução não foi remendar isso, foi parar de escrever no rolamento do terminal: agora o maestro desenha a tela inteira dele, como o nvtop e o Emacs, com o **FTXUI**, a biblioteca de interface de terminal que o menu já usava. O FTXUI monta o quadro todo na memória e manda só o que mudou, de uma vez, por isso nada pisca. O rolamento é do próprio maestro, que guarda as linhas e mostra a fatia que você escolheu.
+
+**As janelas.** O esqueleto que estava parado numa worktree desde 6 dez veio para o código e passou a compilar (ele nunca tinha compilado):
+- O `Shell` é o gerenciador: uma janela de menu, uma janela de abas e modais por cima, como o Emacs. As teclas: setas, WASD, Tab, Esc para voltar, `C-x o` para trocar de janela, `C-x k` para fechar a aba, e o Ctrl+C abre o modal do Exit em vez de matar o programa.
+- Toda tela é uma `Page`, uma classe com funções virtuais (`make()`, `title()`, `controls()`, `closable()`). Listas são `ListPage` e diálogos são `Modal`. Uma aba nova só diz o que tem; o desenho e as teclas vêm das classes-base, como você pediu na filosofia do OwlView.
+- A `ScreenLayout` escolhe a disposição pelo formato do terminal: em pé, o menu vira uma aba; deitado (ou no PC), o menu fica ao lado das abas.
+- O `MainMenu` tem todos os itens da sua lista, na ordem. Os que ainda não existem abrem uma página que diz o que vão ser.
+
+**As cores, numa hierarquia.** As cores da linha do log viraram dado, uma vez só: a `Palette` (`src/ui/palette.h`) tem os RGB de cada parte da linha, do fundo pelo tempo e da interface (moldura, botões, rodapé). Duas classes leem dela: a `TermLook` pinta o texto no terminal (o termcolor), e a `ScreenLook` pinta a mesma linha no FTXUI, com `Color::RGB`, ou seja, truecolor de 24 bits. Por isso a linha tem as mesmas cores na tela antiga e na janela nova, e mudar uma cor é mudar um número num lugar só.
+
+**A aba do build (`BuildPage`).**
+- **Em cima, os botões:** Stop, Pause (que vira Resume), Lock e Background (que vira Close quando o build acaba). Um agente aperta pelo id, o mesmo que você toca.
+- **No meio, o log**, com as mensagens numeradas, o spinner, as horas e as cores pelo tempo.
+- **Embaixo, o rodapé**, com a fase, o progresso e o cronômetro; no fim, o resumo de cada fase.
+- **Lock:** trancado, o log segue o fim. Destrancado, fica onde você deixou, e as setas, PageUp/PageDown, Home/End e a roda (o deslizar do dedo no Termux) o movem. Rolar para cima destranca sozinho, e End ou o Lock trancam de novo.
+
+**O build em outro processo.** Você sugeriu "jogar toda essa parte de build em si para outro processo e o processo atual só [cuida da] interface e captura o log". Isso já era assim: o build é o `maestro step worker`, que roda no Termux pelo `native` e escreve o log, e a tela só lê o log. O que mudou foi como a tela lê:
+- Uma thread à parte (`std::jthread`) lê o arquivo a cada 200 ms e põe o que achou numa "caixa de entrada" protegida por um mutex.
+- Só a thread da tela esvazia a caixa e mexe na aba, então as duas nunca mexem na mesma coisa ao mesmo tempo.
+- Parar um build espera o arquivo `.pid` do worker por até 10 s. Isso acontece na thread de leitura, então a tela nunca trava esperando.
+
+**Pause e Resume.**
+- O **Pause** para o worker do mesmo jeito que o Stop (o boost é desfeito), mas a aba fica em "pausado".
+- O **Resume** roda o mesmo build de novo, no mesmo log. Tudo o que já foi compilado fica onde estava: os `.o` que o ninja já tem, o ccache e as bibliotecas do vcpkg. Por isso ele continua de onde parou, e as horas seguem contando do começo do build.
+- O Resume tira o `-c` (que apagaria a pasta de build) e o `-M` (que fecharia seus apps de novo).
+- Ele espera o worker pausado terminar, porque o fim do velho apagaria o `.pid` do novo.
+
+**Background.** O botão Background devolve o terminal e o build continua; o `maestro tail` volta a acompanhar. É o atalho do item da lista, por enquanto como botão, sem tecla.
+
+**Quando aparece.** Só num terminal de verdade. Pelo `native` (os agentes), num pipe ou com `-B`, o maestro escreve as linhas como antes. Enquanto o build roda, os itens do menu que começariam outra coisa mostram um aviso. Depois que ele acaba, o que você escolher no menu (Build de novo, Tail…) roda em seguida.
+
+**Prova:** a nuvem (`maestro.yml`, Linux) verde no `4e5dcbc` e no `d10f12b`, com os testes novos (`test_buildpage`, `test_screenlook`, `test_mainmenu`). O build nativo no celular desta parte ainda vai ser rodado por você; o anterior, com o esqueleto, a `Palette` e a `BuildPage`, compilou no celular, e os dois testes que falharam lá eram expectativas erradas, já corrigidas.
+
+### O maestro como host do Doxygen: `maestro doxy`
+
+Pedidos: "ligue o server do doxygen do owlview e abra no ff", "faz o maestro doxy open firefox", "e o maestro vira o host", "ai também maestro doxy close", "depois faz o maestro chamar o doxygen automaticamente no build doc"; e o item Docs no menu, que o agente do Doxygen e a sessão da interface combinaram. O outro agente fez o desenho e parou antes do código quando o Termux travou; esta sessão escreveu tudo seguindo o desenho dele.
+
+**O que faz.**
+- `maestro doxy` (ou `maestro doxy open`) acha o `build/<pasta>/doc/html` mais novo do projeto, o que o `-d` gera com o Doxygen. Ele o serve em `http://127.0.0.1:8750/index.html` e abre o Firefox nesse endereço.
+- `maestro doxy close` desliga o servidor.
+- Um `maestro B -d` que deu certo abre a documentação sozinho no fim, depois de desfazer o boost, porque o boost congela o Firefox.
+
+**O maestro é o servidor.**
+- Não há Python nem script: o servidor é o da **cpp-httplib**, a mesma biblioteca do relógio da internet, já linkada.
+- O `open` inicia `maestro doxy host <pasta>` num processo de sessão própria (`setsid`), que continua vivo depois que o maestro que o abriu termina.
+- O número do processo (o pid) vai para `logs/doxy-host.pid`. Antes de mandar o sinal para parar, o `close` confere em `/proc/<pid>/cmdline` que aquele pid ainda é um servidor do maestro. Um pid velho pode ter virado outro programa, e ele nunca mata um programa errado.
+- Se a porta 8750 já estiver ocupada, ele avisa em vez de subir outro servidor.
+
+**Um detalhe de sinais.** Para parar, o servidor recebe um SIGTERM. A forma comum de tratar sinal é um *handler*, uma função que o sistema chama no meio de qualquer coisa. Dentro dela só se pode chamar um punhado de funções "seguras para sinal", e o `Server::stop()` da cpp-httplib não é uma delas. Então o servidor bloqueia o SIGTERM em todas as threads, e uma thread dele espera o sinal com `sigtimedwait` (que "recebe" o sinal como se fosse uma mensagem) e aí chama o `stop()` normalmente.
+
+**O item Docs.** No menu da janela do build, o Docs sobe o servidor e abre o Firefox, mostra "Docs (running)" enquanto o servidor está no ar, e o para no segundo toque. O menu não conhece o servidor: ele só vê uma interface, o `DocsControl`, e o programa entrega a de verdade. Os testes entregam uma falsa.
+
+**Prova:** a nuvem verde no `d10f12b`, com os testes do parser e do `DoxyHost` contra um `Runner` falso (nenhum processo de verdade é iniciado ou sinalizado nos testes). O build nativo vai ser rodado por você.
+
 ### A hora pela internet, a data no log, e a linha mais legível
 
 Pedidos, na mesma sessão: "ajusta o relogio online ja que o proot e termux erram", "online nao depende de plataforma pra pegar o horario", "baixa uma biblioteca de web no vcpkg para o proprio app acessar a hora", "daai nao depende de gh instalado", "colaca uns fallback tipo time.microsoft.com e outros"; "a data em padrao internacional tambem d/m/a h/m/s" e depois "bota 24h entao"; "o fundo verde é quando passa de 1m antes é fundo do terminal senao fica tudo verde", "neon de vomito", "e bota um verde mais suave"; "e da um tab na quebra de linha sucessivamente"; "adiciona um conometro dentro da linha indivigualmente"; "deixa cada topico da linha com uma cor nao tudo branco senao cansa olhar"; "cria um classe template para desenhar a linha com todoas esas mudanças", "e que aceita true color rgb tambem".

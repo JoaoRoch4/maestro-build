@@ -21,13 +21,14 @@ maestro self test
 
 ## O que a sessão faz com o resultado
 
-1. **Verde** (`== exit 0`) e a nuvem 48429207159 verde: dê push da branch na `main` (fast-forward: `git push origin claude/build-window:main`). O João pediu o push na `main` em 2026-12-09 ("Da push pra main"), escolhendo não esperar a prova nativa. Com ela verde, a regra 7 também fica cumprida.
-2. **Vermelho no celular:** conserte na branch. Os erros que só a libc++ dá estão no `CLAUDE.md`. O que é novo aqui e pode faltar na libc++ 21: `std::jthread` com `stop_token` (já usado), `std::string::contains`, `std::ranges::contains`, `sigtimedwait` (bionic, API 23+).
-3. **Vermelho na nuvem:** `gh run view 48429207159 -R JoaoRoch4/maestro-build --log-failed`.
+A branch foi para a `main` em 2026-12-09 só com a nuvem verde (48429207159, o `d10f12b`): o João escolheu não esperar a prova nativa ("Push já, só com a nuvem"). O build do celular confirma depois:
+
+1. **Verde** (`== exit 0`): nada a consertar; apague este handoff.
+2. **Vermelho no celular:** conserte num commit seguinte na `main` (com o `maestro self test` verde dessa vez). Os erros que só a libc++ dá estão no `CLAUDE.md`; o que é novo aqui e pode faltar na libc++ 21: `std::string::contains`, `std::ranges::contains`, `sigtimedwait` (bionic, API 23+), a `std::jthread` com `stop_token` (já usada antes).
 
 Depois, para o João ver funcionando no celular:
 
 - `maestro B` num terminal do Termux: abre a janela. Teste Lock (rolar para cima destrava; End ou Lock voltam), Pause e Resume (o Resume continua no mesmo log), Background (o terminal volta e o build segue; `maestro tail` acompanha) e o Ctrl+C (abre o modal do Exit).
 - `maestro doxy`: abre o Firefox na documentação (`build/*/doc/html`; sem ela, `maestro B -d`). `maestro doxy close` para o host.
 
-Ao terminar, apague este handoff no commit da correção ou do merge e passe ao `AutorDone.md` o que o João confirmar que funciona. Os itens do `AutorTodo.md` (a janela do build, o host do Doxygen, a linha branca piscando) só saem dele com o OK do João.
+Ao terminar, apague este handoff no commit da correção. Os itens feitos já saíram do `AutorTodo.md` para o `AutorDone.md` (o João pediu: "apaga o que ja foi feito"); se algo não funcionar no celular, diga isso no `AutorDone.md`.

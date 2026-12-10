@@ -55,12 +55,21 @@ PhoneAccess phone_access(bool on_pc) {
 #endif
 }
 
+// What `maestro self`'s own words chose (test, proot-fedora).
+struct SelfChoice {
+  bool tests = false;
+  bool proot = false;
+};
+
 // The preset `maestro self` builds: the one this binary came from, so the
-// new binary takes its place.
-SelfPreset self_preset() {
+// new binary takes its place; with proot-fedora, the proot's (from Termux,
+// through proot-distro; in the container, there already).
+SelfPreset self_preset(bool proot) {
 #ifdef __ANDROID__
-  return SelfBuild::kTermux;  // Termux's maestro, natively.
+  return proot ? SelfBuild::kProotFedora
+               : SelfBuild::kTermux;  // Termux's maestro, natively.
 #else
+  static_cast<void>(proot);
   return SelfBuild::kFedora;  // The proot's, in the container.
 #endif
 }
@@ -275,16 +284,50 @@ int Session::run_one(const StepRun& command) {
           "fedora one in its proot)");
     }
     const fs::path self = self_path();  // Before the install replaces it.
+    // The words of self itself, in any order, before the new binary's:
+    // test (the tests first) and proot-fedora (the proot's maestro, from
+    // Termux; the user, 2026-12-10: "Faz o um comando maestro self
+    // proot-fedora para compilar um executavel aarch no proot").
+    struct SelfWord {
+      std::string_view name;
+      bool SelfChoice::* sets;
+    };
+    static constexpr auto kSelfWords = std::to_array<SelfWord>({
+        {"test", &SelfChoice::tests},
+        {"proot-fedora", &SelfChoice::proot},
+    });
     std::vector<std::string> args = command.args;
-    const bool tests = !args.empty() && args.front() == "test";
-    if (tests) args.erase(args.begin());
-    SelfBuild build(runner_, phone_access(false), self_preset(),
-                    tests ? SelfTests::kFirst : SelfTests::kSkip,
-                    maestro_source(), self, std::cout);
+    SelfChoice choice;
+    while (!args.empty()) {
+      const auto* word =
+          std::ranges::find(kSelfWords, args.front(), &SelfWord::name);
+      if (word == kSelfWords.end()) break;
+      choice.*(word->sets) = true;
+      args.erase(args.begin());
+    }
+    const SelfPreset preset = self_preset(choice.proot);
+    // From Termux the proot's binary is another one: nothing moved aside,
+    // nothing opened (glibc's, it runs in the container).
+    const bool other_binary = preset == SelfBuild::kProotFedora;
+    if (other_binary && !args.empty()) {
+      return fail(std::format(
+          "maestro self proot-fedora builds the proot's maestro, which "
+          "Termux doesn't open: no words after it ({})",
+          args.front()));
+    }
+    SelfBuild build(runner_, phone_access(false), preset,
+                    choice.tests ? SelfTests::kFirst : SelfTests::kSkip,
+                    maestro_source(), other_binary ? fs::path() : self,
+                    std::cout);
     const fs::path log = build.log_path(std::time(nullptr));
     std::cout << std::format("maestro self: {} (log {})\n",
                              maestro_source().string(), log.string());
     if (const int code = build.run(log); code != 0) return code;
+    if (other_binary) {
+      std::cout << "The proot's new maestro is in its ~/.local/bin (run it "
+                   "in the container: maestro).\n";
+      return 0;
+    }
     const bool terminal =
         isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1;
     if (args.empty() && !terminal) {

@@ -17,21 +17,50 @@
 namespace maestro {
 
 /**
+ * Where the commands of `maestro self` run: where maestro runs, in native
+ * Termux (termux(): through native from the container), or in the proot's
+ * Fedora from Termux (`proot-distro login`; the user, 2026-12-10: "Faz o um
+ * comando maestro self proot-fedora para compilar um executavel aarch no
+ * proot").
+ */
+enum class SelfShell : std::uint8_t { kHere, kTermux, kProot };
+
+/**
  * Where maestro builds itself: a configure preset of its CMakePresets.json
  * and its build folder, the tests' own preset and folder beside them (the
  * user, 2026-12-06: "todos os testes tem que ter build propria"), and
- * whether the commands run in native Termux (termux(): through native from
- * the container) or where maestro runs.
+ * where the commands run.
  */
 struct SelfPreset {
   std::string_view name;
   std::string_view build_dir;
   std::string_view tests_name;
   std::string_view tests_dir;
-  bool in_termux = false;
+  SelfShell shell = SelfShell::kHere;
 
   bool operator==(const SelfPreset&) const = default;
 };
+
+/**
+ * A folder of a proot-distro container as Termux sees it: the container
+ * (`fedora`), the user whose home holds the folder (empty outside any
+ * home: root), and the folder as the container sees it.
+ */
+struct ProotPlace {
+  std::string distro;
+  std::string user;
+  std::filesystem::path inside;
+
+  bool operator==(const ProotPlace&) const = default;
+};
+
+/**
+ * Where folder, seen from Termux, is in its container:
+ * `<…>/proot-distro/containers/<distro>/rootfs/home/<user>/…` gives distro,
+ * user and `/home/<user>/…`. Nothing for a folder outside any container.
+ */
+[[nodiscard]] std::optional<ProotPlace> proot_place(
+    const std::filesystem::path& folder);
 
 /**
  * Whether `maestro self` builds and runs the tests (`maestro self test`)
@@ -54,13 +83,21 @@ class SelfBuild : public MaestroBase {
  public:
   /** Termux's maestro (Bionic, libc++): the termux preset, natively. */
   static constexpr SelfPreset kTermux{"termux", "build-termux", "termux-tests",
-                                      "build-termux-tests", true};
+                                      "build-termux-tests", SelfShell::kTermux};
   /**
    * The proot's maestro (glibc, libstdc++): the fedora preset, in the
    * container itself (the user, 2026-12-06: "faz a build do proot fedora").
    */
   static constexpr SelfPreset kFedora{"fedora", "build-fedora", "fedora-tests",
-                                      "build-fedora-tests", false};
+                                      "build-fedora-tests"};
+  /**
+   * The proot's maestro built from Termux (`maestro self proot-fedora`):
+   * the fedora preset, each command in the container through
+   * `proot-distro login`, on the sources as the container sees them.
+   */
+  static constexpr SelfPreset kProotFedora{"fedora", "build-fedora",
+                                           "fedora-tests", "build-fedora-tests",
+                                           SelfShell::kProot};
   /** CLAUDE.md: -j 3 on the phone (lmkd kills Termux when memory ends). */
   static constexpr int kJobs = 3;
 
@@ -69,7 +106,8 @@ class SelfBuild : public MaestroBase {
    * kFedora in the container), so the new binary replaces it; tests: the
    * tests' build and ctest first, or none; source:
    * maestro's sources (maestro_source()); self: the running binary
-   * (self_path(), read before the install replaces it).
+   * (self_path(), read before the install replaces it), or empty when the
+   * build installs another one (kProotFedora from Termux).
    */
   SelfBuild(Runner& runner, PhoneAccess access, SelfPreset preset,
             SelfTests tests, std::filesystem::path source,
@@ -82,7 +120,8 @@ class SelfBuild : public MaestroBase {
    * failing step's code. A running binary can't be written over (Linux's
    * "Text file busy") but can be renamed: outside the build folder, self
    * is moved to `<self>.old` before the install and removed after it, or
-   * put back when the install fails or writes elsewhere.
+   * put back when the install fails or writes elsewhere. With
+   * kProotFedora, 127 when the sources are in no container.
    */
   [[nodiscard]] int run(const std::filesystem::path& log);
 

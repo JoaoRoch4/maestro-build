@@ -221,8 +221,10 @@ TEST_F(SelfBuildTest, EachPresetHasItsOwnBuildFolders) {
   EXPECT_NE(SelfBuild::kTermux, SelfBuild::kFedora);
   EXPECT_NE(SelfBuild::kTermux.tests_dir, SelfBuild::kTermux.build_dir);
   EXPECT_NE(SelfBuild::kFedora.tests_dir, SelfBuild::kFedora.build_dir);
-  EXPECT_TRUE(SelfBuild::kTermux.in_termux);
-  EXPECT_FALSE(SelfBuild::kFedora.in_termux);
+  EXPECT_EQ(SelfBuild::kTermux.shell, maestro::SelfShell::kTermux);
+  EXPECT_EQ(SelfBuild::kFedora.shell, maestro::SelfShell::kHere);
+  EXPECT_EQ(SelfBuild::kProotFedora.shell, maestro::SelfShell::kProot);
+  EXPECT_EQ(SelfBuild::kProotFedora.build_dir, SelfBuild::kFedora.build_dir);
 }
 
 TEST_F(SelfBuildTest, TheBuildFoldersOwnBinaryIsNeverMoved) {
@@ -231,6 +233,65 @@ TEST_F(SelfBuildTest, TheBuildFoldersOwnBinaryIsNeverMoved) {
   EXPECT_EQ(run(SelfTests::kSkip), 0);
   EXPECT_EQ(read_file(self_), "built");
   EXPECT_FALSE(fs::exists(self_.string() + ".old"));
+}
+
+// `maestro self proot-fedora` (the user, 2026-12-10: "Faz o um comando
+// maestro self proot-fedora para compilar um executavel aarch no proot"):
+// from Termux, the sources in the container's rootfs; each command runs in
+// the container through proot-distro login, on the container's paths, and
+// the caches are read from Termux's side.
+TEST_F(SelfBuildTest, ProotFedoraBuildsInTheContainerThroughProotDistro) {
+  const fs::path rootfs = root_ / "usr" / "var" / "lib" / "proot-distro" /
+                          "containers" / "fedora" / "rootfs";
+  source_ = rootfs / "home" / "joao" / "projects" / "maestro-build";
+  fs::create_directories(source_);
+  write_file(source_ / "build-fedora-tests" / "CMakeCache.txt", "");
+  const fs::path old_self = self_;
+  self_.clear();  // Termux's binary stays: another one is installed.
+  EXPECT_EQ(run(SelfTests::kFirst, SelfBuild::kProotFedora), 0);
+  const std::string inside = "/home/joao/projects/maestro-build";
+  const std::string tests = inside + "/build-fedora-tests";
+  const std::string build = inside + "/build-fedora";
+  const Argv login{
+      "env",          "PATH=/data/data/com.termux/files/usr/bin:/system/bin",
+      "proot-distro", "login",
+      "fedora",       "--user",
+      "joao",         "--"};
+  const auto in_proot = [&](Argv argv) {
+    Argv whole = login;
+    whole.insert(whole.end(), argv.begin(), argv.end());
+    return whole;
+  };
+  EXPECT_THAT(runner_.argvs,
+              ElementsAre(in_proot({"cmake", "--build", tests, "-j", "3"}),
+                          in_proot({"ctest", "--test-dir", tests, "-j", "3",
+                                    "--no-tests=error"}),
+                          in_proot({"env", "-C", inside, "cmake", "--preset",
+                                    "fedora"}),
+                          in_proot({"cmake", "--build", build, "-j", "3"}),
+                          in_proot({"cmake", "--install", build})));
+  EXPECT_EQ(read_file(old_self), "old");
+  EXPECT_FALSE(fs::exists(old_self.string() + ".old"));
+  EXPECT_EQ(log_.parent_path(), source_ / "logs");
+}
+
+TEST_F(SelfBuildTest, ProotFedoraRefusesSourcesOutsideAContainer) {
+  EXPECT_EQ(run(SelfTests::kSkip, SelfBuild::kProotFedora), 127);
+  EXPECT_TRUE(runner_.argvs.empty());
+  EXPECT_THAT(read_file(log_), HasSubstr("in no proot-distro container"));
+  EXPECT_TRUE(read_file(log_).ends_with("== exit 127\n"));
+}
+
+TEST(ProotPlace, ReadsTheContainerUserAndInsidePath) {
+  using maestro::proot_place;
+  using maestro::ProotPlace;
+  EXPECT_EQ(proot_place("/data/data/com.termux/files/usr/var/lib/proot-distro/"
+                        "containers/fedora/rootfs/home/joao/projects/m"),
+            (ProotPlace{"fedora", "joao", "/home/joao/projects/m"}));
+  EXPECT_EQ(proot_place("/x/proot-distro/containers/debian/rootfs/opt/m"),
+            (ProotPlace{"debian", "", "/opt/m"}));
+  EXPECT_EQ(proot_place("/home/joao/projects/maestro-build"), std::nullopt);
+  EXPECT_EQ(proot_place("/x/containers/fedora/rootfs/home/j"), std::nullopt);
 }
 
 }  // namespace

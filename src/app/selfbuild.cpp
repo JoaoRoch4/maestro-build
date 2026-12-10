@@ -67,7 +67,63 @@ constexpr auto kSelfStages = std::to_array<SelfStage>({
      }},
 });
 
+// A command as it runs from where: here, in Termux, or in the container
+// (proot-distro login <distro> [--user <user>] -- <command>), with Termux's
+// PATH, where proot-distro is.
+struct SelfRoute {
+  SelfShell shell;
+  std::vector<std::string> (*wrap)(const PhoneAccess& access,
+                                   const ProotPlace& proot,
+                                   std::vector<std::string> argv);
+};
+
+constexpr auto kSelfRoutes = std::to_array<SelfRoute>({
+    {SelfShell::kHere, [](const PhoneAccess&, const ProotPlace&,
+                          std::vector<std::string> argv) { return argv; }},
+    {SelfShell::kTermux,
+     [](const PhoneAccess& access, const ProotPlace&,
+        std::vector<std::string> argv) {
+       return termux(access, std::move(argv));
+     }},
+    {SelfShell::kProot,
+     [](const PhoneAccess& access, const ProotPlace& proot,
+        std::vector<std::string> argv) {
+       std::vector<std::string> login = {"proot-distro", "login", proot.distro};
+       if (!proot.user.empty()) {
+         login.insert(login.end(), {"--user", proot.user});
+       }
+       login.emplace_back("--");
+       login.insert(login.end(), std::make_move_iterator(argv.begin()),
+                    std::make_move_iterator(argv.end()));
+       return termux(access, std::move(login));
+     }},
+});
+
 }  // namespace
+
+std::optional<ProotPlace> proot_place(const fs::path& folder) {
+  // The words of folder, the last `proot-distro/containers/<distro>/rootfs`
+  // among them ending Termux's part.
+  const std::vector<fs::path> words(folder.begin(), folder.end());
+  std::optional<std::size_t> rootfs;
+  for (std::size_t at = 3; at < words.size(); ++at) {
+    if (words[at] == "rootfs" && words[at - 2] == "containers" &&
+        words[at - 3] == "proot-distro") {
+      rootfs = at;
+    }
+  }
+  if (!rootfs) return std::nullopt;
+  ProotPlace place{.distro = words[*rootfs - 1].string(),
+                   .user = {},
+                   .inside = fs::path("/")};
+  for (std::size_t at = *rootfs + 1; at < words.size(); ++at) {
+    place.inside /= words[at];
+  }
+  if (words.size() > *rootfs + 2 && words[*rootfs + 1] == "home") {
+    place.user = words[*rootfs + 2].string();
+  }
+  return place;
+}
 
 SelfBuild::SelfBuild(Runner& runner, PhoneAccess access, SelfPreset preset,
                      SelfTests tests, fs::path source, fs::path self,
@@ -99,6 +155,21 @@ int SelfBuild::run(const fs::path& log) {
     out_ << line << std::flush;
     file << line << std::flush;
   };
+  // Where the commands run, and the sources as they see them.
+  ProotPlace proot{.distro = {}, .user = {}, .inside = source_};
+  if (preset_.shell == SelfShell::kProot) {
+    const std::optional<ProotPlace> found = proot_place(source_);
+    if (!found) {
+      say(std::format(
+          "({} is in no proot-distro container: build the proot's maestro "
+          "from the container, with maestro self)\n== exit 127\n",
+          source_.string()));
+      return 127;
+    }
+    proot = *found;
+  }
+  const SelfRoute& route =
+      *std::ranges::find(kSelfRoutes, preset_.shell, &SelfRoute::shell);
   // One step: its command shown, its lines said, its exit code.
   auto step = [&](std::vector<std::string> argv) {
     std::string shown;
@@ -106,21 +177,22 @@ int SelfBuild::run(const fs::path& log) {
       shown += (shown.empty() ? "" : " ") + word;
     }
     say(std::format("== {}\n", shown));
-    const auto code = runner_.stream(
-        preset_.in_termux ? termux(access_, std::move(argv)) : std::move(argv),
-        say);
+    const auto code =
+        runner_.stream(route.wrap(access_, proot, std::move(argv)), say);
     if (!code) {
       say(std::format("({})\n", code.error()));
       return 127;
     }
     return *code;
   };
+  const auto folder_of = [&](SelfFolder folder) {
+    return folder == SelfFolder::kTests ? preset_.tests_dir : preset_.build_dir;
+  };
   const auto place = [&](SelfFolder folder) {
-    const bool tests = folder == SelfFolder::kTests;
     return SelfPlace{
-        tests ? preset_.tests_name : preset_.name,
-        (source_ / (tests ? preset_.tests_dir : preset_.build_dir)).string(),
-        source_.string(), std::to_string(kJobs)};
+        folder == SelfFolder::kTests ? preset_.tests_name : preset_.name,
+        (proot.inside / folder_of(folder)).string(), proot.inside.string(),
+        std::to_string(kJobs)};
   };
 
   int code = 0;
@@ -128,9 +200,10 @@ int SelfBuild::run(const fs::path& log) {
     const bool skipped_tests =
         stage.folder == SelfFolder::kTests && tests_ == SelfTests::kSkip;
     const SelfPlace at = place(stage.folder);
+    // The cache as maestro sees it (in the container's rootfs, from Termux).
     const bool configured =
         stage.configures &&
-        fs::exists(fs::path(at.build) / "CMakeCache.txt", error);
+        fs::exists(source_ / folder_of(stage.folder) / "CMakeCache.txt", error);
     if (skipped_tests || configured) continue;
     const auto command = [&] { return step(stage.argv(at)); };
     code =

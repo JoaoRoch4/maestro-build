@@ -607,6 +607,11 @@ std::string usage_text() {
                                 with none, on a terminal
   maestro self test [WORDS]     the same, the tests' own build and ctest
                                 first: nothing installed unless they pass
+  maestro self proot-fedora [test]
+                                from Termux, the proot's maestro (the fedora
+                                preset, aarch64, glibc) built in its container
+                                by proot-distro login and installed in its
+                                ~/.local/bin; nothing opened
   maestro pair CODE [PORT]      pair Termux's adb with the phone, once (the
                                 code of Wireless debugging > Pair device with
                                 pairing code); then the port is found alone

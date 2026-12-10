@@ -118,6 +118,11 @@ class Shell : public MaestroBase {
   [[nodiscard]] bool build_running() const { return hooks_.build_running(); }
   /** The layout for the size now. */
   [[nodiscard]] const ScreenLayout& layout() const;
+  /**
+   * The keys' line on the last row, the longest that fits in width columns
+   * (the short one when none does).
+   */
+  [[nodiscard]] static std::string_view keys_hint(int width);
   /** Which window has the keys (a modal over it aside). */
   [[nodiscard]] Window focus() const;
   /** Whether the menu window is shown (ToggleMenu closes and opens it). */
@@ -190,7 +195,7 @@ class Shell : public MaestroBase {
   bool animate(std::chrono::steady_clock::time_point now);
   ftxui::Element tab_bar();
   ftxui::Element menu_toggle();
-  ftxui::Element status_line(const ScreenLayout& layout) const;
+  ftxui::Element status_line() const;
 
   ShellHooks hooks_;
   std::shared_ptr<View> view_;

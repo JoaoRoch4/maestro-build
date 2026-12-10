@@ -2,7 +2,7 @@
 
 // The main menu's Docs: the Doxygen host started by a press, "Docs
 // (running)" while it serves, stopped by the next press; no Docs without a
-// host to drive.
+// host to drive. The menu's look: one white bar, the keys' line that fits.
 
 #include <PCH.h>
 
@@ -91,4 +91,50 @@ TEST_CASE("Docs: no item without a host to drive", "[mainmenu]") {
   CHECK_FALSE(control_of(shell, "docs").has_value());
   // The rest of the menu is still there.
   CHECK(control_of(shell, "help").has_value());
+}
+
+TEST_CASE("the keys' line: the long one where it fits, else the short",
+          "[mainmenu]") {
+  CHECK(Shell::keys_hint(200).contains("other window"));
+  // The phone's split window, about 60 columns (2026-12-10).
+  CHECK(Shell::keys_hint(60) == "Esc back · C-c exit · C-x o/k/m/←→");
+  CHECK(Shell::keys_hint(0) == "Esc back · C-c exit · C-x o/k/m/←→");
+}
+
+TEST_CASE("the menu: one white bar, not another under the pointer",
+          "[mainmenu]") {
+  Shell shell(still_terminal());
+  MenuModel model(Options{}, false);
+  shell.set_menu(std::make_unique<MainMenu>(shell, model));
+  ftxui::Component menu = shell.menu().component();
+  menu->TakeFocus();
+  ftxui::Screen screen(40, 60);
+  const auto draw = [&] {
+    screen.Clear();
+    ftxui::Render(screen, menu->Render());
+  };
+  const auto white_rows = [&] {
+    int rows = 0;
+    for (int y = 0; y < screen.dimy(); ++y) {
+      if (screen.PixelAt(1, y).inverted) ++rows;
+    }
+    return rows;
+  };
+  draw();
+  CHECK(white_rows() == 1);
+  // The pointer left over another item (a touch keeps it there).
+  int other = -1;
+  for (int y = 0, seen = 0; y < screen.dimy(); ++y) {
+    if (screen.PixelAt(1, y).character != " " && ++seen == 3) other = y;
+  }
+  REQUIRE(other > 0);
+  ftxui::Mouse mouse;
+  mouse.button = ftxui::Mouse::None;
+  mouse.motion = ftxui::Mouse::Moved;
+  mouse.x = 3;
+  mouse.y = other;
+  menu->OnEvent(ftxui::Event::Mouse("", mouse));
+  draw();
+  CHECK(white_rows() == 1);
+  CHECK_FALSE(screen.PixelAt(1, other).inverted);
 }

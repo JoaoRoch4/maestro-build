@@ -349,7 +349,7 @@ ftxui::Element Shell::render() {
                  ? tab->component()->Render()
                  : ftxui::paragraph("No tab open: the menu opens them.") |
                        ftxui::dim | ftxui::center,
-      .status = status_line(shape),
+      .status = status_line(),
       .menu_focused = menu_focused(),
       .menu_open = menu_shown,
       .menu_width = menu_columns,
@@ -464,17 +464,30 @@ ftxui::Element Shell::menu_toggle() {
          ftxui::reflect(toggle_box_);
 }
 
-ftxui::Element Shell::status_line(const ScreenLayout& layout) const {
+ftxui::Element Shell::status_line() const {
   if (chord_) {
     return ftxui::text(
                "C-x-  o other window · k close tab · m menu · ←→ tabs") |
            ftxui::bold;
   }
-  return ftxui::text(layout.orientation() == Orientation::kPortrait
-                         ? "Esc back · C-c exit · C-x o/k/m/←→"
-                         : "Esc back · Ctrl+C exit · C-x o other window · "
-                           "C-x k close tab · C-x m menu · C-x ←→ tabs") |
-         ftxui::dim;
+  const int width = size().dimx;
+  return ftxui::text(std::string(keys_hint(width))) | ftxui::dim;
+}
+
+std::string_view Shell::keys_hint(int width) {
+  // From the whole words to the short ones, the first that fits: in the
+  // phone's split window the long one ran off the screen (2026-12-10).
+  static constexpr auto kKeyHints = std::to_array<std::string_view>({
+      "Esc back · Ctrl+C exit · C-x o other window · C-x k close tab · "
+      "C-x m menu · C-x ←→ tabs",
+      "Esc back · C-c exit · C-x o/k/m/←→",
+  });
+  const auto fits =
+      std::ranges::find_if(kKeyHints, [width](std::string_view hint) {
+        return static_cast<int>(ftxui::string_width(std::string(hint))) <=
+               width;
+      });
+  return fits != kKeyHints.end() ? *fits : kKeyHints.back();
 }
 
 }  // namespace maestro

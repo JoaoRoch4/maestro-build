@@ -128,7 +128,9 @@ ftxui::Component ListPage::make() {
     };
     // A full-width bar in contrast: inverted and bold with the keys on it,
     // a gray bar without (the user: "um botão com o texto escrito em
-    // contraste").
+    // contraste"). Only the selected button: FTXUI's focused is also true
+    // under the mouse, and a touch leaves the pointer where it was, so a
+    // second item stayed white beside the selected one (2026-12-10).
     option.transform = [this, i](const ftxui::EntryState& state) {
       // Wrapped at the words when the window is narrow (a quarter of a
       // phone's width).
@@ -136,7 +138,7 @@ ftxui::Component ListPage::make() {
           ftxui::text(" "),
           ftxui::paragraph(list()[i].label()) | ftxui::xflex,
       });
-      if (state.focused) {
+      if (state.focused && static_cast<int>(i) == selected_) {
         return label | ftxui::bold | ftxui::inverted | ftxui::xflex;
       }
       return label | ftxui::bgcolor(ftxui::Color::GrayDark) |

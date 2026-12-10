@@ -175,7 +175,8 @@ add_library(
   src/ui/screenlayout.cpp
   src/ui/screenlook.cpp
   src/ui/scrollpage.cpp
-  src/ui/shell.cpp)
+  src/ui/shell.cpp
+  src/ui/welcomepage.cpp)
 target_link_libraries(maestro_ui PUBLIC maestro_core ftxui::screen ftxui::dom
   ftxui::component)
 target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
@@ -235,6 +236,7 @@ if(MAESTRO_TESTS)
     tests/test_runs.cpp
     tests/test_runlog.cpp
     tests/test_ui.cpp
+    tests/test_welcomepage.cpp
   )
   target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
                                               Catch2::Catch2WithMain)

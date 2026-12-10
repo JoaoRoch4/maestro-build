@@ -176,6 +176,19 @@ std::size_t window_size(decltype(winsize::ws_col) winsize::* field,
   return fallback;
 }
 
+// The warnings and errors on the floor, from the whole words to the
+// shortest, the first that fits taken: in a narrow window "0 err…" hid the
+// errors behind the stopwatch (the phone's split window, 2026-12-10).
+struct CountWords {
+  std::string_view warnings;
+  std::string_view errors;
+};
+constexpr auto kCountWords = std::to_array<CountWords>({
+    {.warnings = " warnings", .errors = " errors"},
+    {.warnings = " warn", .errors = " err"},
+    {.warnings = "w", .errors = "e"},
+});
+
 }  // namespace
 
 BuildView::BuildView(Size width, bool colored, Size height)
@@ -621,12 +634,21 @@ std::string BuildView::floor(std::int64_t elapsed) const {
     left += std::format(" [{}/{}] {}%", progress_->first, progress_->second,
                         progress_->first * 100 / progress_->second);
   }
-  left += std::format(" · {} warnings · {} errors", warnings_, errors_);
   // The stopwatch, the last thing on the line.
   const std::string clock = LineColor::length(elapsed);
   const std::size_t clock_columns = columns_of(clock);
   if (clock_columns + 2 > room) return cut(clock, room);
-  left = cut(left, room - clock_columns - 1);
+  const std::size_t left_room = room - clock_columns - 1;
+  const auto counts = [&](const CountWords& words) {
+    return std::format("{} · {}{} · {}{}", left, warnings_, words.warnings,
+                       errors_, words.errors);
+  };
+  const auto fits =
+      std::ranges::find_if(kCountWords, [&](const CountWords& words) {
+        return columns_of(counts(words)) <= left_room;
+      });
+  left = cut(counts(fits != kCountWords.end() ? *fits : kCountWords.back()),
+             left_room);
   const std::size_t pad = room - columns_of(left) - clock_columns;
   return left + std::string(pad, ' ') + clock;
 }

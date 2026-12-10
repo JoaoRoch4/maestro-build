@@ -113,6 +113,11 @@ class Shell : public MaestroBase {
   [[nodiscard]] bool build_running() const { return hooks_.build_running(); }
   /** The layout for the size now. */
   [[nodiscard]] const ScreenLayout& layout() const;
+  /**
+   * The keys' line on the last row, the longest that fits in width columns
+   * (the short one when none does).
+   */
+  [[nodiscard]] static std::string_view keys_hint(int width);
   /** Which window has the keys (a modal over it aside). */
   [[nodiscard]] Window focus() const;
   /** The page with the keys: the top modal, the active tab or the menu. */

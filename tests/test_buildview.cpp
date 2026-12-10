@@ -319,6 +319,26 @@ TEST_CASE("the floor: phase, progress, warnings, the stopwatch last",
   CHECK(screen(out.str(), 60).ends_with(floor));
 }
 
+TEST_CASE("the floor in a narrow window: shorter words, never cut counts",
+          "[buildview]") {
+  // The phone's split window (2026-12-10): "0 warnings · 0 err…".
+  const auto floor_at = [](std::size_t width) {
+    BuildView view = plain_view(width);
+    std::ostringstream out;
+    view.line(out, "12:00:00   0:00  ==> vcpkg\n");
+    view.tick(out, 1225);
+    return view.floor(1225);
+  };
+  CHECK(floor_at(60).starts_with("vcpkg · 0 warnings · 0 errors"));
+  CHECK(floor_at(30).starts_with("vcpkg · 0 warn · 0 err"));
+  CHECK(floor_at(24).starts_with("vcpkg · 0w · 0e"));
+  for (const std::size_t width : {60, 30, 24}) {
+    CAPTURE(width);
+    CHECK(floor_at(width).ends_with("20:25"));
+    CHECK_FALSE(floor_at(width).contains("…"));
+  }
+}
+
 TEST_CASE("the run's end: the floor becomes the summary", "[buildview]") {
   BuildView view = plain_view(200);
   std::ostringstream out;

@@ -319,3 +319,96 @@ TEST_CASE(
   page.animate(play.now);
   CHECK(page.game()->head() == Cell{.x = head.x, .y = head.y - 2});
 }
+
+namespace {
+
+// Where text first shows on the screen: its column and row.
+std::optional<std::pair<int, int>> where(const ftxui::Screen& screen,
+                                         std::string_view text) {
+  for (int y = 0; y < screen.dimy(); ++y) {
+    for (int x = 0; x < screen.dimx(); ++x) {
+      if (screen.CellAt(x, y).character == text) return std::pair{x, y};
+    }
+  }
+  return std::nullopt;
+}
+
+// A finger's touch at x, y.
+ftxui::Event touch_at(int x, int y) {
+  ftxui::Mouse mouse;
+  mouse.button = ftxui::Mouse::Left;
+  mouse.motion = ftxui::Mouse::Pressed;
+  mouse.x = x;
+  mouse.y = y;
+  return ftxui::Event::Mouse("", mouse);
+}
+
+}  // namespace
+
+TEST_CASE("Snake's tab: a cross of big arrows turns it by touch", "[snake]") {
+  Playing play;
+  SnakePage& page = *play.page;
+  // A phone upright: the pad under the board.
+  ftxui::Screen screen = drawn(page, 44, 40);
+  const auto up = where(screen, "▲");
+  const auto down = where(screen, "▼");
+  const auto left = where(screen, "◀");
+  const auto right = where(screen, "▶");
+  const auto middle = where(screen, "●");
+  REQUIRE(up);
+  REQUIRE(down);
+  REQUIRE(left);
+  REQUIRE(right);
+  REQUIRE(middle);
+  // A cross: up over the middle over down, left and right beside it.
+  CHECK(up->first == middle->first);
+  CHECK(down->first == middle->first);
+  CHECK(up->second < middle->second);
+  CHECK(down->second > middle->second);
+  CHECK(left->second == middle->second);
+  CHECK(right->second == middle->second);
+  CHECK(left->first < middle->first);
+  CHECK(right->first > middle->first);
+  // The board sits over the pad.
+  CHECK(page.game() == nullptr);
+
+  // The middle starts a game; a touch on a button's edge counts (it is big).
+  CHECK(page.component()->OnEvent(touch_at(middle->first, middle->second)));
+  REQUIRE(page.game() != nullptr);
+  CHECK(page.game()->phase() == Phase::kPlaying);
+  screen = drawn(page, 44, 40);
+  CHECK(page.component()->OnEvent(touch_at(up->first - 3, up->second + 1)));
+  const Cell head = page.game()->head();
+  play.beat();
+  CHECK(page.game()->head() == Cell{.x = head.x, .y = head.y - 1});
+  CHECK(page.component()->OnEvent(touch_at(left->first, left->second)));
+  play.beat();
+  CHECK(page.game()->head() == Cell{.x = head.x - 1, .y = head.y - 1});
+  // The middle again pauses.
+  const auto pause = where(screen, "‖");
+  REQUIRE(pause);
+  CHECK(page.component()->OnEvent(touch_at(pause->first, pause->second)));
+  CHECK(page.game()->phase() == Phase::kPaused);
+  // Agents press the arrows by id.
+  bool found = false;
+  for (maestro::Control& control : page.controls()) {
+    if (control.id != "snake-right") continue;
+    control.press();
+    found = true;
+  }
+  CHECK(found);
+  CHECK(page.game()->phase() == Phase::kPlaying);
+}
+
+TEST_CASE("Snake's tab: lying down, the pad goes beside the board", "[snake]") {
+  Playing play;
+  SnakePage& page = *play.page;
+  static_cast<void>(drawn(page, 100, 24));
+  const ftxui::Screen screen = drawn(page, 100, 24);
+  const auto up = where(screen, "▲");
+  REQUIRE(up);
+  CHECK(up->first > 60);
+  page.apply(NewGame{});
+  // The board keeps the rows: the pad isn't under it.
+  CHECK(page.game()->height() >= 18);
+}

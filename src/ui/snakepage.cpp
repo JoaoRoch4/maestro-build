@@ -88,6 +88,30 @@ constexpr int kBorder = 2;
 constexpr int kFirstColumns = 40;
 constexpr int kFirstRows = 16;
 
+// The pad: each button's place in the cross (row, column of a 3 by 3 grid),
+// what it shows, and the key it is (none: the middle, press_middle()).
+struct PadButton {
+  std::string_view id;
+  int row;
+  int column;
+  std::string_view label;
+  std::optional<SnakeKey> key;
+};
+
+constexpr auto kPad = std::to_array<PadButton>({
+    {"snake-up", 0, 1, "▲", Steer{Heading::kUp}},
+    {"snake-left", 1, 0, "◀", Steer{Heading::kLeft}},
+    {"snake-middle", 1, 1, "", std::nullopt},
+    {"snake-right", 1, 2, "▶", Steer{Heading::kRight}},
+    {"snake-down", 2, 1, "▼", Steer{Heading::kDown}},
+});
+
+// A button's inside: big enough for a thumb (a border around it).
+constexpr int kPadWidth = 7;
+constexpr int kPadHeight = 1;
+// The pad's columns: three buttons and their borders.
+constexpr int kPadColumns = 3 * (kPadWidth + 2);
+
 // Beats a late frame may make up for at most.
 constexpr int kCatchUp = 3;
 
@@ -172,8 +196,23 @@ void SnakePage::settle_score() {
   if (game_) best_ = std::max(best_, game_->score());
 }
 
+void SnakePage::press_middle() {
+  if (!game_ || game_->phase() == Phase::kOver) {
+    apply(NewGame{});
+    return;
+  }
+  apply(TogglePause{});
+}
+
 std::vector<Control> SnakePage::controls() {
   std::vector<Control> shown;
+  for (const PadButton& button : kPad) {
+    if (!button.key) continue;
+    shown.push_back(
+        Control{.id = std::string(button.id),
+                .label = std::string(button.label),
+                .press = [this, key = *button.key] { apply(key); }});
+  }
   shown.push_back(Control{.id = "snake-new",
                           .label = "New game",
                           .press = [this] { apply(NewGame{}); }});
@@ -204,6 +243,16 @@ bool SnakePage::on_event(const ftxui::Event& event) {
 }
 
 bool SnakePage::touch(int x, int y) {
+  for (std::size_t i = 0; i < kPad.size(); ++i) {
+    if (!pad_boxes_[i].Contain(x, y)) continue;
+    component()->TakeFocus();
+    if (kPad[i].key) {
+      apply(*kPad[i].key);
+    } else {
+      press_middle();
+    }
+    return true;
+  }
   if (!area_.Contain(x, y)) return false;
   // The keys come here with the touch.
   component()->TakeFocus();
@@ -292,13 +341,51 @@ ftxui::Element SnakePage::board() const {
          ftxui::reflect(board_box_) | ftxui::center;
 }
 
+bool SnakePage::pad_beside() const {
+  // Beside when the board keeps more room that way: a screen lying down.
+  const int columns = span_of(page_box_.x_min, page_box_.x_max);
+  const int rows = span_of(page_box_.y_min, page_box_.y_max);
+  return columns - kPadColumns >= 2 * rows;
+}
+
+ftxui::Element SnakePage::pad() {
+  const bool playing = game_ && game_->phase() == Phase::kPlaying;
+  // Three rows of three cells; the corners are empty.
+  std::array<ftxui::Elements, 3> rows;
+  for (auto& row : rows) {
+    for (int column = 0; column < 3; ++column) {
+      row.push_back(ftxui::emptyElement() |
+                    ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kPadWidth + 2) |
+                    ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, kPadHeight + 2));
+    }
+  }
+  for (std::size_t i = 0; i < kPad.size(); ++i) {
+    const PadButton& button = kPad[i];
+    const std::string label =
+        button.key ? std::string(button.label) : (playing ? "‖" : "●");
+    rows[static_cast<std::size_t>(button.row)]
+        [static_cast<std::size_t>(button.column)] =
+            ftxui::text(label) | ftxui::bold | ftxui::center |
+            ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kPadWidth) |
+            ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, kPadHeight) |
+            ftxui::borderRounded | ftxui::reflect(pad_boxes_[i]);
+  }
+  ftxui::Elements lines;
+  for (auto& row : rows) lines.push_back(ftxui::hbox(std::move(row)));
+  return ftxui::vbox(std::move(lines)) | ftxui::center;
+}
+
 ftxui::Component SnakePage::make() {
   auto page = ftxui::Renderer([this] {
-    return ftxui::vbox({
+    ftxui::Element play = ftxui::vbox({
         header(),
         board() | ftxui::flex | ftxui::reflect(area_),
         footer(),
     });
+    ftxui::Element shown =
+        pad_beside() ? ftxui::hbox({std::move(play) | ftxui::flex, pad()})
+                     : ftxui::vbox({std::move(play) | ftxui::flex, pad()});
+    return shown | ftxui::reflect(page_box_);
   });
   return ftxui::CatchEvent(
       page, [this](const ftxui::Event& event) { return on_event(event); });

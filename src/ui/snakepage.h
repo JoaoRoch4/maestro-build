@@ -36,7 +36,11 @@ using SnakeKey = std::variant<Steer, TogglePause, NewGame>;
  *
  * The board takes the tab's size when a game starts, two columns per cell
  * (a terminal's cell is about twice as tall as wide), so it fits a phone
- * held upright. Keys: the arrows or W A S D turn, Space or P pauses, Enter
+ * held upright. A pad of four big arrows in a cross turns it by touch (the
+ * user, 2026-12-10: "o swipe só no Termux só detecta para cima e para baixo
+ * e as teclas são pequenas"), under the board or, on a wide screen, beside
+ * it; its middle button pauses or starts. Keys: the arrows or W A S D turn,
+ * Space or P pauses, Enter
  * or R starts again, Esc goes back to the menu; a touch beside the head
  * turns toward it. The game pauses by itself when the keys leave its tab
  * (Esc, another tab, a modal over it).
@@ -72,8 +76,15 @@ class SnakePage : public Page {
  private:
   // An event on the tab: a key of the game or a touch on the board.
   bool on_event(const ftxui::Event& event);
-  // A touch at x, y (the screen's): steer toward it, or start a game.
+  // A touch at x, y (the screen's): a button of the pad, or on the board:
+  // steer toward it, or start a game.
   bool touch(int x, int y);
+  // The pad's middle button: pause and go on, or a new game.
+  void press_middle();
+  // The pad: four big arrows in a cross, the middle one between them.
+  ftxui::Element pad();
+  // Whether the pad goes beside the board (a wide screen) or under it.
+  [[nodiscard]] bool pad_beside() const;
   // A new game, as big as the board's area in the last frame.
   void start();
   // The game ended: the best score kept.
@@ -90,6 +101,9 @@ class SnakePage : public Page {
   // The board's area in the last frame, and the board inside it.
   ftxui::Box area_;
   mutable ftxui::Box board_box_;
+  // The whole tab, and each of the pad's buttons, in the last frame.
+  ftxui::Box page_box_;
+  std::array<ftxui::Box, 5> pad_boxes_{};
   // When the snake last moved; none until the first frame of a game.
   std::optional<std::chrono::steady_clock::time_point> moved_;
 };

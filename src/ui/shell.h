@@ -97,6 +97,11 @@ class Shell : public MaestroBase {
   void close_modal();
   /** The active tab goes, if it may (Page::closable()). */
   void close_tab();
+  /** Tab index goes, if it may: its ❌ on the tab bar. */
+  void close_tab(std::size_t index);
+
+  /** What closes a tab, after its title (the user, 2026-12-10). */
+  static constexpr std::string_view kCloseMark = "❌";
 
   // What people and agents do.
 
@@ -215,6 +220,8 @@ class Shell : public MaestroBase {
   std::optional<MenuAction> outcome_;
   // The tab bar's titles in the last frame, where a touch lands.
   std::vector<ftxui::Box> title_boxes_;
+  // Each tab's ❌ in the last frame (an empty box for one that can't close).
+  std::vector<ftxui::Box> close_boxes_;
   // The ◀ / ▶ in the last frame.
   ftxui::Box toggle_box_;
   Mutex app_mutex_;

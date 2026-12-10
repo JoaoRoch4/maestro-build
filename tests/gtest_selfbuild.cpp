@@ -13,6 +13,7 @@
 
 #include "phone.h"
 #include "selfbuild.h"
+#include "selfwindow.h"
 
 namespace {
 
@@ -292,6 +293,70 @@ TEST(ProotPlace, ReadsTheContainerUserAndInsidePath) {
             (ProotPlace{"debian", "", "/opt/m"}));
   EXPECT_EQ(proot_place("/home/joao/projects/maestro-build"), std::nullopt);
   EXPECT_EQ(proot_place("/x/containers/fedora/rootfs/home/j"), std::nullopt);
+}
+
+}  // namespace
+
+namespace {
+
+// The window's self (selfwindow.h): `maestro self <words> --log <log>`
+// started on its own, its lines from where the log ended; Resume the same
+// command on the same log. No program runs: start() answers a pid.
+class StartRunner : public maestro::Runner {
+ public:
+  std::vector<std::vector<std::string>> started;
+
+  std::expected<int, std::string> run(
+      const std::vector<std::string>&) override {
+    return 0;
+  }
+  std::expected<maestro::Captured, std::string> capture(
+      const std::vector<std::string>&) override {
+    return maestro::Captured{0, ""};
+  }
+  std::expected<pid_t, std::string> start(
+      const std::vector<std::string>& argv) override {
+    started.push_back(argv);
+    return 4242;
+  }
+  void sleep(int) override {}
+};
+
+TEST(SelfRunTest, StartsSelfOnTheWindowsLogAndResumesOnIt) {
+  const fs::path root =
+      fs::temp_directory_path() / std::format("maestro-selfrun-{}", getpid());
+  fs::remove_all(root);
+  const fs::path log = root / "logs" / "self-1.log";
+  StartRunner runner;
+  maestro::SelfRun run(runner, "/bin/maestro", {"test", "proot-fedora"});
+  const auto first = run.start(log);
+  ASSERT_TRUE(first.has_value());
+  EXPECT_EQ(first->worker, 4242);
+  EXPECT_EQ(first->log, log);
+  EXPECT_EQ(first->offset, 0U);
+  // The child writes it; Resume's lines start where it ends.
+  write_file(log, "== exit 130\n");
+  const auto again = run.restart(*first);
+  ASSERT_TRUE(again.has_value());
+  EXPECT_EQ(again->offset, 12U);
+  const std::vector<std::string> command{"/bin/maestro", "self",  "test",
+                                         "proot-fedora", "--log", log.string()};
+  EXPECT_THAT(runner.started, ElementsAre(command, command));
+  fs::remove_all(root);
+}
+
+// SelfBuild appends: the window's Resume keeps the paused run's lines.
+TEST_F(SelfBuildTest, TheLogIsAppendedTo) {
+  configured("build-termux");
+  runner_.installs_to = self_;
+  SelfBuild build(runner_, kNative, SelfBuild::kTermux, SelfTests::kSkip,
+                  source_, self_, out_);
+  const fs::path log = source_ / "logs" / "self-x.log";
+  write_file(log, "paused\n");
+  EXPECT_EQ(build.run(log), 0);
+  const std::string logged = read_file(log);
+  EXPECT_TRUE(logged.starts_with("paused\n"));
+  EXPECT_TRUE(logged.ends_with("== exit 0\n"));
 }
 
 }  // namespace

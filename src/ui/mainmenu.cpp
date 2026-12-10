@@ -73,6 +73,26 @@ static constexpr auto kExecRows = std::to_array<ExecRow>({
      "behind."},
 });
 
+// The Self tab's items: `maestro self` and its words (the user, 2026-12-10:
+// "Adicione uma aba e as funçoes do maestro self e integralas no proprio
+// console"), each run in the build's window.
+struct SelfRow {
+  std::string_view id;
+  std::string_view label;
+  MenuAction action;
+};
+
+static constexpr auto kSelfRows = std::to_array<SelfRow>({
+    {"self-build", "Self: rebuild maestro and open the new one",
+     MenuAction::kSelf},
+    {"self-test", "Self test: its tests first, then the same",
+     MenuAction::kSelfTest},
+    {"self-proot", "Self proot-fedora: the proot's maestro (aarch64, glibc)",
+     MenuAction::kSelfProot},
+    {"self-proot-test", "Self proot-fedora test: its tests first",
+     MenuAction::kSelfProotTest},
+});
+
 // The keys, as Help's Keys tab lists them.
 std::vector<std::string> key_lines() {
   return {
@@ -164,6 +184,12 @@ std::vector<ListItem> MainMenu::items() {
        "",
        {},
        [](MainMenu& menu) { menu.exec(); }},
+      {"self",
+       "Self",
+       ItemKind::kTab,
+       "",
+       {},
+       [](MainMenu& menu) { menu.self(); }},
       {"background", "Background", ItemKind::kExec,
        "Hides the interface and frees the terminal; a running build goes on "
        "behind it. Typing maestro again comes back to this one instead of "
@@ -313,6 +339,8 @@ void MainMenu::exec() {
   shell_.push_menu(std::make_unique<SubMenu>("exec", "Exec", std::move(items)));
 }
 
+void MainMenu::self() { shell_.open(std::make_unique<SelfPage>(shell_)); }
+
 void MainMenu::docs() {
   // A second press while it serves stops it.
   const std::string said = docs_->running() ? docs_->close() : docs_->open();
@@ -377,6 +405,18 @@ void MainMenu::later_submenu(std::string_view id, std::string_view title,
   }
   shell_.push_menu(std::make_unique<SubMenu>(
       std::string(id), std::string(title), std::move(items)));
+}
+
+SelfPage::SelfPage(Shell& shell) : ListPage("self", "Self"), shell_(shell) {}
+
+std::vector<ListItem> SelfPage::items() {
+  std::vector<ListItem> items;
+  for (const SelfRow& row : kSelfRows) {
+    items.push_back(ListItem::fixed(
+        std::string(row.id), std::string(row.label), kind_name(ItemKind::kExec),
+        [this, &row] { shell_.finish(row.action); }));
+  }
+  return items;
 }
 
 HelpPage::HelpPage(Shell& shell) : ListPage("help", "Help"), shell_(shell) {}

@@ -15,6 +15,49 @@
 namespace maestro {
 
 /**
+ * What the window runs, apart from how it shows it: a build's worker
+ * (FrontRun) or maestro rebuilding itself (SelfRun, selfwindow.h; the user,
+ * 2026-12-10: "Adicione uma aba e as funçoes do maestro self e integralas no
+ * proprio console"). Each process it starts writes the run's log; the
+ * window follows it. Called from the reader's thread: it may wait.
+ */
+class WindowRun : public MaestroBase {
+ public:
+  WindowRun() = default;
+  WindowRun(const WindowRun&) = delete;
+  WindowRun& operator=(const WindowRun&) = delete;
+  virtual ~WindowRun() = default;
+
+  /** Whether worker ended, and its code (reaped then: asked once). */
+  [[nodiscard]] virtual std::optional<int> exited(pid_t worker) = 0;
+  /** Stop and Pause: run's processes ended (their group). */
+  virtual void stop(const Front::Started& run) = 0;
+  /** Resume: first again, on its log, once the paused one ended. */
+  [[nodiscard]] virtual std::expected<Front::Started, std::string> restart(
+      const Front::Started& first) = 0;
+};
+
+/** A build's worker, as the Front started it. */
+class FrontRun : public WindowRun {
+ public:
+  explicit FrontRun(Front& front) : source_(front) {}
+
+  [[nodiscard]] std::optional<int> exited(pid_t worker) override {
+    return source_.exited(worker);
+  }
+  void stop(const Front::Started& run) override {
+    static_cast<void>(Front::stop(run.log));  // Gone already: nothing.
+  }
+  [[nodiscard]] std::expected<Front::Started, std::string> restart(
+      const Front::Started& first) override {
+    return source_.restart(first);
+  }
+
+ private:
+  Front& source_;
+};
+
+/**
  * The run in the app's windows (the user, 2026-12-09: "o que é mais
  * essencial que eu quero é que o build não trave o terminal inteiro", "tipo
  * o nvtop que janelas internas para os gráficos que não consomem o
@@ -36,10 +79,10 @@ namespace maestro {
 class BuildWindow : public BuildControls {
  public:
   /**
-   * The run front started (its title preset), the menu's model, and the
-   * Doxygen host the menu's Docs starts (none: no Docs).
+   * The run (its title preset), the menu's model, and the Doxygen host the
+   * menu's Docs starts (none: no Docs).
    */
-  BuildWindow(Front& front, MenuModel& model, std::string preset,
+  BuildWindow(WindowRun& run, MenuModel& model, std::string preset,
               DocsControl* docs = nullptr);
   ~BuildWindow() override;
   BuildWindow(const BuildWindow&) = delete;
@@ -92,7 +135,7 @@ class BuildWindow : public BuildControls {
   // The run's seconds so far.
   [[nodiscard]] std::int64_t elapsed() const;
 
-  Front& front_;
+  WindowRun& source_;
   MenuModel& model_;
   std::string preset_;
   DocsControl* docs_;

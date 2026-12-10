@@ -160,3 +160,27 @@ TEST_CASE("the status line: each key in its color, the words in the hint's",
   CHECK(screen.PixelAt(chord + 4, 0).foreground_color == key);  // the o
   CHECK(screen.PixelAt(chord + 6, 0).foreground_color == hint);
 }
+
+// The Self tab (the user, 2026-12-10: "Adicione uma aba e as funçoes do
+// maestro self e integralas no proprio console"): the menu's Self opens a
+// tab whose buttons end the menu with maestro self's actions.
+TEST_CASE("Self: a tab whose buttons run maestro self", "[mainmenu]") {
+  Shell shell(still_terminal());
+  MenuModel model(Options{}, false);
+  shell.set_menu(std::make_unique<MainMenu>(shell, model));
+  std::optional<Control> item = control_of(shell, "self");
+  REQUIRE(item.has_value());
+  CHECK(item->label == "Self");
+  item->press();
+  maestro::Page* tab = shell.active_tab();
+  REQUIRE(tab != nullptr);
+  CHECK(tab->id() == "self");
+  std::vector<std::string> ids;
+  for (const Control& control : tab->controls()) ids.push_back(control.id);
+  CHECK(ids == std::vector<std::string>{"self-build", "self-test", "self-proot",
+                                        "self-proot-test"});
+  for (Control& control : tab->controls()) {
+    if (control.id == "self-proot-test") control.press();
+  }
+  CHECK(shell.outcome() == maestro::MenuAction::kSelfProotTest);
+}

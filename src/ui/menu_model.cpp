@@ -82,21 +82,30 @@ std::optional<std::vector<std::string>> MenuModel::args_for(
   // The buttons that are a word of their own (the user, 2026-12-06: "sem
   // esse monte de if else usa std variant e constexpr array"); Build's are
   // the entries', Quit runs nothing.
+  // Their words, blank between them.
   struct ActionWord {
     MenuAction action;
-    std::string_view word;
+    std::string_view words;
   };
   static constexpr auto kActionWords = std::to_array<ActionWord>({
-      {.action = MenuAction::kTail, .word = "tail"},
-      {.action = MenuAction::kStop, .word = "stop"},
-      {.action = MenuAction::kUsage, .word = "usage"},
-      {.action = MenuAction::kAgain, .word = "again"},
+      {.action = MenuAction::kTail, .words = "tail"},
+      {.action = MenuAction::kStop, .words = "stop"},
+      {.action = MenuAction::kUsage, .words = "usage"},
+      {.action = MenuAction::kAgain, .words = "again"},
+      {.action = MenuAction::kSelf, .words = "self"},
+      {.action = MenuAction::kSelfTest, .words = "self test"},
+      {.action = MenuAction::kSelfProot, .words = "self proot-fedora"},
+      {.action = MenuAction::kSelfProotTest, .words = "self proot-fedora test"},
   });
   if (action == MenuAction::kBuild) return args();
   const auto found =
       std::ranges::find(kActionWords, action, &ActionWord::action);
   if (found == kActionWords.end()) return std::nullopt;
-  return std::vector<std::string>{std::string(found->word)};
+  std::vector<std::string> words;
+  for (const auto word : std::views::split(found->words, ' ')) {
+    words.emplace_back(std::string_view(word));
+  }
+  return words;
 }
 
 }  // namespace maestro

@@ -118,6 +118,20 @@ TEST_CASE("the buttons' arguments", "[menu]") {
   CHECK_FALSE(model.args_for(MenuAction::kQuit).has_value());
 }
 
+// The Self tab's buttons (the user, 2026-12-10: "Adicione uma aba e as
+// funçoes do maestro self e integralas no proprio console"): maestro self's
+// words.
+TEST_CASE("the Self tab's arguments", "[menu]") {
+  MenuModel model(parsed({"max"}), false);
+  using Words = std::vector<std::string>;
+  CHECK(*model.args_for(MenuAction::kSelf) == Words{"self"});
+  CHECK(*model.args_for(MenuAction::kSelfTest) == Words{"self", "test"});
+  CHECK(*model.args_for(MenuAction::kSelfProot) ==
+        Words{"self", "proot-fedora"});
+  CHECK(*model.args_for(MenuAction::kSelfProotTest) ==
+        Words{"self", "proot-fedora", "test"});
+}
+
 TEST_CASE("the entries set again from other options (Custom Build)", "[menu]") {
   MenuModel model(parsed({"max"}), /*on_pc=*/true);
   CHECK(model.on_pc());

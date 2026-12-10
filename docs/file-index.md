@@ -305,6 +305,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_runlog.cpp`
 - `tests/test_runs.cpp`
 - `tests/test_screenlook.cpp`
+- `tests/test_sidemenu.cpp`
 - `tests/test_ui.cpp`
 
 ## triplets/

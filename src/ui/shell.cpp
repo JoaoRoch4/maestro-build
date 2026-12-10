@@ -21,6 +21,7 @@ static constexpr auto kShellKeys = std::to_array<Binding<ShellCommand>>({
 static constexpr auto kChordKeys = std::to_array<Binding<ShellCommand>>({
     {'o', OtherWindow{}},
     {'k', CloseTab{}},
+    {'m', ToggleMenu{}},
     {Key::kRight, NextTab{}},
     {Key::kLeft, PreviousTab{}},
 });
@@ -87,7 +88,7 @@ void Shell::set_menu(std::unique_ptr<ListPage> menu) {
 void Shell::push_menu(std::unique_ptr<ListPage> submenu) {
   view_->Add(submenu->component());
   menus_.push_back(std::move(submenu));
-  focus_ = Window::kMenu;
+  open_menu();
 }
 
 void Shell::open(std::unique_ptr<Page> tab) {
@@ -124,7 +125,7 @@ void Shell::close_tab() {
   bury(std::move(component), std::move(tab));
   if (tabs_.empty()) {
     active_tab_ = 0;
-    focus_ = Window::kMenu;
+    open_menu();
     return;
   }
   active_tab_ = std::min(active_tab_, tabs_.size() - 1);
@@ -159,7 +160,16 @@ void Shell::apply(const ShellCommand& command) {
                  [this](const CloseTab&) { close_tab(); },
                  [this](const NextTab&) { step_tab(1); },
                  [this](const PreviousTab&) { step_tab(-1); },
-                 [this](const FocusMenu&) { focus_ = Window::kMenu; },
+                 [this](const ToggleMenu&) {
+                   if (!menu_open_) {
+                     open_menu();
+                     return;
+                   }
+                   // Closed, it leaves the keys to the tabs.
+                   menu_open_ = false;
+                   focus_ = Window::kTabs;
+                 },
+                 [this](const FocusMenu&) { open_menu(); },
                  [this](const FocusTabs&) {
                    if (!tabs_.empty()) focus_ = Window::kTabs;
                  },
@@ -177,6 +187,11 @@ void Shell::back() {
     pop_menu();
     return;
   }
+  open_menu();
+}
+
+void Shell::open_menu() {
+  menu_open_ = true;
   focus_ = Window::kMenu;
 }
 
@@ -226,7 +241,7 @@ Window Shell::focus() const {
 }
 
 bool Shell::menu_focused() const {
-  return focus_ == Window::kMenu || tabs_.empty();
+  return menu_open_ && (focus_ == Window::kMenu || tabs_.empty());
 }
 
 Page* Shell::focused_page() {
@@ -296,13 +311,16 @@ ftxui::Element Shell::render() {
   ShellFrame frame{
       .menu = menus_.empty() ? ftxui::text("") : menu().component()->Render(),
       .menu_title = menus_.empty() ? std::string() : menu().title(),
-      .tab_bar = tab_bar(shape),
+      .tab_bar = tab_bar(),
+      .menu_toggle = menu_toggle(),
       .tab = tab != nullptr
                  ? tab->component()->Render()
                  : ftxui::paragraph("No tab open: the menu opens them.") |
                        ftxui::dim | ftxui::center,
       .status = status_line(shape),
       .menu_focused = menu_focused(),
+      .menu_open = menu_open_,
+      .menu_width = ScreenLayout::menu_width(size().dimx),
   };
   ftxui::Element screen = shape.compose(std::move(frame));
   if (Modal* top = modal()) {
@@ -355,23 +373,21 @@ bool Shell::on_mouse(ftxui::Event event) {
   const ftxui::Mouse& mouse = event.mouse();
   const bool pressed = mouse.button == ftxui::Mouse::Left &&
                        mouse.motion == ftxui::Mouse::Pressed;
+  if (pressed && toggle_box_.Contain(mouse.x, mouse.y)) {
+    apply(ToggleMenu{});
+    return true;
+  }
   for (std::size_t i = 0; pressed && i < title_boxes_.size(); ++i) {
     if (!title_boxes_[i].Contain(mouse.x, mouse.y)) continue;
-    const std::optional<std::size_t> target = title_targets_[i];
-    if (target) active_tab_ = *target;
-    focus_ = target ? Window::kTabs : Window::kMenu;
+    active_tab_ = i;
+    focus_ = Window::kTabs;
     return true;
   }
 
-  // The windows on the screen: both side by side, or the one shown.
-  const bool one_window = layout().menu_is_tab();
+  // The windows on the screen: the menu, when open, and the tab.
   ftxui::Components shown;
-  if (!menus_.empty() && (!one_window || menu_focused())) {
-    shown.push_back(menu().component());
-  }
-  if (Page* tab = active_tab(); tab && (!one_window || !menu_focused())) {
-    shown.push_back(tab->component());
-  }
+  if (!menus_.empty() && menu_open_) shown.push_back(menu().component());
+  if (Page* tab = active_tab()) shown.push_back(tab->component());
   return std::ranges::any_of(shown, [&event](const ftxui::Component& window) {
     return window->OnEvent(event);
   });
@@ -379,7 +395,7 @@ bool Shell::on_mouse(ftxui::Event event) {
 
 void Shell::focus_child(const ftxui::ComponentBase* child) {
   if (!menus_.empty() && menu().component().get() == child) {
-    focus_ = Window::kMenu;
+    open_menu();
     return;
   }
   for (std::size_t i = 0; i < tabs_.size(); ++i) {
@@ -390,28 +406,16 @@ void Shell::focus_child(const ftxui::ComponentBase* child) {
   }
 }
 
-ftxui::Element Shell::tab_bar(const ScreenLayout& layout) {
-  title_targets_.clear();
-  std::vector<std::string> titles;
-  if (layout.menu_is_tab()) {
-    title_targets_.emplace_back(std::nullopt);
-    titles.emplace_back("Menu");
-  }
-  for (std::size_t i = 0; i < tabs_.size(); ++i) {
-    title_targets_.emplace_back(i);
-    titles.push_back(tabs_[i]->title());
-  }
+ftxui::Element Shell::tab_bar() {
   // The boxes are filled as the frame is drawn (reflect): sized first, so
   // none moves while it draws.
-  title_boxes_.assign(titles.size(), ftxui::Box{});
+  title_boxes_.assign(tabs_.size(), ftxui::Box{});
 
   ftxui::Elements cells;
-  for (std::size_t i = 0; i < titles.size(); ++i) {
-    const std::optional<std::size_t> target = title_targets_[i];
-    const bool active =
-        target ? *target == active_tab_ && !tabs_.empty() : menu_focused();
-    const bool keyed = target ? !menu_focused() : menu_focused();
-    ftxui::Element cell = ftxui::text(" " + titles[i] + " ");
+  for (std::size_t i = 0; i < tabs_.size(); ++i) {
+    const bool active = i == active_tab_;
+    const bool keyed = !menu_focused();
+    ftxui::Element cell = ftxui::text(" " + tabs_[i]->title() + " ");
     cell = active && keyed ? cell | ftxui::bold | ftxui::inverted
            : active        ? cell | ftxui::bold
                            : cell | ftxui::dim;
@@ -421,15 +425,23 @@ ftxui::Element Shell::tab_bar(const ScreenLayout& layout) {
   return ftxui::hbox(std::move(cells));
 }
 
+ftxui::Element Shell::menu_toggle() {
+  // ◀ closes the menu window, ▶ opens it; a cell of its own each side, so
+  // a finger finds it.
+  return ftxui::text(menu_open_ ? " ◀ " : " ▶ ") | ftxui::bold |
+         ftxui::reflect(toggle_box_);
+}
+
 ftxui::Element Shell::status_line(const ScreenLayout& layout) const {
   if (chord_) {
-    return ftxui::text("C-x-  o other window · k close tab · ←→ tabs") |
+    return ftxui::text(
+               "C-x-  o other window · k close tab · m menu · ←→ tabs") |
            ftxui::bold;
   }
-  return ftxui::text(layout.menu_is_tab()
-                         ? "Esc back · C-c exit · C-x o/k/←→"
+  return ftxui::text(layout.orientation() == Orientation::kPortrait
+                         ? "Esc back · C-c exit · C-x o/k/m/←→"
                          : "Esc back · Ctrl+C exit · C-x o other window · "
-                           "C-x k close tab · C-x ←→ tabs") |
+                           "C-x k close tab · C-x m menu · C-x ←→ tabs") |
          ftxui::dim;
 }
 

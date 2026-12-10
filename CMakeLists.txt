@@ -226,6 +226,7 @@ if(MAESTRO_TESTS)
     tests/test_menu.cpp
     tests/test_messageline.cpp
     tests/test_screenlook.cpp
+    tests/test_sidemenu.cpp
     tests/test_onlineclock.cpp
     tests/test_options.cpp
     tests/test_project.cpp

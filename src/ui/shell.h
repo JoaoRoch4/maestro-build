@@ -10,6 +10,7 @@
 //   Esc                                    back: a modal, a submenu, the menu
 //   Ctrl+C                                 Exit's modal (never ends at once)
 //   C-x o / C-x k / C-x ← →                other window, close tab, tabs
+//   C-x m, or the ◀ / ▶ button             closes or opens the menu window
 
 #ifndef MAESTRO_SHELL_H
 #define MAESTRO_SHELL_H
@@ -39,14 +40,17 @@ struct CloseTab {};
 struct NextTab {};
 /** C-x ←: the previous tab. */
 struct PreviousTab {};
-/** ← (or a) at a tab's edge: the keys to the menu window. */
+/** C-x m, or the ◀ / ▶ button: the menu window closes, or opens. */
+struct ToggleMenu {};
+/** ← (or a) at a tab's edge: the keys to the menu window (opened). */
 struct FocusMenu {};
 /** → (or d) at the menu's edge: the keys to the tabs' window. */
 struct FocusTabs {};
 
 /** What a key does to the windows (Shell::apply()), for people and agents. */
-using ShellCommand = std::variant<GoBack, AskExit, OtherWindow, CloseTab,
-                                  NextTab, PreviousTab, FocusMenu, FocusTabs>;
+using ShellCommand =
+    std::variant<GoBack, AskExit, OtherWindow, CloseTab, NextTab, PreviousTab,
+                 ToggleMenu, FocusMenu, FocusTabs>;
 
 /** Which window has the keys, when no modal does. */
 enum class Window { kMenu, kTabs };
@@ -115,6 +119,8 @@ class Shell : public MaestroBase {
   [[nodiscard]] const ScreenLayout& layout() const;
   /** Which window has the keys (a modal over it aside). */
   [[nodiscard]] Window focus() const;
+  /** Whether the menu window is shown (ToggleMenu closes and opens it). */
+  [[nodiscard]] bool menu_open() const { return menu_open_; }
   /** The page with the keys: the top modal, the active tab or the menu. */
   Page* focused_page();
   /** The menu window's page: the top submenu, else the main menu. */
@@ -171,7 +177,9 @@ class Shell : public MaestroBase {
   void step_tab(std::ptrdiff_t by);
   void bury(ftxui::Component component, std::unique_ptr<Page> page);
   [[nodiscard]] bool menu_focused() const;
-  ftxui::Element tab_bar(const ScreenLayout& layout);
+  void open_menu();
+  ftxui::Element tab_bar();
+  ftxui::Element menu_toggle();
   ftxui::Element status_line(const ScreenLayout& layout) const;
 
   ShellHooks hooks_;
@@ -183,13 +191,14 @@ class Shell : public MaestroBase {
   std::vector<std::unique_ptr<Page>> graveyard_;
   std::size_t active_tab_ = 0;
   Window focus_ = Window::kMenu;
+  bool menu_open_ = true;
   bool chord_ = false;
   bool done_ = false;
   std::optional<MenuAction> outcome_;
-  // The tab bar's titles in the last frame, where a touch lands: the tab's
-  // index, or nullopt for Menu.
+  // The tab bar's titles in the last frame, where a touch lands.
   std::vector<ftxui::Box> title_boxes_;
-  std::vector<std::optional<std::size_t>> title_targets_;
+  // The ◀ / ▶ in the last frame.
+  ftxui::Box toggle_box_;
   Mutex app_mutex_;
   ftxui::App* app_ MAESTRO_GUARDED_BY(app_mutex_) = nullptr;
 };

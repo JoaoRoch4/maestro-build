@@ -6,6 +6,7 @@
 #include <PCH.h>
 
 #include "page.h"
+#include "scrollpage.h"
 
 namespace maestro {
 
@@ -29,12 +30,29 @@ struct ListItem {
 };
 
 /**
+ * Where a list's view stands: the first row shown, and whether it follows
+ * the selection (the keys) or stays where the wheel left it.
+ */
+struct ListScroll {
+  Scroller scroller{/*follow=*/false};
+  /** The keys moved last: the view keeps the selected button in sight. */
+  bool follow_selection = true;
+  /** The rows of the list and of the view, in the last frame. */
+  std::size_t rows = 0;
+  std::size_t height = 1;
+};
+
+/**
  * A vertical list of buttons (the user, 2026-12-06: "cada flecha representa
  * um botão e o próximo botão deve estar embaixo fazendo uma lista"), each
  * as wide as the window, its text in contrast, never an arrow. A touch or a
  * click presses one; the arrows, WASD and Tab move between them, Enter
- * presses. The main menu, the submenus and Help's index are ListPages: a new
- * one only says its items.
+ * presses. The list scrolls on its own (the user, 2026-12-10: "que ele
+ * também tenha um scroll próprio, porque a única coisa que tem scroll hoje é
+ * o terminal"): the wheel (a finger's swipe on Termux) moves the view and
+ * leaves the selection alone; the keys bring the selected button back into
+ * sight. A label too long for the window wraps. The main menu, the submenus
+ * and Help's index are ListPages: a new one only says its items.
  */
 class ListPage : public Page {
  public:
@@ -50,6 +68,13 @@ class ListPage : public Page {
    */
   static std::optional<ftxui::Event> arrow_for(const ftxui::Event& event);
 
+  /** The first row shown, as the last frame drew it. */
+  [[nodiscard]] std::size_t scroll_top() const {
+    return scroll_.scroller.top(scroll_.rows, scroll_.height);
+  }
+  /** The view moved by rows (up when negative), as the wheel moves it. */
+  void scroll_by(std::ptrdiff_t rows);
+
  protected:
   /** The list: called once, when the page is first shown. */
   virtual std::vector<ListItem> items() = 0;
@@ -64,6 +89,9 @@ class ListPage : public Page {
 
   std::optional<std::vector<ListItem>> items_;
   int selected_ = 0;
+  ListScroll scroll_;
+  // Where the list was drawn: the wheel scrolls it only over it.
+  ftxui::Box box_;
 };
 
 /** A list given whole: Cleaner, Exec, Presets. */

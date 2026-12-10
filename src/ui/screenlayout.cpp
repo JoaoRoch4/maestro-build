@@ -4,7 +4,25 @@
 
 #include <PCH.h>
 
+#include "screenlook.h"
+
 namespace maestro {
+
+namespace {
+
+// A window: heavy and neon with the keys, rounded and ash without. The
+// border's color only: the content keeps the terminal's own text color.
+ftxui::Element bordered(ftxui::Element title, ftxui::Element content,
+                        bool keyed) {
+  const Rgb tone =
+      keyed ? ScreenLook::kUi.frame_focused : ScreenLook::kUi.frame_idle;
+  return ftxui::window(std::move(title),
+                       std::move(content) | ftxui::color(ftxui::Color::Default),
+                       keyed ? ftxui::HEAVY : ftxui::ROUNDED) |
+         ftxui::color(ScreenLook::color(tone));
+}
+
+}  // namespace
 
 Orientation ScreenLayout::orientation_for(ftxui::Dimensions size) {
   const bool wide = size.dimx >= 2 * size.dimy;
@@ -29,57 +47,56 @@ ftxui::Element PortraitLayout::compose(ShellFrame frame) const {
       frame.menu_open ? std::move(frame.tab_bar)
                       : ftxui::hbox({std::move(frame.menu_toggle),
                                      std::move(frame.tab_bar)}),
-      ftxui::separator(),
+      ftxui::separator() | ScreenLook::rule(),
       std::move(frame.tab) | ftxui::flex,
   });
   ftxui::Element windows = std::move(tabs) | ftxui::flex;
   if (frame.menu_open) {
     // The menu column: its title beside the ◀, the list under them.
     ftxui::Element title =
-        ftxui::text(frame.menu_title) | ftxui::bold | ftxui::xflex;
-    if (frame.menu_focused) title |= ftxui::inverted;
+        ScreenLook::window_title(frame.menu_title, frame.menu_focused) |
+        ftxui::xflex;
     ftxui::Element menu =
         ftxui::vbox({
             ftxui::hbox({std::move(title), std::move(frame.menu_toggle)}),
             std::move(frame.menu) | ftxui::flex,
         }) |
         ftxui::size(ftxui::WIDTH, ftxui::EQUAL, frame.menu_width);
-    windows = ftxui::hbox({std::move(menu), ftxui::separator(),
-                           std::move(windows)});
+    windows =
+        ftxui::hbox({std::move(menu), ftxui::separator() | ScreenLook::rule(),
+                     std::move(windows)});
   }
   return ftxui::vbox({
       std::move(windows) | ftxui::flex,
-      ftxui::separator(),
+      ftxui::separator() | ScreenLook::rule(),
       std::move(frame.status),
   });
 }
 
 ftxui::Element LandscapeLayout::compose(ShellFrame frame) const {
-  const ftxui::BorderStyle menu_border =
-      frame.menu_focused ? ftxui::HEAVY : ftxui::ROUNDED;
-  const ftxui::BorderStyle tab_border =
-      frame.menu_focused ? ftxui::ROUNDED : ftxui::HEAVY;
   if (!frame.menu_open) {
     return ftxui::vbox({
-        ftxui::window(ftxui::hbox({std::move(frame.menu_toggle),
-                                   std::move(frame.tab_bar)}),
-                      std::move(frame.tab), tab_border) |
+        bordered(ftxui::hbox(
+                     {std::move(frame.menu_toggle), std::move(frame.tab_bar)}),
+                 std::move(frame.tab), !frame.menu_focused) |
             ftxui::flex,
         std::move(frame.status),
     });
   }
   // The ◀ on the menu window's top border, after its title.
   ftxui::Element title = ftxui::hbox({
-      ftxui::text(" " + frame.menu_title + " ") | ftxui::bold,
+      ScreenLook::window_title(" " + frame.menu_title + " ",
+                               frame.menu_focused),
       ftxui::filler(),
       std::move(frame.menu_toggle),
   });
   return ftxui::vbox({
       ftxui::hbox({
-          ftxui::window(std::move(title), std::move(frame.menu), menu_border) |
+          bordered(std::move(title), std::move(frame.menu),
+                   frame.menu_focused) |
               ftxui::size(ftxui::WIDTH, ftxui::EQUAL, frame.menu_width),
-          ftxui::window(std::move(frame.tab_bar), std::move(frame.tab),
-                        tab_border) |
+          bordered(std::move(frame.tab_bar), std::move(frame.tab),
+                   !frame.menu_focused) |
               ftxui::flex,
       }) | ftxui::flex,
       std::move(frame.status),

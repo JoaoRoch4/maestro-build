@@ -55,6 +55,28 @@ class ScreenLook : public Palette {
 
   /** Hints and the status line. */
   static ftxui::Decorator hint();
+
+  /** A window's title in the layout's own row: on a tone with the keys. */
+  static ftxui::Element window_title(std::string_view text, bool focused);
+
+  /** A menu's item, a full-width bar; picked, the one the keys are on. */
+  static ftxui::Element menu_item(ftxui::Element label, bool picked);
+
+  /**
+   * A tab's title on the tab bar: open, the tab shown; keyed, when its
+   * window has the keys too.
+   */
+  static ftxui::Element tab(std::string_view title, bool open, bool keyed);
+
+  /**
+   * The status line (Emacs' echo area): each `·`-separated hint's key in
+   * its own color, the words after it in the hint's (`Esc back`: Esc is
+   * the key; `C-x o other window`: C-x o is).
+   */
+  static ftxui::Element keys(std::string_view line);
+
+  /** The lines between the parts (separators). */
+  static ftxui::Decorator rule();
 };
 
 }  // namespace maestro

@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "screenlook.h"
 #include "shell.h"
 
 namespace maestro {
@@ -64,10 +65,15 @@ ftxui::Component Modal::make() {
       if (press) press();
     };
     option.transform = [this, i](const ftxui::EntryState& state) {
-      ftxui::Element label = ftxui::text(" " + list()[i].label() + " ");
-      if (!enabled(i)) return label | ftxui::dim | ftxui::border;
-      if (state.focused) label = label | ftxui::bold | ftxui::inverted;
-      return label | ftxui::border;
+      if (!enabled(i)) {
+        return ftxui::text(" " + list()[i].label() + " ") | ftxui::dim |
+               ftxui::border;
+      }
+      return ScreenLook::button(list()[i].label(), state.focused, false) |
+             ftxui::border |
+             ftxui::color(ScreenLook::color(state.focused
+                                                ? ScreenLook::kUi.frame_focused
+                                                : ScreenLook::kUi.frame_idle));
     };
     row.push_back(ftxui::Button(option));
   }

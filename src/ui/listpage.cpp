@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "keys.h"
+#include "screenlook.h"
 
 namespace maestro {
 
@@ -30,8 +31,8 @@ class ListFrame : public ftxui::Node {
     const ftxui::Requirement::Focused& selected = requirement_.focused;
     if (scroll_.follow_selection && selected.enabled) {
       // The selected button's rows, and the least move that shows them.
-      const auto top = static_cast<int>(
-          scroll_.scroller.top(scroll_.rows, scroll_.height));
+      const auto top =
+          static_cast<int>(scroll_.scroller.top(scroll_.rows, scroll_.height));
       int to = top;
       if (selected.box.y_max >= top + height) {
         to = selected.box.y_max - height + 1;
@@ -126,11 +127,11 @@ ftxui::Component ListPage::make() {
       std::function<void()> press = list()[i].press;
       if (press) press();
     };
-    // A full-width bar in contrast: inverted and bold with the keys on it,
-    // a gray bar without (the user: "um botão com o texto escrito em
-    // contraste"). Only the selected button: FTXUI's focused is also true
-    // under the mouse, and a touch leaves the pointer where it was, so a
-    // second item stayed white beside the selected one (2026-12-10).
+    // A full-width bar in contrast: neon on a Vulkan tone with the keys on
+    // it, an ash bar without (ScreenLook::menu_item) (the user: "um botão com o
+    // texto escrito em contraste"). Only the selected button: FTXUI's focused
+    // is also true under the mouse, and a touch leaves the pointer where it
+    // was, so a second item stayed white beside the selected one (2026-12-10).
     option.transform = [this, i](const ftxui::EntryState& state) {
       // Wrapped at the words when the window is narrow (a quarter of a
       // phone's width).
@@ -138,11 +139,8 @@ ftxui::Component ListPage::make() {
           ftxui::text(" "),
           ftxui::paragraph(list()[i].label()) | ftxui::xflex,
       });
-      if (state.focused && static_cast<int>(i) == selected_) {
-        return label | ftxui::bold | ftxui::inverted | ftxui::xflex;
-      }
-      return label | ftxui::bgcolor(ftxui::Color::GrayDark) |
-             ftxui::color(ftxui::Color::White) | ftxui::xflex;
+      return ScreenLook::menu_item(
+          std::move(label), state.focused && static_cast<int>(i) == selected_);
     };
     ftxui::Component button = ftxui::Button(option);
     buttons.push_back(
@@ -181,9 +179,8 @@ ftxui::Component ListPage::make() {
              const bool wheel = mouse.button == ftxui::Mouse::WheelUp ||
                                 mouse.button == ftxui::Mouse::WheelDown;
              if (!wheel || !box_.Contain(mouse.x, mouse.y)) return false;
-             scroll_by(mouse.button == ftxui::Mouse::WheelUp
-                           ? -kListWheelRows
-                           : kListWheelRows);
+             scroll_by(mouse.button == ftxui::Mouse::WheelUp ? -kListWheelRows
+                                                             : kListWheelRows);
              return true;
            }
            // A key: the view follows the selection again.

@@ -41,9 +41,8 @@ ftxui::Element ScreenLook::line(const LinePieces& pieces, LineColor::Kind kind,
   return ftxui::vbox(rows(pieces, kind, seconds, columns));
 }
 
-ftxui::Elements ScreenLook::rows(const LinePieces& pieces,
-                                 LineColor::Kind kind, std::int64_t seconds,
-                                 std::size_t columns) {
+ftxui::Elements ScreenLook::rows(const LinePieces& pieces, LineColor::Kind kind,
+                                 std::int64_t seconds, std::size_t columns) {
   const std::optional<Rgb> background = heat(seconds);
   const bool light = background && Palette::light(*background);
   ftxui::Elements rows;
@@ -78,13 +77,60 @@ ftxui::Element ScreenLook::title(std::string_view text) {
          ftxui::color(color(kUi.title));
 }
 
+ftxui::Element ScreenLook::window_title(std::string_view text, bool focused) {
+  ftxui::Element shown = title(text);
+  return focused ? shown | ftxui::bgcolor(color(kUi.title_back)) : shown;
+}
+
+ftxui::Element ScreenLook::menu_item(ftxui::Element label, bool picked) {
+  return std::move(label) |
+         ftxui::color(color(picked ? kUi.menu_pick : kUi.menu_text)) |
+         ftxui::bgcolor(color(picked ? kUi.menu_pick_back : kUi.menu_back)) |
+         (picked ? ftxui::bold : ftxui::nothing) | ftxui::xflex;
+}
+
+ftxui::Element ScreenLook::tab(std::string_view title, bool open, bool keyed) {
+  ftxui::Element cell = ftxui::text(std::format(" {} ", title));
+  if (!open) return cell | ftxui::color(color(kUi.tab_text));
+  cell |= ftxui::bold;
+  if (!keyed) return cell | ftxui::color(color(kUi.tab_open));
+  return cell | ftxui::color(color(kUi.tab_keyed)) |
+         ftxui::bgcolor(color(kUi.tab_keyed_back));
+}
+
+ftxui::Element ScreenLook::keys(std::string_view line) {
+  static constexpr std::string_view kBetween = " · ";
+  static constexpr std::string_view kChord = "C-x ";
+  ftxui::Elements cells;
+  for (std::size_t at = 0; at <= line.size();) {
+    const std::size_t end = std::min(line.find(kBetween, at), line.size());
+    const std::string_view piece = line.substr(at, end - at);
+    // The key: up to the first space, past C-x's own.
+    const std::size_t from = piece.starts_with(kChord) ? kChord.size() : 0;
+    const std::size_t space = std::min(piece.find(' ', from), piece.size());
+    if (!cells.empty()) {
+      cells.push_back(ftxui::text(std::string(kBetween)) | hint());
+    }
+    cells.push_back(ftxui::text(std::string(piece.substr(0, space))) |
+                    ftxui::bold | ftxui::color(color(kUi.key)));
+    cells.push_back(ftxui::text(std::string(piece.substr(space))) | hint());
+    at = end + kBetween.size();
+  }
+  return ftxui::hbox(std::move(cells));
+}
+
+ftxui::Decorator ScreenLook::rule() { return ftxui::color(color(kUi.rule)); }
+
 ftxui::Element ScreenLook::button(std::string_view label, bool focused,
                                   bool on) {
   const Rgb back = focused ? kUi.button_focus
                    : on    ? kUi.button_on
                            : kUi.button_back;
+  const Rgb text = focused ? kUi.button_focus_text
+                   : on    ? kUi.button_on_text
+                           : kUi.button_text;
   ftxui::Element shown = ftxui::text(std::format(" {} ", label)) |
-                         ftxui::color(color(kUi.button_text)) |
+                         ftxui::color(color(text)) |
                          ftxui::bgcolor(color(back));
   return focused ? shown | ftxui::bold : shown;
 }

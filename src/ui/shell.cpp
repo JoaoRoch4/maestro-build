@@ -6,6 +6,7 @@
 
 #include "keys.h"
 #include "overloaded.h"
+#include "screenlook.h"
 
 namespace maestro {
 
@@ -74,9 +75,7 @@ Shell::Shell(ShellHooks hooks)
     : hooks_(std::move(hooks)),
       view_(std::make_shared<View>(*this)),
       // A frame: an event through the loop, which draws it.
-      clock_([this] {
-        return wake([] {});
-      }) {}
+      clock_([this] { return wake([] {}); }) {}
 
 Shell::~Shell() {
   // The pages go before the view: their components leave it first.
@@ -447,13 +446,12 @@ ftxui::Element Shell::tab_bar() {
   for (std::size_t i = 0; i < tabs_.size(); ++i) {
     const bool active = i == active_tab_;
     const bool keyed = !menu_focused();
-    ftxui::Element cell = ftxui::text(" " + tabs_[i]->title() + " ");
-    cell = active && keyed ? cell | ftxui::bold | ftxui::inverted
-           : active        ? cell | ftxui::bold
-                           : cell | ftxui::dim;
-    cells.push_back(cell | ftxui::reflect(title_boxes_[i]));
+    cells.push_back(ScreenLook::tab(tabs_[i]->title(), active, keyed) |
+                    ftxui::reflect(title_boxes_[i]));
   }
-  if (cells.empty()) cells.push_back(ftxui::text(" no tab open ") | ftxui::dim);
+  if (cells.empty()) {
+    cells.push_back(ftxui::text(" no tab open ") | ScreenLook::hint());
+  }
   return ftxui::hbox(std::move(cells));
 }
 
@@ -461,17 +459,16 @@ ftxui::Element Shell::menu_toggle() {
   // ◀ closes the menu window, ▶ opens it; a cell of its own each side, so
   // a finger finds it.
   return ftxui::text(menu_open_ ? " ◀ " : " ▶ ") | ftxui::bold |
+         ftxui::color(ScreenLook::color(ScreenLook::kUi.key)) |
          ftxui::reflect(toggle_box_);
 }
 
 ftxui::Element Shell::status_line() const {
   if (chord_) {
-    return ftxui::text(
-               "C-x-  o other window · k close tab · m menu · ←→ tabs") |
-           ftxui::bold;
+    return ScreenLook::keys(
+        "C-x- o other window · k close tab · m menu · ←→ tabs");
   }
-  const int width = size().dimx;
-  return ftxui::text(std::string(keys_hint(width))) | ftxui::dim;
+  return ScreenLook::keys(keys_hint(size().dimx));
 }
 
 std::string_view Shell::keys_hint(int width) {

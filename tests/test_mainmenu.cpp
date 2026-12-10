@@ -10,6 +10,7 @@
 #include "mainmenu.h"
 #include "menu_model.h"
 #include "options.h"
+#include "screenlook.h"
 #include "shell.h"
 
 using maestro::Control;
@@ -17,6 +18,7 @@ using maestro::MainMenu;
 using maestro::MenuModel;
 using maestro::Options;
 using maestro::PreviousBuild;
+using maestro::ScreenLook;
 using maestro::Shell;
 using maestro::ShellHooks;
 
@@ -101,7 +103,7 @@ TEST_CASE("the keys' line: the long one where it fits, else the short",
   CHECK(Shell::keys_hint(0) == "Esc back · C-c exit · C-x o/k/m/←→");
 }
 
-TEST_CASE("the menu: one white bar, not another under the pointer",
+TEST_CASE("the menu: one picked bar, not another under the pointer",
           "[mainmenu]") {
   Shell shell(still_terminal());
   MenuModel model(Options{}, false);
@@ -113,15 +115,20 @@ TEST_CASE("the menu: one white bar, not another under the pointer",
     screen.Clear();
     ftxui::Render(screen, menu->Render());
   };
-  const auto white_rows = [&] {
+  // The picked item's bar: the Vulkan tone, the neon label.
+  const ftxui::Color picked = ScreenLook::color(ScreenLook::kUi.menu_pick_back);
+  const auto is_picked = [&](int y) {
+    return screen.PixelAt(1, y).background_color == picked;
+  };
+  const auto picked_rows = [&] {
     int rows = 0;
     for (int y = 0; y < screen.dimy(); ++y) {
-      if (screen.PixelAt(1, y).inverted) ++rows;
+      if (is_picked(y)) ++rows;
     }
     return rows;
   };
   draw();
-  CHECK(white_rows() == 1);
+  CHECK(picked_rows() == 1);
   // The pointer left over another item (a touch keeps it there).
   int other = -1;
   for (int y = 0, seen = 0; y < screen.dimy(); ++y) {
@@ -135,6 +142,21 @@ TEST_CASE("the menu: one white bar, not another under the pointer",
   mouse.y = other;
   menu->OnEvent(ftxui::Event::Mouse("", mouse));
   draw();
-  CHECK(white_rows() == 1);
-  CHECK_FALSE(screen.PixelAt(1, other).inverted);
+  CHECK(picked_rows() == 1);
+  CHECK_FALSE(is_picked(other));
+}
+
+TEST_CASE("the status line: each key in its color, the words in the hint's",
+          "[mainmenu]") {
+  ftxui::Screen screen(60, 1);
+  ftxui::Render(screen, ScreenLook::keys("Esc back · C-x o other window"));
+  const ftxui::Color key = ScreenLook::color(ScreenLook::kUi.key);
+  const ftxui::Color hint = ScreenLook::color(ScreenLook::kUi.hint);
+  // "Esc" (0..2) a key, " back" the hint's; "C-x o" a key.
+  CHECK(screen.PixelAt(0, 0).foreground_color == key);
+  CHECK(screen.PixelAt(4, 0).foreground_color == hint);
+  const int chord = 11;  // "Esc back · " is 11 columns
+  CHECK(screen.PixelAt(chord, 0).character == "C");
+  CHECK(screen.PixelAt(chord + 4, 0).foreground_color == key);  // the o
+  CHECK(screen.PixelAt(chord + 6, 0).foreground_color == hint);
 }

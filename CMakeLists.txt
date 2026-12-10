@@ -189,8 +189,8 @@ target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
 # AppBase.
 add_library(maestro_app STATIC src/app/buildwindow.cpp src/app/doxyhost.cpp
                                src/app/maestro.cpp
-                               src/app/queries.cpp src/app/session.cpp
-                               src/app/testrun.cpp)
+                               src/app/queries.cpp src/app/selfwindow.cpp
+                               src/app/session.cpp src/app/testrun.cpp)
 target_link_libraries(maestro_app PUBLIC maestro_ui)
 target_precompile_headers(maestro_app REUSE_FROM maestro_core)
 

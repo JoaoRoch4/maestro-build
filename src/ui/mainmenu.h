@@ -74,6 +74,7 @@ class MainMenu : public ListPage {
   void build_config();
   void custom_build();
   void exec();
+  void self();
   void docs();
   void snake();
   void help();
@@ -93,6 +94,23 @@ class MainMenu : public ListPage {
   MenuModel& model_;
   PreviousBuild previous_;
   DocsControl* docs_;
+};
+
+/**
+ * Self (the user, 2026-12-10: "Adicione uma aba e as funçoes do maestro self
+ * e integralas no proprio console"): `maestro self`, `self test`, `self
+ * proot-fedora` and `self proot-fedora test`, each a button that ends the
+ * menu with its MenuAction; the Session runs it in the build's window.
+ */
+class SelfPage : public ListPage {
+ public:
+  explicit SelfPage(Shell& shell);
+
+ protected:
+  std::vector<ListItem> items() override;
+
+ private:
+  Shell& shell_;
 };
 
 /**

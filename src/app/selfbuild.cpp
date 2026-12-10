@@ -149,7 +149,8 @@ fs::path SelfBuild::log_path(std::time_t now) const {
 int SelfBuild::run(const fs::path& log) {
   std::error_code error;
   fs::create_directories(log.parent_path(), error);
-  std::ofstream file(log);
+  // Appended: Resume in the window starts the same build on the same log.
+  std::ofstream file(log, std::ios::app);
   // Each line on the terminal and in the log, as it comes.
   auto say = [&](std::string_view line) {
     out_ << line << std::flush;

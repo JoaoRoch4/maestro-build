@@ -33,6 +33,7 @@
 #include "runlog.h"
 #include "runs.h"
 #include "selfbuild.h"
+#include "selfwindow.h"
 #include "settings.h"
 #include "signstep.h"
 #include "target.h"
@@ -54,12 +55,6 @@ PhoneAccess phone_access(bool on_pc) {
   return {on_pc, !on_pc};  // The container, around Termux.
 #endif
 }
-
-// What `maestro self`'s own words chose (test, proot-fedora).
-struct SelfChoice {
-  bool tests = false;
-  bool proot = false;
-};
 
 // The preset `maestro self` builds: the one this binary came from, so the
 // new binary takes its place; with proot-fedora, the proot's (from Termux,
@@ -272,79 +267,7 @@ int Session::run_one(const StepRun& command) {
       "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
       "<preset>:<variant>...";
   if (command.name == "worker") return worker(command.args);
-  if (command.name == "self") {
-    // `maestro self [test] [words…]`: rebuilt from its sources (with test,
-    // the tests' own build and ctest first: the user, 2026-12-06, "adiciona
-    // um maestro self test que compila com os testes"), then the new binary
-    // in this process's place, given the words after them (the menu with
-    // none, on a terminal; an agent's run without words just ends).
-    if (host_.on_pc()) {
-      return fail(
-          "maestro self builds on the phone (the termux preset, or the "
-          "fedora one in its proot)");
-    }
-    const fs::path self = self_path();  // Before the install replaces it.
-    // The words of self itself, in any order, before the new binary's:
-    // test (the tests first) and proot-fedora (the proot's maestro, from
-    // Termux; the user, 2026-12-10: "Faz o um comando maestro self
-    // proot-fedora para compilar um executavel aarch no proot").
-    struct SelfWord {
-      std::string_view name;
-      bool SelfChoice::* sets;
-    };
-    static constexpr auto kSelfWords = std::to_array<SelfWord>({
-        {"test", &SelfChoice::tests},
-        {"proot-fedora", &SelfChoice::proot},
-    });
-    std::vector<std::string> args = command.args;
-    SelfChoice choice;
-    while (!args.empty()) {
-      const auto* word =
-          std::ranges::find(kSelfWords, args.front(), &SelfWord::name);
-      if (word == kSelfWords.end()) break;
-      choice.*(word->sets) = true;
-      args.erase(args.begin());
-    }
-    const SelfPreset preset = self_preset(choice.proot);
-    // From Termux the proot's binary is another one: nothing moved aside,
-    // nothing opened (glibc's, it runs in the container).
-    const bool other_binary = preset == SelfBuild::kProotFedora;
-    if (other_binary && !args.empty()) {
-      return fail(std::format(
-          "maestro self proot-fedora builds the proot's maestro, which "
-          "Termux doesn't open: no words after it ({})",
-          args.front()));
-    }
-    SelfBuild build(runner_, phone_access(false), preset,
-                    choice.tests ? SelfTests::kFirst : SelfTests::kSkip,
-                    maestro_source(), other_binary ? fs::path() : self,
-                    std::cout);
-    const fs::path log = build.log_path(std::time(nullptr));
-    std::cout << std::format("maestro self: {} (log {})\n",
-                             maestro_source().string(), log.string());
-    if (const int code = build.run(log); code != 0) return code;
-    if (other_binary) {
-      std::cout << "The proot's new maestro is in its ~/.local/bin (run it "
-                   "in the container: maestro).\n";
-      return 0;
-    }
-    const bool terminal =
-        isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1;
-    if (args.empty() && !terminal) {
-      std::cout << std::format("The new maestro is in place: {}\n",
-                               self.string());
-      return 0;
-    }
-    std::cout << "Opening the new maestro.\n" << std::flush;
-    std::vector<std::string> words = {self.string()};
-    words.insert(words.end(), args.begin(), args.end());
-    std::vector<char*> argv;
-    for (std::string& word : words) argv.push_back(word.data());
-    argv.push_back(nullptr);
-    ::execv(self.c_str(), argv.data());
-    return fail(std::format("can't open the new maestro {}: {}", self.string(),
-                            std::strerror(errno)));
-  }
+  if (command.name == "self") return self(command.args);
   if (command.name == "pair") {
     // The phone's, no project's: `maestro pair <code> [port]`.
     const PhoneAccess access = phone_access(host_.on_pc());
@@ -834,6 +757,155 @@ int Session::front(const Options& options) {
   return code;
 }
 
+int Session::self(std::vector<std::string> args) {
+  // `maestro self [test] [proot-fedora] [words…]`: rebuilt from its sources
+  // (with test, the tests' own build and ctest first: the user, 2026-12-06,
+  // "adiciona um maestro self test que compila com os testes"), then the
+  // new binary in this process's place, given the words after them (the
+  // menu with none, on a terminal; an agent's run without words just ends).
+  if (host_.on_pc()) {
+    return fail(
+        "maestro self builds on the phone (the termux preset, or the fedora "
+        "one in its proot)");
+  }
+  const fs::path self = self_path();  // Before the install replaces it.
+  // The words of self itself, in any order, before the new binary's: test
+  // (the tests first), proot-fedora (the proot's maestro, from Termux; the
+  // user, 2026-12-10: "Faz o um comando maestro self proot-fedora para
+  // compilar um executavel aarch no proot") and --log (the window's child
+  // writes the log the window follows).
+  struct SelfWord {
+    std::string_view name;
+    // Takes the word (and its value) off args; false: a value is missing.
+    bool (*take)(SelfChoice& choice, std::vector<std::string>& args);
+  };
+  static constexpr auto kSelfWords = std::to_array<SelfWord>({
+      {"test",
+       [](SelfChoice& choice, std::vector<std::string>& args) {
+         choice.tests = true;
+         args.erase(args.begin());
+         return true;
+       }},
+      {"proot-fedora",
+       [](SelfChoice& choice, std::vector<std::string>& args) {
+         choice.proot = true;
+         args.erase(args.begin());
+         return true;
+       }},
+      {"--log",
+       [](SelfChoice& choice, std::vector<std::string>& args) {
+         if (args.size() < 2) return false;
+         choice.log = args[1];
+         args.erase(args.begin(), args.begin() + 2);
+         return true;
+       }},
+  });
+  SelfChoice choice;
+  while (!args.empty()) {
+    const auto* word =
+        std::ranges::find(kSelfWords, args.front(), &SelfWord::name);
+    if (word == kSelfWords.end()) break;
+    if (!word->take(choice, args)) {
+      return fail(std::format("maestro self {}: which file?", word->name));
+    }
+  }
+  const SelfPreset preset = self_preset(choice.proot);
+  // From Termux the proot's binary is another one: nothing moved aside,
+  // nothing opened (glibc's, it runs in the container).
+  const bool other_binary = preset == SelfBuild::kProotFedora;
+  if (other_binary && !args.empty()) {
+    return fail(std::format(
+        "maestro self proot-fedora builds the proot's maestro, which Termux "
+        "doesn't open: no words after it ({})",
+        args.front()));
+  }
+  SelfBuild build(runner_, phone_access(false), preset,
+                  choice.tests ? SelfTests::kFirst : SelfTests::kSkip,
+                  maestro_source(), other_binary ? fs::path() : self,
+                  std::cout);
+  const fs::path log = choice.log.value_or(build.log_path(std::time(nullptr)));
+  // On a terminal, the build's window, as a build's (not the window's own
+  // child, which has --log).
+  if (!choice.log && LineColor::wanted() && ui_.interactive()) {
+    return self_in_window(choice, other_binary, self, log, std::move(args));
+  }
+  std::cout << std::format("maestro self: {} (log {})\n",
+                           maestro_source().string(), log.string());
+  if (const int code = build.run(log); code != 0) return code;
+  if (other_binary) {
+    std::cout << "The proot's new maestro is in its ~/.local/bin (run it in "
+                 "the container: maestro).\n";
+    return 0;
+  }
+  const bool terminal = isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1;
+  if (args.empty() && !terminal) {
+    std::cout << std::format("The new maestro is in place: {}\n",
+                             self.string());
+    return 0;
+  }
+  return open_new(self, std::move(args));
+}
+
+int Session::self_in_window(const SelfChoice& choice, bool other_binary,
+                            const fs::path& self, const fs::path& log,
+                            std::vector<std::string> args) {
+  std::vector<std::string> words;
+  if (choice.tests) words.emplace_back("test");
+  if (choice.proot) words.emplace_back("proot-fedora");
+  SelfRun run(runner_, self, words);
+  const std::expected<Front::Started, std::string> started = run.start(log);
+  if (!started) return fail(started.error());
+  // The menu's settings, when there is a project to read them from.
+  Options start;
+  if (enter_project()) {
+    if (auto settings = load_settings(kSettingsFile)) {
+      if (auto parsed = parse_args(settings->args)) start = *parsed;
+    }
+  }
+  MenuModel model(start, host_.on_pc());
+  std::string title = "self";
+  for (const std::string& word : words) title += " " + word;
+  ui_.hand_over();
+  std::optional<int> code;
+  std::optional<MenuAction> action;
+  {
+    BuildWindow window(run, model, title);
+    code = window.run(*started, std::cout);
+    action = window.next();
+  }
+  std::cout.flush();
+  ui_.take_back();
+  std::optional<std::vector<std::string>> next;
+  if (action) next = model.args_for(*action);
+  // Left running (Background): `maestro tail` doesn't follow it, its log
+  // does.
+  if (!code) {
+    std::cout << std::format("maestro self goes on: its log is {}\n",
+                             log.string());
+    return 0;
+  }
+  if (*code != 0 || other_binary) {
+    next_ = std::move(next);
+    return *code;
+  }
+  // The new maestro in this one's place, with the words given after self or
+  // the menu's choice; the menu with neither.
+  if (args.empty() && next) args = std::move(*next);
+  return open_new(self, std::move(args));
+}
+
+int Session::open_new(const fs::path& self, std::vector<std::string> args) {
+  std::cout << "Opening the new maestro.\n" << std::flush;
+  std::vector<std::string> words = {self.string()};
+  words.insert(words.end(), args.begin(), args.end());
+  std::vector<char*> argv;
+  for (std::string& word : words) argv.push_back(word.data());
+  argv.push_back(nullptr);
+  ::execv(self.c_str(), argv.data());
+  return fail(std::format("can't open the new maestro {}: {}", self.string(),
+                          std::strerror(errno)));
+}
+
 int Session::in_window(Front& front, const Options& options,
                        std::string preset) {
   const std::expected<Front::Started, int> started = front.start(std::cout);
@@ -844,7 +916,8 @@ int Session::in_window(Front& front, const Options& options,
   std::error_code error;
   DoxyDocs docs(runner_, phone_access(host_.on_pc()), fs::current_path(error),
                 self_path());
-  BuildWindow window(front, model, std::move(preset), &docs);
+  FrontRun run(front);
+  BuildWindow window(run, model, std::move(preset), &docs);
   const std::optional<int> code = window.run(*started, std::cout);
   if (const std::optional<MenuAction> action = window.next()) {
     next_ = model.args_for(*action);

@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "selfwindow.h"
+
+#include <PCH.h>
+
+namespace maestro {
+
+namespace fs = std::filesystem;
+
+SelfRun::SelfRun(Runner& runner, fs::path maestro,
+                 std::vector<std::string> words)
+    : runner_(runner), maestro_(std::move(maestro)), words_(std::move(words)) {}
+
+std::vector<std::string> SelfRun::command(const fs::path& log) const {
+  std::vector<std::string> argv = {maestro_.string(), "self"};
+  argv.insert(argv.end(), words_.begin(), words_.end());
+  argv.insert(argv.end(), {"--log", log.string()});
+  return argv;
+}
+
+std::expected<Front::Started, std::string> SelfRun::start(const fs::path& log) {
+  std::error_code error;
+  fs::create_directories(log.parent_path(), error);
+  // Resume appends to the same log: its new lines start at its end.
+  const std::uintmax_t size = fs::file_size(log, error);
+  const std::uintmax_t offset = error ? 0 : size;
+  auto worker = runner_.start(command(log));
+  if (!worker) return std::unexpected(worker.error());
+  return Front::Started{.worker = *worker, .log = log, .offset = offset};
+}
+
+void SelfRun::stop(const Front::Started& run) {
+  // This process's own child, not reaped yet: its pid can't be another's.
+  if (run.worker > 0) static_cast<void>(::killpg(run.worker, SIGTERM));
+}
+
+}  // namespace maestro

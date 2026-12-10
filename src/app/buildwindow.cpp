@@ -18,9 +18,9 @@ constexpr auto kPausedEnds = std::chrono::seconds(30);
 
 }  // namespace
 
-BuildWindow::BuildWindow(Front& front, MenuModel& model, std::string preset,
-                         DocsControl* docs)
-    : front_(front),
+BuildWindow::BuildWindow(WindowRun& source, MenuModel& model,
+                         std::string preset, DocsControl* docs)
+    : source_(source),
       model_(model),
       preset_(std::move(preset)),
       docs_(docs),
@@ -77,9 +77,9 @@ std::optional<int> BuildWindow::run(const Front::Started& started,
     // followed to its end, which undoes the boost.
     terminal << "maestro: stopping the run\n";
     terminal.flush();
-    static_cast<void>(Front::stop(running->log));
+    source_.stop(*running);
     std::optional<int> code;
-    while (!(code = front_.exited(running->worker))) {
+    while (!(code = source_.exited(running->worker))) {
       std::this_thread::sleep_for(kReadEvery);
     }
     page_->ended(elapsed(), *code);
@@ -141,14 +141,14 @@ void BuildWindow::act(Request request) {
 void BuildWindow::end_worker(bool pausing) {
   // Stop and Pause both end the worker (its group; it undoes its boost); a
   // paused one keeps what it built, and its end isn't the run's.
-  std::filesystem::path log;
+  Front::Started run;
   {
     MutexLock lock(mutex_);
     if (!run_) return;
-    log = run_->log;
+    run = *run_;
     paused_ = pausing;
   }
-  static_cast<void>(Front::stop(log));
+  source_.stop(run);
 }
 
 void BuildWindow::restart() {
@@ -164,12 +164,12 @@ void BuildWindow::restart() {
   // one's end would take the new one's pid file away.
   if (paused) {
     const auto until = std::chrono::steady_clock::now() + kPausedEnds;
-    while (!front_.exited(paused->worker) &&
+    while (!source_.exited(paused->worker) &&
            std::chrono::steady_clock::now() < until) {
       std::this_thread::sleep_for(kReadEvery);
     }
   }
-  std::expected<Front::Started, std::string> started = front_.restart(first);
+  std::expected<Front::Started, std::string> started = source_.restart(first);
   MutexLock lock(mutex_);
   paused_ = false;
   if (!started) {
@@ -203,7 +203,7 @@ void BuildWindow::read(const std::stop_token& stop) {
       // Resume writes on the same log: one tail for the whole run.
       if (!tail) tail.emplace(run->log, run->offset);
       lines = tail->lines();
-      ended = front_.exited(run->worker);
+      ended = source_.exited(run->worker);
       // Its last lines, written before it ended.
       if (ended) std::ranges::move(tail->rest(), std::back_inserter(lines));
     }

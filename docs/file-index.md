@@ -119,6 +119,8 @@ The program: Maestro (main.cpp's instance), the command line (Commands, Options)
 - `src/app/reporter.h`
 - `src/app/selfbuild.cpp`
 - `src/app/selfbuild.h`
+- `src/app/selfwindow.cpp`
+- `src/app/selfwindow.h`
 - `src/app/session.cpp`
 - `src/app/session.h`
 - `src/app/testrun.cpp`

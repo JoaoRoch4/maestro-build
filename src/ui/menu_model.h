@@ -22,8 +22,23 @@ struct MenuEntry {
   std::string label() const;
 };
 
-/** The actions besides building, each a button that runs at once. */
-enum class MenuAction { kBuild, kTail, kStop, kUsage, kAgain, kQuit };
+/**
+ * The actions besides building, each a button that runs at once; the
+ * kSelf… are the Self tab's (`maestro self`, with test, proot-fedora or
+ * both).
+ */
+enum class MenuAction {
+  kBuild,
+  kTail,
+  kStop,
+  kUsage,
+  kAgain,
+  kSelf,
+  kSelfTest,
+  kSelfProot,
+  kSelfProotTest,
+  kQuit
+};
 
 class MenuModel : public MaestroBase {
  public:
@@ -66,8 +81,8 @@ class MenuModel : public MaestroBase {
 
   /**
    * The arguments an action runs with: the entries' for kBuild, the
-   * action's word for the others (kAgain's is `again`: the last build's
-   * words), nullopt for kQuit.
+   * action's words for the others (kAgain's is `again`: the last build's
+   * words; kSelfTest's `self test`), nullopt for kQuit.
    */
   std::optional<std::vector<std::string>> args_for(MenuAction action) const;
 

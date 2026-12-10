@@ -107,6 +107,23 @@ class Session : public Reporter {
   // The run in the build's window (BuildWindow), on a terminal: the worker
   // started, the window until it is left, then the run's end as launch().
   int in_window(Front& front, const Options& options, std::string preset);
+  /** What `maestro self`'s own words chose (test, proot-fedora, --log). */
+  struct SelfChoice {
+    bool tests = false;
+    bool proot = false;
+    std::optional<std::filesystem::path> log;
+  };
+  // `maestro self [test] [proot-fedora] [--log <file>] [words…]`.
+  int self(std::vector<std::string> args);
+  // `maestro self` on a terminal: started by itself on log, followed in
+  // the build's window (Stop, Pause, Lock); the new one opened after it.
+  int self_in_window(const SelfChoice& choice, bool other_binary,
+                     const std::filesystem::path& self,
+                     const std::filesystem::path& log,
+                     std::vector<std::string> args);
+  // The new maestro in this process's place, given args.
+  int open_new(const std::filesystem::path& self,
+               std::vector<std::string> args);
   // What the build's window's menu chose after the run: its words (empty:
   // the plain build).
   int run_next();

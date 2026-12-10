@@ -97,8 +97,8 @@ TEST_CASE("the keys' line: the long one where it fits, else the short",
           "[mainmenu]") {
   CHECK(Shell::keys_hint(200).contains("other window"));
   // The phone's split window, about 60 columns (2026-12-10).
-  CHECK(Shell::keys_hint(60) == "Esc back · C-c exit · C-x o/k/←→");
-  CHECK(Shell::keys_hint(0) == "Esc back · C-c exit · C-x o/k/←→");
+  CHECK(Shell::keys_hint(60) == "Esc back · C-c exit · C-x o/k/m/←→");
+  CHECK(Shell::keys_hint(0) == "Esc back · C-c exit · C-x o/k/m/←→");
 }
 
 TEST_CASE("the menu: one white bar, not another under the pointer",

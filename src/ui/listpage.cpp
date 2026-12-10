@@ -8,6 +8,60 @@
 
 namespace maestro {
 
+namespace {
+
+// The wheel moves a list by this many rows.
+static constexpr std::ptrdiff_t kListWheelRows = 3;
+
+// FTXUI's frame, with the first row from a ListScroll: following the
+// selection, it scrolls only as far as the selected button needs (frame
+// centers it); after the wheel, it stays where the wheel left it.
+class ListFrame : public ftxui::Node {
+ public:
+  ListFrame(ftxui::Element child, ListScroll& scroll)
+      : Node({std::move(child)}), scroll_(scroll) {}
+
+  void SetBox(ftxui::Box box) override {
+    Node::SetBox(box);
+    const int rows = std::max(requirement_.min_y, 1);
+    const int height = std::max(box.y_max - box.y_min + 1, 1);
+    scroll_.rows = static_cast<std::size_t>(rows);
+    scroll_.height = static_cast<std::size_t>(height);
+    const ftxui::Requirement::Focused& selected = requirement_.focused;
+    if (scroll_.follow_selection && selected.enabled) {
+      // The selected button's rows, and the least move that shows them.
+      const auto top = static_cast<int>(
+          scroll_.scroller.top(scroll_.rows, scroll_.height));
+      int to = top;
+      if (selected.box.y_max >= top + height) {
+        to = selected.box.y_max - height + 1;
+      }
+      if (selected.box.y_min < to) to = selected.box.y_min;
+      scroll_.scroller.by(to - top, scroll_.rows, scroll_.height);
+    }
+    const auto top =
+        static_cast<int>(scroll_.scroller.top(scroll_.rows, scroll_.height));
+    ftxui::Box inner = box;
+    inner.y_min = box.y_min - top;
+    inner.y_max = inner.y_min + std::max(rows, height) - 1;
+    children_[0]->SetBox(inner);
+  }
+
+  void Render(ftxui::Screen& screen) override {
+    // Only the view's rows are drawn, and only they take a touch (reflect
+    // keeps the part inside the stencil).
+    const ftxui::Box outside = screen.stencil;
+    screen.stencil = ftxui::Box::Intersection(box_, outside);
+    children_[0]->Render(screen);
+    screen.stencil = outside;
+  }
+
+ private:
+  ListScroll& scroll_;
+};
+
+}  // namespace
+
 ListItem ListItem::fixed(std::string id, std::string label, std::string kind,
                          std::function<void()> press) {
   return ListItem{
@@ -78,7 +132,12 @@ ftxui::Component ListPage::make() {
     // under the mouse, and a touch leaves the pointer where it was, so a
     // second item stayed white beside the selected one (2026-12-10).
     option.transform = [this, i](const ftxui::EntryState& state) {
-      ftxui::Element label = ftxui::text(" " + list()[i].label() + " ");
+      // Wrapped at the words when the window is narrow (a quarter of a
+      // phone's width).
+      ftxui::Element label = ftxui::hbox({
+          ftxui::text(" "),
+          ftxui::paragraph(list()[i].label()) | ftxui::xflex,
+      });
       if (state.focused && static_cast<int>(i) == selected_) {
         return label | ftxui::bold | ftxui::inverted | ftxui::xflex;
       }
@@ -92,7 +151,7 @@ ftxui::Component ListPage::make() {
   ftxui::Component column = ftxui::Container::Vertical(buttons, &selected_);
 
   // One empty row between the buttons, so a finger hits one; the column
-  // scrolls (frame) to the selected button when the window is short.
+  // scrolls (ListFrame) when the window is short.
   ftxui::Component view = ftxui::Renderer(column, [this, column] {
     // The selection never rests on a hidden item (Build again hides).
     if (!list().empty() && !is_shown(static_cast<std::size_t>(selected_))) {
@@ -109,13 +168,34 @@ ftxui::Component ListPage::make() {
       if (!rows.empty()) rows.push_back(ftxui::text(""));
       rows.push_back(column->ChildAt(i)->Render());
     }
-    return ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator |
-           ftxui::frame | ftxui::flex;
+    ftxui::Element list = ftxui::vbox(std::move(rows));
+    // The scroll bar only when the list doesn't fit.
+    if (scroll_.rows > scroll_.height) list |= ftxui::vscroll_indicator;
+    return std::make_shared<ListFrame>(std::move(list), scroll_) |
+           ftxui::reflect(box_) | ftxui::flex;
   });
-  return view | ftxui::CatchEvent([column](const ftxui::Event& event) {
+  return view | ftxui::CatchEvent([this, column](ftxui::Event event) {
+           if (event.is_mouse()) {
+             // The wheel over the list scrolls it; the selection stays.
+             const ftxui::Mouse& mouse = event.mouse();
+             const bool wheel = mouse.button == ftxui::Mouse::WheelUp ||
+                                mouse.button == ftxui::Mouse::WheelDown;
+             if (!wheel || !box_.Contain(mouse.x, mouse.y)) return false;
+             scroll_by(mouse.button == ftxui::Mouse::WheelUp
+                           ? -kListWheelRows
+                           : kListWheelRows);
+             return true;
+           }
+           // A key: the view follows the selection again.
+           scroll_.follow_selection = true;
            auto arrow = arrow_for(event);
            return arrow ? column->OnEvent(*arrow) : false;
          });
+}
+
+void ListPage::scroll_by(std::ptrdiff_t rows) {
+  scroll_.follow_selection = false;
+  scroll_.scroller.by(rows, scroll_.rows, scroll_.height);
 }
 
 SubMenu::SubMenu(std::string id, std::string title, std::vector<ListItem> items)

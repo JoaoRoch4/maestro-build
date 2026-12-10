@@ -10,6 +10,7 @@
 //   Esc                                    back: a modal, a submenu, the menu
 //   Ctrl+C                                 Exit's modal (never ends at once)
 //   C-x o / C-x k / C-x ← →                other window, close tab, tabs
+//   C-x m, or the ◀ / ▶ button             closes or opens the menu window
 
 #ifndef MAESTRO_SHELL_H
 #define MAESTRO_SHELL_H
@@ -17,6 +18,7 @@
 #include <PCH.h>
 
 #include "attributes.h"
+#include "frameclock.h"
 #include "listpage.h"
 #include "maestrobase.h"
 #include "menu_model.h"
@@ -39,14 +41,17 @@ struct CloseTab {};
 struct NextTab {};
 /** C-x ←: the previous tab. */
 struct PreviousTab {};
-/** ← (or a) at a tab's edge: the keys to the menu window. */
+/** C-x m, or the ◀ / ▶ button: the menu window closes, or opens. */
+struct ToggleMenu {};
+/** ← (or a) at a tab's edge: the keys to the menu window (opened). */
 struct FocusMenu {};
 /** → (or d) at the menu's edge: the keys to the tabs' window. */
 struct FocusTabs {};
 
 /** What a key does to the windows (Shell::apply()), for people and agents. */
-using ShellCommand = std::variant<GoBack, AskExit, OtherWindow, CloseTab,
-                                  NextTab, PreviousTab, FocusMenu, FocusTabs>;
+using ShellCommand =
+    std::variant<GoBack, AskExit, OtherWindow, CloseTab, NextTab, PreviousTab,
+                 ToggleMenu, FocusMenu, FocusTabs>;
 
 /** Which window has the keys, when no modal does. */
 enum class Window { kMenu, kTabs };
@@ -120,6 +125,15 @@ class Shell : public MaestroBase {
   [[nodiscard]] static std::string_view keys_hint(int width);
   /** Which window has the keys (a modal over it aside). */
   [[nodiscard]] Window focus() const;
+  /** Whether the menu window is shown (ToggleMenu closes and opens it). */
+  [[nodiscard]] bool menu_open() const { return menu_open_; }
+  /** The menu window's width at now, in columns, as it slides. */
+  [[nodiscard]] int menu_width(std::chrono::steady_clock::time_point now) const;
+  /** The interface's 60 frames a second (frameclock.h). */
+  [[nodiscard]] const FrameClock& clock() const { return clock_; }
+
+  /** How long the menu window takes to slide open or shut. */
+  static constexpr std::chrono::milliseconds kMenuSlide{180};
   /** The page with the keys: the top modal, the active tab or the menu. */
   Page* focused_page();
   /** The menu window's page: the top submenu, else the main menu. */
@@ -176,8 +190,12 @@ class Shell : public MaestroBase {
   void step_tab(std::ptrdiff_t by);
   void bury(ftxui::Component component, std::unique_ptr<Page> page);
   [[nodiscard]] bool menu_focused() const;
-  ftxui::Element tab_bar(const ScreenLayout& layout);
-  ftxui::Element status_line(const ScreenLayout& layout) const;
+  void open_menu();
+  void set_menu_open(bool open);
+  bool animate(std::chrono::steady_clock::time_point now);
+  ftxui::Element tab_bar();
+  ftxui::Element menu_toggle();
+  ftxui::Element status_line() const;
 
   ShellHooks hooks_;
   std::shared_ptr<View> view_;
@@ -188,15 +206,21 @@ class Shell : public MaestroBase {
   std::vector<std::unique_ptr<Page>> graveyard_;
   std::size_t active_tab_ = 0;
   Window focus_ = Window::kMenu;
+  bool menu_open_ = true;
+  // The menu window's share of its width: 1 open, 0 shut, between them as
+  // it slides.
+  Tween menu_slide_{1.0};
   bool chord_ = false;
   bool done_ = false;
   std::optional<MenuAction> outcome_;
-  // The tab bar's titles in the last frame, where a touch lands: the tab's
-  // index, or nullopt for Menu.
+  // The tab bar's titles in the last frame, where a touch lands.
   std::vector<ftxui::Box> title_boxes_;
-  std::vector<std::optional<std::size_t>> title_targets_;
+  // The ◀ / ▶ in the last frame.
+  ftxui::Box toggle_box_;
   Mutex app_mutex_;
   ftxui::App* app_ MAESTRO_GUARDED_BY(app_mutex_) = nullptr;
+  // Last: its thread stops before what its tick uses goes.
+  FrameClock clock_;
 };
 
 }  // namespace maestro

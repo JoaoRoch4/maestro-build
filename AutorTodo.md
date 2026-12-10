@@ -30,6 +30,9 @@ Bom trabalho.
 - Escrever o `maestro gh` e o `maestro bc` (buildcloud), que o usage lista mas nunca existiram; o gh vai ter UI (6 dez 2026).
   - *(IA, 6 dez 2026: nenhum dos dois existe ainda. O usage lista o `maestro bc` (`src/app/options.cpp`), mas a linha de comando não tem a palavra; o `maestro gh` nem aparece no usage. O que já fala com o GitHub: o `-g` (`src/steps/cloudstep.cpp`: acha ou dispara a execução, acompanha e baixa o artifact) e o `maestro test` (`src/app/testrun.cpp`), que o bc e o gh podem reaproveitar.)*
 
+- Uma aba com o jogo da cobrinha (no estilo do snake.io) para jogar enquanto compila, movida pelo relógio interno de 60 fps do app (10 dez 2026).
+  - *(IA, 10 dez 2026: o jogo e a aba estão no PR da branch `claude/project-thread-kikn1q` (`src/ui/snakegame.*`, `src/ui/snakepage.*`, o item Snake do menu); a cobra anda pelo `Page::animate()` do `FrameClock`, que vem no PR do menu lateral. Falta jogar no celular.)*
+
 - Criar classes como agent controls e agent view para o agente ver e interagir com a interface.
 
 ## interface

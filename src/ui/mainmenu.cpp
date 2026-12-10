@@ -10,6 +10,7 @@
 #include "overloaded.h"
 #include "scrollpage.h"
 #include "shell.h"
+#include "snakepage.h"
 
 namespace maestro {
 
@@ -195,6 +196,12 @@ std::vector<ListItem> MainMenu::items() {
       {"vcpkg", "Vcpkg", ItemKind::kTab, "A vcpkg GUI."},
       {"options", "Options", ItemKind::kTab,
        "The program's settings and toggles."},
+      {"snake",
+       "Snake",
+       ItemKind::kTab,
+       "",
+       {},
+       [](MainMenu& menu) { menu.snake(); }},
       {"docs",
        "Docs",
        ItemKind::kExec,
@@ -315,6 +322,11 @@ void MainMenu::docs() {
 
 std::string MainMenu::docs_label() const {
   return docs_ != nullptr && docs_->running() ? "Docs (running)" : "Docs";
+}
+
+void MainMenu::snake() {
+  // The user, 2026-12-10: "uma aba com o jogo da snakeio enquanto compila".
+  shell_.open(std::make_unique<SnakePage>(shell_));
 }
 
 void MainMenu::help() { shell_.open(std::make_unique<HelpPage>(shell_)); }

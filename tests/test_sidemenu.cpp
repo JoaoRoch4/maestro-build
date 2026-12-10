@@ -293,3 +293,31 @@ TEST_CASE("A long label wraps in the narrow menu", "[sidemenu]") {
   CHECK(custom < ScreenLayout::menu_width(44));
   CHECK(build < ScreenLayout::menu_width(44));
 }
+
+TEST_CASE("A tab's ❌ closes it; the one shown stays", "[sidemenu]") {
+  Shell shell(sized(80, 20));
+  shell.set_menu(menu_of(3));
+  shell.open(std::make_unique<TextPage>("one", "One",
+                                        std::vector<std::string>{"first"}));
+  shell.open(std::make_unique<TextPage>("two", "Two",
+                                        std::vector<std::string>{"second"}));
+  REQUIRE(shell.tabs().size() == 2);
+  CHECK(shell.active_tab()->id() == "two");
+
+  // The first ❌ is One's: a touch closes One, Two stays shown.
+  auto close = find(draw(shell), Shell::kCloseMark);
+  REQUIRE(close);
+  CHECK(shell.root()->OnEvent(
+      mouse(ftxui::Mouse::Left, close->first, close->second)));
+  shell.settle();
+  REQUIRE(shell.tabs().size() == 1);
+  CHECK(shell.active_tab()->id() == "two");
+
+  // The last one: no tab, the menu has the keys.
+  close = find(draw(shell), Shell::kCloseMark);
+  REQUIRE(close);
+  shell.root()->OnEvent(mouse(ftxui::Mouse::Left, close->first, close->second));
+  CHECK(shell.tabs().empty());
+  CHECK(shell.focus() == Window::kMenu);
+  CHECK_FALSE(find(draw(shell), Shell::kCloseMark));
+}

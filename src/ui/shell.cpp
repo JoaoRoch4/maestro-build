@@ -135,6 +135,17 @@ void Shell::close_tab() {
   active_tab_ = std::min(active_tab_, tabs_.size() - 1);
 }
 
+void Shell::close_tab(std::size_t index) {
+  if (index >= tabs_.size() || !tabs_[index]->closable()) return;
+  // Another tab than the one shown: the one shown stays shown.
+  const std::size_t shown = active_tab_;
+  active_tab_ = index;
+  close_tab();
+  if (shown != index && !tabs_.empty()) {
+    active_tab_ = shown > index ? shown - 1 : shown;
+  }
+}
+
 void Shell::pop_menu() {
   // The main menu stays.
   if (menus_.size() <= 1) return;
@@ -408,6 +419,12 @@ bool Shell::on_mouse(ftxui::Event event) {
     apply(ToggleMenu{});
     return true;
   }
+  // A tab's ❌ before its title: the two never overlap, but the ❌ wins.
+  for (std::size_t i = 0; pressed && i < close_boxes_.size(); ++i) {
+    if (!close_boxes_[i].Contain(mouse.x, mouse.y)) continue;
+    close_tab(i);
+    return true;
+  }
   for (std::size_t i = 0; pressed && i < title_boxes_.size(); ++i) {
     if (!title_boxes_[i].Contain(mouse.x, mouse.y)) continue;
     active_tab_ = i;
@@ -441,6 +458,9 @@ ftxui::Element Shell::tab_bar() {
   // The boxes are filled as the frame is drawn (reflect): sized first, so
   // none moves while it draws.
   title_boxes_.assign(tabs_.size(), ftxui::Box{});
+  // Empty boxes (min above max) for the tabs without a ❌: no touch lands.
+  close_boxes_.assign(tabs_.size(),
+                      ftxui::Box{.x_min = 1, .x_max = 0, .y_min = 1, .y_max = 0});
 
   ftxui::Elements cells;
   for (std::size_t i = 0; i < tabs_.size(); ++i) {
@@ -448,6 +468,13 @@ ftxui::Element Shell::tab_bar() {
     const bool keyed = !menu_focused();
     cells.push_back(ScreenLook::tab(tabs_[i]->title(), active, keyed) |
                     ftxui::reflect(title_boxes_[i]));
+    // The ❌ right after the title, on each tab that may close (the user,
+    // 2026-12-10: "Coloca um ❌ ... do lado das abas para fechar").
+    if (tabs_[i]->closable()) {
+      cells.push_back(ftxui::text(std::string(kCloseMark)) |
+                      ftxui::reflect(close_boxes_[i]));
+      cells.push_back(ftxui::text(" "));
+    }
   }
   if (cells.empty()) {
     cells.push_back(ftxui::text(" no tab open ") | ScreenLook::hint());

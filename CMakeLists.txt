@@ -174,7 +174,9 @@ add_library(
   src/ui/screenlayout.cpp
   src/ui/screenlook.cpp
   src/ui/scrollpage.cpp
-  src/ui/shell.cpp)
+  src/ui/shell.cpp
+  src/ui/snakegame.cpp
+  src/ui/snakepage.cpp)
 target_link_libraries(maestro_ui PUBLIC maestro_core ftxui::screen ftxui::dom
   ftxui::component)
 target_precompile_headers(maestro_ui REUSE_FROM maestro_core)
@@ -226,6 +228,7 @@ if(MAESTRO_TESTS)
     tests/test_menu.cpp
     tests/test_messageline.cpp
     tests/test_screenlook.cpp
+    tests/test_snake.cpp
     tests/test_onlineclock.cpp
     tests/test_options.cpp
     tests/test_project.cpp

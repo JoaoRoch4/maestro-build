@@ -75,6 +75,7 @@ class MainMenu : public ListPage {
   void custom_build();
   void exec();
   void docs();
+  void snake();
   void help();
   void about();
   // Docs's label now: "Docs (running)" while the host serves.

@@ -75,6 +75,15 @@ class Page : public MaestroBase {
    */
   virtual std::vector<Control> controls() { return {}; }
 
+  /**
+   * A frame of the app's clock, on the UI thread, before the frame is
+   * drawn: true while the page still wants frames (it animates).
+   */
+  virtual bool animate(std::chrono::steady_clock::time_point now) {
+    static_cast<void>(now);
+    return false;
+  }
+
  protected:
   /** The page's component: called once. */
   virtual ftxui::Component make() = 0;

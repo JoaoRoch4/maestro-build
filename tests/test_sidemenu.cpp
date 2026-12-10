@@ -24,16 +24,25 @@ using maestro::Window;
 
 namespace {
 
-// A terminal of this size, no build running.
-ShellHooks sized(int columns, int rows) {
+// The tests' clock: it moves only when a test moves it.
+using Clock = std::shared_ptr<std::chrono::steady_clock::time_point>;
+
+// A terminal of this size on clock (a still one by default), no build
+// running.
+ShellHooks sized(int columns, int rows,
+                 Clock clock = std::make_shared<
+                     std::chrono::steady_clock::time_point>()) {
   return {
       .size = [columns, rows] {
         return ftxui::Dimensions{.dimx = columns, .dimy = rows};
       },
-      .now = [] { return std::chrono::steady_clock::time_point{}; },
+      .now = [clock] { return *clock; },
       .build_running = [] { return false; },
   };
 }
+
+// Past the menu's slide.
+void slide(const Clock& clock) { *clock += Shell::kMenuSlide; }
 
 // A menu of count items, "Item 1" to "Item <count>".
 std::unique_ptr<SubMenu> menu_of(int count) {
@@ -138,7 +147,8 @@ TEST_CASE("Lying, the menu window is a quarter wide", "[sidemenu]") {
 }
 
 TEST_CASE("◀ closes the menu and ▶ opens it again", "[sidemenu]") {
-  Shell shell(sized(44, 20));
+  auto clock = std::make_shared<std::chrono::steady_clock::time_point>();
+  Shell shell(sized(44, 20, clock));
   shell.set_menu(menu_of(3));
   shell.open(std::make_unique<TextPage>("about", "About",
                                         std::vector<std::string>{"hello"}));
@@ -151,6 +161,7 @@ TEST_CASE("◀ closes the menu and ▶ opens it again", "[sidemenu]") {
       mouse(ftxui::Mouse::Left, close->first, close->second)));
   CHECK_FALSE(shell.menu_open());
   CHECK(shell.focus() == Window::kTabs);
+  slide(clock);
   ftxui::Screen closed = draw(shell);
   CHECK(column_of(closed, "Item 1") == -1);
   // The tab takes the whole width.
@@ -163,7 +174,45 @@ TEST_CASE("◀ closes the menu and ▶ opens it again", "[sidemenu]") {
       mouse(ftxui::Mouse::Left, open->first, open->second)));
   CHECK(shell.menu_open());
   CHECK(shell.focus() == Window::kMenu);
+  slide(clock);
   CHECK(column_of(draw(shell), "Item 1") >= 0);
+}
+
+TEST_CASE("The menu slides shut and open, the clock ticking meanwhile",
+          "[sidemenu]") {
+  auto clock = std::make_shared<std::chrono::steady_clock::time_point>();
+  Shell shell(sized(80, 20, clock));
+  shell.set_menu(menu_of(3));
+  const auto start = *clock;
+  CHECK(shell.menu_width(start) == 20);
+  CHECK_FALSE(shell.clock().wanted());
+
+  shell.apply(ToggleMenu{});
+  // Frames while it slides: the width goes down, never up.
+  CHECK(shell.clock().wanted());
+  int last = 20;
+  for (auto at = start; at <= start + Shell::kMenuSlide;
+       at += std::chrono::milliseconds(16)) {
+    const int width = shell.menu_width(at);
+    CHECK(width <= last);
+    last = width;
+  }
+  CHECK(shell.menu_width(start + Shell::kMenuSlide / 2) < 20);
+  CHECK(shell.menu_width(start + Shell::kMenuSlide / 2) > 0);
+  slide(clock);
+  CHECK(shell.menu_width(*clock) == 0);
+  // At rest, the next frame stops the clock.
+  draw(shell);
+  CHECK_FALSE(shell.clock().wanted());
+
+  // Reopened half-way back: it leaves from where it is.
+  shell.apply(ToggleMenu{});
+  const auto mid = *clock + Shell::kMenuSlide / 2;
+  const int half = shell.menu_width(mid);
+  CHECK(half > 0);
+  *clock = mid;
+  shell.apply(ToggleMenu{});
+  CHECK(shell.menu_width(mid) == half);
 }
 
 TEST_CASE("C-x m toggles the menu; ← and Esc bring it back", "[sidemenu]") {

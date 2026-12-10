@@ -166,6 +166,7 @@ add_library(
   src/ui/buildconfig.cpp
   src/ui/buildpage.cpp
   src/ui/custombuild.cpp
+  src/ui/frameclock.cpp
   src/ui/keys.cpp
   src/ui/listpage.cpp
   src/ui/mainmenu.cpp
@@ -219,6 +220,7 @@ if(MAESTRO_TESTS)
     tests/test_buildlayout.cpp
     tests/test_buildpage.cpp
     tests/test_buildview.cpp
+    tests/test_frameclock.cpp
     tests/test_kotlindaemons.cpp
     tests/test_libraries.cpp
     tests/test_linecolor.cpp

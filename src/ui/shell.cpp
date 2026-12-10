@@ -71,7 +71,12 @@ ShellHooks ShellHooks::terminal() {
 }
 
 Shell::Shell(ShellHooks hooks)
-    : hooks_(std::move(hooks)), view_(std::make_shared<View>(*this)) {}
+    : hooks_(std::move(hooks)),
+      view_(std::make_shared<View>(*this)),
+      // A frame: an event through the loop, which draws it.
+      clock_([this] {
+        return wake([] {});
+      }) {}
 
 Shell::~Shell() {
   // The pages go before the view: their components leave it first.
@@ -166,7 +171,7 @@ void Shell::apply(const ShellCommand& command) {
                      return;
                    }
                    // Closed, it leaves the keys to the tabs.
-                   menu_open_ = false;
+                   set_menu_open(false);
                    focus_ = Window::kTabs;
                  },
                  [this](const FocusMenu&) { open_menu(); },
@@ -191,8 +196,30 @@ void Shell::back() {
 }
 
 void Shell::open_menu() {
-  menu_open_ = true;
+  set_menu_open(true);
   focus_ = Window::kMenu;
+}
+
+void Shell::set_menu_open(bool open) {
+  if (menu_open_ == open) return;
+  menu_open_ = open;
+  menu_slide_.start(open ? 1.0 : 0.0, kMenuSlide, now());
+  // The first frame of the slide; the clock draws the rest.
+  clock_.want(true);
+}
+
+int Shell::menu_width(std::chrono::steady_clock::time_point now) const {
+  const double full = ScreenLayout::menu_width(size().dimx);
+  return static_cast<int>(std::lround(full * menu_slide_.value(now)));
+}
+
+bool Shell::animate(std::chrono::steady_clock::time_point now) {
+  // Every page asked, none skipped (no short-circuit).
+  bool frames = menu_slide_.running(now);
+  if (!menus_.empty()) frames = menu().animate(now) || frames;
+  if (Page* tab = active_tab()) frames = tab->animate(now) || frames;
+  clock_.want(frames);
+  return frames;
 }
 
 void Shell::ask_exit() {
@@ -306,7 +333,12 @@ bool Shell::wake(std::function<void()> task) {
 // The View's.
 
 ftxui::Element Shell::render() {
+  const std::chrono::steady_clock::time_point at = now();
+  animate(at);
   const ScreenLayout& shape = layout();
+  // Too narrow for a column yet (sliding), the menu window is left out.
+  const int menu_columns = menu_width(at);
+  const bool menu_shown = menu_columns >= 2;
   Page* tab = active_tab();
   ShellFrame frame{
       .menu = menus_.empty() ? ftxui::text("") : menu().component()->Render(),
@@ -319,8 +351,8 @@ ftxui::Element Shell::render() {
                        ftxui::dim | ftxui::center,
       .status = status_line(shape),
       .menu_focused = menu_focused(),
-      .menu_open = menu_open_,
-      .menu_width = ScreenLayout::menu_width(size().dimx),
+      .menu_open = menu_shown,
+      .menu_width = menu_columns,
   };
   ftxui::Element screen = shape.compose(std::move(frame));
   if (Modal* top = modal()) {

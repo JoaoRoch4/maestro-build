@@ -240,6 +240,8 @@ The terminal: the FTXUI menu and its model without a terminal (MenuModel), the T
 - `src/ui/custombuild.cpp`
 - `src/ui/custombuild.h`
 - `src/ui/docscontrol.h`
+- `src/ui/frameclock.cpp`
+- `src/ui/frameclock.h`
 - `src/ui/keys.cpp`
 - `src/ui/keys.h`
 - `src/ui/linecolor.cpp`
@@ -293,6 +295,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_buildlayout.cpp`
 - `tests/test_buildpage.cpp`
 - `tests/test_buildview.cpp`
+- `tests/test_frameclock.cpp`
 - `tests/test_kotlindaemons.cpp`
 - `tests/test_libraries.cpp`
 - `tests/test_linecolor.cpp`

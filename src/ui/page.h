@@ -75,6 +75,18 @@ class Page : public MaestroBase {
    */
   virtual std::vector<Control> controls() { return {}; }
 
+  /**
+   * One frame of an animation, at now (the Shell's clock), on the UI thread,
+   * before the frame is drawn; the Shell calls it on the active tab and on
+   * the menu at every frame. Whether the page still wants frames: while
+   * any page or the Shell says yes, the FrameClock draws 60 a second
+   * (frameclock.h); none by default.
+   */
+  virtual bool animate(std::chrono::steady_clock::time_point now) {
+    static_cast<void>(now);
+    return false;
+  }
+
  protected:
   /** The page's component: called once. */
   virtual ftxui::Component make() = 0;

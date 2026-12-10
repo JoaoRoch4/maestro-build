@@ -18,6 +18,7 @@
 #include <PCH.h>
 
 #include "attributes.h"
+#include "frameclock.h"
 #include "listpage.h"
 #include "maestrobase.h"
 #include "menu_model.h"
@@ -121,6 +122,13 @@ class Shell : public MaestroBase {
   [[nodiscard]] Window focus() const;
   /** Whether the menu window is shown (ToggleMenu closes and opens it). */
   [[nodiscard]] bool menu_open() const { return menu_open_; }
+  /** The menu window's width at now, in columns, as it slides. */
+  [[nodiscard]] int menu_width(std::chrono::steady_clock::time_point now) const;
+  /** The interface's 60 frames a second (frameclock.h). */
+  [[nodiscard]] const FrameClock& clock() const { return clock_; }
+
+  /** How long the menu window takes to slide open or shut. */
+  static constexpr std::chrono::milliseconds kMenuSlide{180};
   /** The page with the keys: the top modal, the active tab or the menu. */
   Page* focused_page();
   /** The menu window's page: the top submenu, else the main menu. */
@@ -178,6 +186,8 @@ class Shell : public MaestroBase {
   void bury(ftxui::Component component, std::unique_ptr<Page> page);
   [[nodiscard]] bool menu_focused() const;
   void open_menu();
+  void set_menu_open(bool open);
+  bool animate(std::chrono::steady_clock::time_point now);
   ftxui::Element tab_bar();
   ftxui::Element menu_toggle();
   ftxui::Element status_line(const ScreenLayout& layout) const;
@@ -192,6 +202,9 @@ class Shell : public MaestroBase {
   std::size_t active_tab_ = 0;
   Window focus_ = Window::kMenu;
   bool menu_open_ = true;
+  // The menu window's share of its width: 1 open, 0 shut, between them as
+  // it slides.
+  Tween menu_slide_{1.0};
   bool chord_ = false;
   bool done_ = false;
   std::optional<MenuAction> outcome_;
@@ -201,6 +214,8 @@ class Shell : public MaestroBase {
   ftxui::Box toggle_box_;
   Mutex app_mutex_;
   ftxui::App* app_ MAESTRO_GUARDED_BY(app_mutex_) = nullptr;
+  // Last: its thread stops before what its tick uses goes.
+  FrameClock clock_;
 };
 
 }  // namespace maestro

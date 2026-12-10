@@ -426,11 +426,24 @@ ftxui::Element Shell::status_line(const ScreenLayout& layout) const {
     return ftxui::text("C-x-  o other window · k close tab · ←→ tabs") |
            ftxui::bold;
   }
-  return ftxui::text(layout.menu_is_tab()
-                         ? "Esc back · C-c exit · C-x o/k/←→"
-                         : "Esc back · Ctrl+C exit · C-x o other window · "
-                           "C-x k close tab · C-x ←→ tabs") |
-         ftxui::dim;
+  const int width = layout.menu_is_tab() ? 0 : size().dimx;
+  return ftxui::text(std::string(keys_hint(width))) | ftxui::dim;
+}
+
+std::string_view Shell::keys_hint(int width) {
+  // From the whole words to the short ones, the first that fits: in the
+  // phone's split window the long one ran off the screen (2026-12-10).
+  static constexpr auto kKeyHints = std::to_array<std::string_view>({
+      "Esc back · Ctrl+C exit · C-x o other window · C-x k close tab · "
+      "C-x ←→ tabs",
+      "Esc back · C-c exit · C-x o/k/←→",
+  });
+  const auto fits =
+      std::ranges::find_if(kKeyHints, [width](std::string_view hint) {
+        return static_cast<int>(ftxui::string_width(std::string(hint))) <=
+               width;
+      });
+  return fits != kKeyHints.end() ? *fits : kKeyHints.back();
 }
 
 }  // namespace maestro

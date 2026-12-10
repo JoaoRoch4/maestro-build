@@ -4,12 +4,15 @@
 
 #include <PCH.h>
 
+#include "mainmenu.h"
+#include "shell.h"
+#include "welcomepage.h"
+
 namespace maestro {
 
 namespace {
 
 using ftxui::Component;
-using ftxui::Element;
 
 }  // namespace
 
@@ -43,79 +46,22 @@ Component menu_entry_row(MenuModel& model, std::size_t index,
 
 std::optional<MenuAction> run_menu(
     MenuModel& model, const std::function<void(ftxui::App*)>& attach) {
+  // The window the build has (the user, 2026-12-10: "faz ele abrir com a
+  // janela normal mesmo, com a barra lateral"): the main menu on the left,
+  // a welcome tab beside it.
+  Shell shell(ShellHooks::terminal());
+  shell.set_menu(std::make_unique<MainMenu>(shell, model));
+  shell.open(std::make_unique<WelcomePage>());
+  // The keys start in the menu, where Build is.
+  shell.apply(FocusMenu{});
+
   auto app = ftxui::App::Fullscreen();
-  // Ctrl+C answers nothing instead of ending maestro (FTXUI raises a
-  // signal for it by default, and this runs on TerminalUi's input thread).
+  // Ctrl+C is the Shell's (Exit's modal), not the end of maestro (FTXUI
+  // raises a signal for it by default, and this runs on TerminalUi's input
+  // thread).
   app.ForceHandleCtrlC(false);
-  std::optional<MenuAction> chosen;
-  auto choose = [&app, &chosen](MenuAction action) {
-    chosen = action;
-    app.Exit();
-  };
-
-  const std::size_t count = model.entries().size();
-  auto shown = std::make_shared<bool[]>(count);
-  ftxui::Components rows;
-  for (std::size_t i = 0; i < count; ++i) {
-    rows.push_back(menu_entry_row(model, i, shown));
-  }
-  Component entries = ftxui::Container::Vertical(rows);
-
-  auto button = [](const char* label, std::function<void()> on_click) {
-    return ftxui::Button(label, std::move(on_click),
-                         ftxui::ButtonOption::Ascii());
-  };
-  // Build runs only options that can: otherwise it stays, dim, and the
-  // problem shows above it.
-  Component build = button("Build", [&model, &choose] {
-    if (!model.problem()) choose(MenuAction::kBuild);
-  });
-  Component buttons = ftxui::Container::Horizontal({
-      ftxui::Renderer(build,
-                      [&model, build] {
-                        Element element = build->Render();
-                        return model.problem() ? element | ftxui::dim : element;
-                      }),
-      button("Tail", [&choose] { choose(MenuAction::kTail); }),
-      button("Stop", [&choose] { choose(MenuAction::kStop); }),
-      button("Usage", [&choose] { choose(MenuAction::kUsage); }),
-      button("Quit", [&choose] { choose(MenuAction::kQuit); }),
-  });
-
-  Component root = ftxui::Container::Vertical({entries, buttons});
-  Component view = ftxui::Renderer(root, [&model, entries, buttons] {
-    auto problem = model.problem();
-    Element status =
-        problem ? ftxui::paragraph(*problem) | ftxui::color(ftxui::Color::Red)
-                : ftxui::text("ready") | ftxui::color(ftxui::Color::Green);
-    return ftxui::vbox({
-               ftxui::text("maestro: OwlView's build") | ftxui::bold |
-                   ftxui::center,
-               ftxui::separator(),
-               entries->Render() | ftxui::vscroll_indicator | ftxui::frame |
-                   ftxui::flex,
-               ftxui::separator(),
-               ftxui::paragraph(model.command_line()) | ftxui::bold,
-               status,
-               ftxui::separator(),
-               buttons->Render() | ftxui::center,
-           }) |
-           ftxui::border;
-  });
-  view |= ftxui::CatchEvent([&app, &choose](const ftxui::Event& event) {
-    if (event == ftxui::Event::Escape) {
-      choose(MenuAction::kQuit);
-      return true;
-    }
-    if (event == ftxui::Event::CtrlC) {
-      app.Exit();
-      return true;
-    }
-    return false;
-  });
-
   if (attach) attach(&app);
-  app.Loop(view);
+  std::optional<MenuAction> chosen = shell.run(app);
   if (attach) attach(nullptr);
   return chosen;
 }

@@ -13,8 +13,9 @@
 namespace maestro {
 
 /**
- * Shows the menu, full screen, until a button: the action chosen (its
- * arguments: MenuModel::args_for()), or nullopt for Ctrl+C. attach, when
+ * Shows the window, full screen (the main menu on the left, the welcome tab
+ * beside it), until an item: the action chosen (its
+ * arguments: MenuModel::args_for()), or nullopt when the loop ends without one. attach, when
  * given, gets the FTXUI app as its loop starts and nullptr as it ends, so
  * another thread can end it (TerminalUi, whose input thread runs this:
  * Ui::menu()).

@@ -275,6 +275,8 @@ The terminal: the FTXUI menu and its model without a terminal (MenuModel), the T
 - `src/ui/snakepage.h`
 - `src/ui/ui.cpp`
 - `src/ui/ui.h`
+- `src/ui/welcomepage.cpp`
+- `src/ui/welcomepage.h`
 
 ## tests/
 Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (GoogleTest + gmock, gtest_*.cpp, what runs programs against a fake Runner).
@@ -315,6 +317,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_sidemenu.cpp`
 - `tests/test_snake.cpp`
 - `tests/test_ui.cpp`
+- `tests/test_welcomepage.cpp`
 
 ## triplets/
 vcpkg's arm64-termux triplet and its toolchain (byte for byte the phone's ~/vcpkg-triplets and OwlView's triplets/).

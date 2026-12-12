@@ -112,6 +112,35 @@ TEST_F(McpTest, ToolsListIsJsonWithEveryTool) {
   }
 }
 
+// MCP's stdio transport is one JSON-RPC message per line: a newline inside
+// a reply cuts it there, and the client drops what it can't parse (a
+// tools/list spread over lines loaded no tool, 2026-12-12).
+TEST_F(McpTest, ServeWritesEachReplyOnOneLine) {
+  std::istringstream in(
+      R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})"
+      "\n"
+      R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
+      "\n"
+      R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})"
+      "\n"
+      R"({"jsonrpc":"2.0","id":3,"method":"tools/call",)"
+      R"("params":{"name":"usage"}})"
+      "\n");
+  std::string out;
+  EXPECT_EQ(server().serve(in, [&out](std::string_view text) { out += text; }),
+            0);
+  std::istringstream lines(out);
+  std::vector<std::string> replies;
+  for (std::string line; std::getline(lines, line);) replies.push_back(line);
+  ASSERT_EQ(replies.size(), 3U) << out;
+  for (std::size_t i = 0; i < replies.size(); ++i) {
+    auto parsed = rfl::json::read<rfl::Generic>(replies[i]);
+    EXPECT_TRUE(static_cast<bool>(parsed)) << replies[i];
+    EXPECT_THAT(replies[i], HasSubstr(std::format(R"("id":{})", i + 1)));
+  }
+  EXPECT_THAT(replies[1], HasSubstr(R"("name":"usage")"));
+}
+
 TEST_F(McpTest, BuildRunsMaestroInTheBackground) {
   EXPECT_CALL(runner_,
               capture(ElementsAre("/bin/maestro", "B", "-x", "-D", "-B")))

@@ -22,7 +22,7 @@
     },
     "maestro": {
       "type": "stdio",
-      "command": "maestro",
+      "command": "/data/data/com.termux/files/home/.local/bin/maestro",
       "args": [
         "mcp"
       ]

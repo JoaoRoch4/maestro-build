@@ -35,18 +35,21 @@ constexpr std::string_view kInstructions =
     "up). Never uninstall the app, sign with the debug key, or push: those "
     "are the user's calls.";
 
-// The tools and their input schemas, as MCP's tools/list wants them.
-constexpr std::string_view kTools = R"([
-{"name":"status","description":"The project maestro builds, its last build's words, the newest run log and whether its worker still runs.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}},
-{"name":"build","description":"A build in the background (maestro B <args> -B): the build's options as you'd type them, e.g. [\"-x\"], [\"-D\"], [\"-xC\"], [\"-A\"], [\"-g\"]. maestro checks them; it returns once the worker runs.","inputSchema":{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}}},"required":["args"]}},
-{"name":"again","description":"This project's last build again (its words from .maestro.yaml), in the background like build.","inputSchema":{"type":"object","properties":{}}},
-{"name":"log","description":"The newest run's log (which=run) or the last test's (which=test) from byte offset on: its last lines and next_offset, to pass back for only what came since. maestro tail without a terminal.","inputSchema":{"type":"object","properties":{"offset":{"type":"integer","minimum":0},"lines":{"type":"integer","minimum":1,"maximum":400},"which":{"type":"string","enum":["run","test"]}}},"annotations":{"readOnlyHint":true}},
-{"name":"stop","description":"Stops the newest run (maestro stop); its worker undoes the boost.","inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":true}},
-{"name":"unfreeze","description":"Undoes a dead run's boost (maestro unfreeze).","inputSchema":{"type":"object","properties":{}}},
-{"name":"test","description":"The project's tests in the background (maestro test): GitHub's Tests run by default, here with local=true (only: ctest's -R regex). Follow with log which=test.","inputSchema":{"type":"object","properties":{"local":{"type":"boolean"},"only":{"type":"string"}}}},
-{"name":"project","description":"The project maestro builds; with folder, the one it builds from now on (maestro change proj -C <folder>).","inputSchema":{"type":"object","properties":{"folder":{"type":"string"}}}},
-{"name":"usage","description":"maestro's commands, the build's options and examples, from the program itself.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}}
-])";
+// The tools and their input schemas, as MCP's tools/list wants them, on one
+// line: the stdio transport ends a message at its newline (the raw string
+// over ten lines cut the reply, and no tool loaded, 2026-12-12).
+constexpr std::string_view kTools =
+    "["
+    R"({"name":"status","description":"The project maestro builds, its last build's words, the newest run log and whether its worker still runs.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}},)"
+    R"({"name":"build","description":"A build in the background (maestro B <args> -B): the build's options as you'd type them, e.g. [\"-x\"], [\"-D\"], [\"-xC\"], [\"-A\"], [\"-g\"]. maestro checks them; it returns once the worker runs.","inputSchema":{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}}},"required":["args"]}},)"
+    R"({"name":"again","description":"This project's last build again (its words from .maestro.yaml), in the background like build.","inputSchema":{"type":"object","properties":{}}},)"
+    R"({"name":"log","description":"The newest run's log (which=run) or the last test's (which=test) from byte offset on: its last lines and next_offset, to pass back for only what came since. maestro tail without a terminal.","inputSchema":{"type":"object","properties":{"offset":{"type":"integer","minimum":0},"lines":{"type":"integer","minimum":1,"maximum":400},"which":{"type":"string","enum":["run","test"]}}},"annotations":{"readOnlyHint":true}},)"
+    R"({"name":"stop","description":"Stops the newest run (maestro stop); its worker undoes the boost.","inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":true}},)"
+    R"({"name":"unfreeze","description":"Undoes a dead run's boost (maestro unfreeze).","inputSchema":{"type":"object","properties":{}}},)"
+    R"({"name":"test","description":"The project's tests in the background (maestro test): GitHub's Tests run by default, here with local=true (only: ctest's -R regex). Follow with log which=test.","inputSchema":{"type":"object","properties":{"local":{"type":"boolean"},"only":{"type":"string"}}}},)"
+    R"({"name":"project","description":"The project maestro builds; with folder, the one it builds from now on (maestro change proj -C <folder>).","inputSchema":{"type":"object","properties":{"folder":{"type":"string"}}}},)"
+    R"({"name":"usage","description":"maestro's commands, the build's options and examples, from the program itself.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}})"
+    "]";
 
 // A JSON-RPC message; the jsonrpc member and anything else are ignored.
 struct Request {

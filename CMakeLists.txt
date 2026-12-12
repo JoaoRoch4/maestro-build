@@ -33,7 +33,7 @@ find_path(MAESTRO_TERMCOLOR_INCLUDE termcolor/termcolor.hpp REQUIRED)
 # now owl::term::print in owl-stl (the user: "coloca em owl::term::ui e
 # term::print", "e ::print::color", "os outros só vão usar os templates"),
 # through the overlay port ports/owl with its feature term.
-find_package(owl 0.5 CONFIG REQUIRED)
+find_package(owl 0.6 CONFIG REQUIRED)
 find_package(utf8cpp CONFIG REQUIRED)
 # Animation in the terminal (the user, 2026-12-01): the steps' progress bars
 # and spinners.

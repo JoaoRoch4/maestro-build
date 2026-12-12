@@ -18,4 +18,16 @@ void TermLook::end(std::ostream& out) {
   owl::term::print::TermLook<BuildPalette>::end(out);
 }
 
+void TermLook::lead(std::ostream& out, LineColor::Kind kind,
+                    std::int64_t seconds, std::size_t n) {
+  owl::term::print::TermLook<BuildPalette>::lead(
+      out, {.kind = kind, .seconds = seconds}, n);
+}
+
+void TermLook::trail(std::ostream& out, LineColor::Kind kind,
+                     std::int64_t seconds, std::size_t n) {
+  owl::term::print::TermLook<BuildPalette>::trail(
+      out, {.kind = kind, .seconds = seconds}, n);
+}
+
 }  // namespace maestro

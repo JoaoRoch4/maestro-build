@@ -364,11 +364,18 @@ ftxui::Element Shell::render() {
       .menu_open = menu_shown,
       .menu_width = menu_columns,
   };
-  ftxui::Element screen = shape.compose(std::move(frame));
+  // The theme's background under every cell (the user, 2026-12-12:
+  // "desenha o fundo tbm por deixar o do termux buga", "tipo o do
+  // powershell 7"): a part with a color of its own keeps it over this.
+  const ftxui::Decorator back =
+      ftxui::bgcolor(ScreenLook::color(ScreenLook::kBack));
+  ftxui::Element screen = shape.compose(std::move(frame)) | back;
   if (Modal* top = modal()) {
+    // clear_under empties the cells under the modal, the background then
+    // goes back on them.
     screen = ftxui::dbox({
         std::move(screen),
-        top->component()->Render() | ftxui::clear_under | ftxui::center,
+        top->component()->Render() | back | ftxui::clear_under | ftxui::center,
     });
   }
   return screen;

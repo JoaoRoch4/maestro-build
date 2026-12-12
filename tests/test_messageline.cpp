@@ -48,6 +48,17 @@ std::string escape(Paint paint) {
   return out.str();
 }
 
+// The theme's background, PowerShell's console blue (#012456).
+constexpr Paint kBack = maestro::kPaper<0x01, 0x24, 0x56>;
+
+// The end of a row: n columns of background, the erase to the row's end.
+std::string band_end(Paint background, std::size_t n) {
+  std::ostringstream out;
+  out << termcolor::colorize << background << std::string(n, ' ') << "\x1b[K"
+      << termcolor::reset << '\n';
+  return out.str();
+}
+
 // NO_COLOR as the test found it, put back when this goes.
 class NoColorKept {
  public:
@@ -171,14 +182,18 @@ TEST_CASE("the terminal's look: a part goes on past the indent in its colors",
   out << termcolor::colorize;
   MessageLine<TermLook>(sample(), maestro::LineColor::Kind::kError, 0)
       .draw(out, 12);
+  // Under a minute, the theme's background and the tones for a dark one;
+  // the error's weight as before.
   std::ostringstream want;
-  want << termcolor::colorize << termcolor::magenta << "#1" << termcolor::reset
-       << " " << termcolor::reset << termcolor::bold << termcolor::red
+  want << termcolor::colorize << kBack << maestro::kInk<215, 215, 215> << "#1"
+       << termcolor::reset << kBack << " " << termcolor::reset << kBack
+       << maestro::kInk<255, 255, 255> << termcolor::bold << termcolor::red
        << "abcdefgh" << termcolor::reset
-       << '\n'
-       // The indent takes no color; the text's come back after it.
-       << LineLayout::kIndent << termcolor::bold << termcolor::red << "ijklmno"
-       << termcolor::reset << '\n';
+       << band_end(kBack, 0)
+       // The indent in the background; the text's colors come back after it.
+       << kBack << LineLayout::kIndent << termcolor::reset << kBack
+       << maestro::kInk<255, 255, 255> << termcolor::bold << termcolor::red
+       << "ijklmno" << termcolor::reset << band_end(kBack, 0);
   CHECK(out.str().starts_with(want.str()));
 }
 
@@ -197,12 +212,11 @@ TEST_CASE("the background outside the stops", "[messageline]") {
   CHECK_FALSE(TermLook::heat(-5).has_value());
   CHECK(TermLook::heat(7 * 24 * 3600) ==
         TermLook::Rgb{.r = 255, .g = 0, .b = 0});
-  // What put() draws there: no background under the first stop, however far
-  // below it, and the last stop's red however far past it.
-  constexpr std::string_view kBackground = "\x1b[48;2;";
-  CHECK_FALSE(drawn(LinePart::kText, -5).contains(kBackground));
-  CHECK_FALSE(drawn(LinePart::kText, std::numeric_limits<std::int64_t>::min())
-                  .contains(kBackground));
+  // What put() draws there: the theme's background under the first stop,
+  // however far below it, and the last stop's red however far past it.
+  CHECK(drawn(LinePart::kText, -5).starts_with(escape(kBack)));
+  CHECK(drawn(LinePart::kText, std::numeric_limits<std::int64_t>::min())
+            .starts_with(escape(kBack)));
   CHECK(drawn(LinePart::kText, std::numeric_limits<std::int64_t>::max())
             .starts_with(escape(termcolor::on_color<255, 0, 0, char>)));
 }
@@ -211,11 +225,57 @@ TEST_CASE("a part without tones", "[messageline]") {
   std::ostringstream out;
   termcolor::colorize(out);
   TermLook::put(out, LinePart::kSpace, maestro::LineColor::Kind::kPlain, 0);
-  CHECK(out.str().empty());
+  // The theme's background alone.
+  CHECK(out.str() == escape(kBack));
   // On a shade, the background alone: at 120 s, four steps of 15 s past
   // the minute, halfway from the green to the amber.
   CHECK(drawn(LinePart::kSpace, 120) ==
         escape(termcolor::on_color<136, 126, 51, char>));
+}
+
+// The theme's background (the user, 2026-12-12: "desenha o fundo tbm por
+// deixar o do termux buga", "tipo o do powershell 7"): each row a band the
+// terminal's width, its last column painted by the erase.
+TEST_CASE("the background: a band the terminal's width", "[messageline]") {
+  const LinePieces abc{{.part = LinePart::kText, .text = "abc"}};
+  const auto draw = [&abc](std::size_t columns) {
+    std::ostringstream out;
+    out << termcolor::colorize;
+    MessageLine<TermLook>(abc, maestro::LineColor::Kind::kPlain, 0)
+        .draw(out, columns);
+    return out.str();
+  };
+  std::ostringstream want;
+  want << termcolor::colorize << kBack << maestro::kInk<255, 255, 255> << "abc"
+       << termcolor::reset << band_end(kBack, 8);
+  CHECK(draw(12) == want.str());
+  // Narrower than the indent: no row pads a negative count, each still ends
+  // in the erase.
+  for (const std::size_t columns : {3U, 1U}) {
+    const std::string drawn_rows = draw(columns);
+    CHECK(drawn_rows.size() < 400);
+    std::size_t rows = 0;
+    for (std::size_t at = drawn_rows.find('\n'); at != std::string::npos;
+         at = drawn_rows.find('\n', at + 1)) {
+      ++rows;
+      std::ostringstream end;
+      end << termcolor::colorize << "\x1b[K" << termcolor::reset;
+      CHECK(drawn_rows.substr(0, at).ends_with(end.str()));
+    }
+    CHECK(rows == LineLayout::rows("abc", columns));
+  }
+  // Without a look, no trailing space.
+  std::ostringstream plain;
+  MessageLine<PlainLook>(abc, maestro::LineColor::Kind::kPlain, 0)
+      .draw(plain, 12);
+  CHECK(plain.str() == "abc\n");
+  // On a shade the band is the shade's: at 60 s, the green.
+  std::ostringstream shaded;
+  shaded << termcolor::colorize;
+  MessageLine<TermLook>(abc, maestro::LineColor::Kind::kPlain, 60)
+      .draw(shaded, 12);
+  CHECK(shaded.str().ends_with(
+      band_end(termcolor::on_color<58, 102, 72, char>, 8)));
 }
 
 // colors_wanted() asks isatty() too: off a terminal (ctest's pipe) it is false

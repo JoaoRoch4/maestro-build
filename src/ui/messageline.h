@@ -85,14 +85,18 @@ struct BuildPalette : Palette {
 /**
  * What a look gives MessageLine: put() writes the colors of a part (of a
  * line of kind that took seconds) before its text, end() takes them away
- * after it.
+ * after it; lead() writes a row's indent and trail() the columns after its
+ * pieces, n of them, in the line's background.
  */
 template <class Look>
-concept LineLook = requires(std::ostream& out, LinePart part,
-                            LineColor::Kind kind, std::int64_t seconds) {
-  Look::put(out, part, kind, seconds);
-  Look::end(out);
-};
+concept LineLook =
+    requires(std::ostream& out, LinePart part, LineColor::Kind kind,
+             std::int64_t seconds, std::size_t n) {
+      Look::put(out, part, kind, seconds);
+      Look::end(out);
+      Look::lead(out, kind, seconds, n);
+      Look::trail(out, kind, seconds, n);
+    };
 
 /** No colors: off a terminal, and the tests' screens. */
 class PlainLook : public Palette {
@@ -100,14 +104,23 @@ class PlainLook : public Palette {
   static void put(std::ostream& /*out*/, LinePart /*part*/,
                   LineColor::Kind /*kind*/, std::int64_t /*seconds*/) {}
   static void end(std::ostream& /*out*/) {}
+  /** The indent, as spaces. */
+  static void lead(std::ostream& out, LineColor::Kind /*kind*/,
+                   std::int64_t /*seconds*/, std::size_t n) {
+    out << std::string(n, ' ');
+  }
+  /** Nothing: no background to carry to the row's end. */
+  static void trail(std::ostream& /*out*/, LineColor::Kind /*kind*/,
+                    std::int64_t /*seconds*/, std::size_t /*n*/) {}
 };
 
 /**
  * The Palette's colors on a terminal, by termcolor (the user, 2026-12-01:
  * "usa o termcolor para o script ser compatível com o Windows"): owl's
- * TermLook over BuildPalette. Under a minute the named colors, which follow
- * the terminal's theme; on a shade, the background by how long the line took
- * (heat()) and 24-bit colors that read on it, in steps of kShadeStep seconds.
+ * TermLook over BuildPalette. Under a minute the theme's background (kBack),
+ * from a minute on the background by how long the line took (heat()), in
+ * steps of kShadeStep seconds, and on either the 24-bit colors that read on
+ * it. Each row is a band of that background the terminal's width.
  */
 class TermLook : public Palette {
  public:
@@ -123,6 +136,14 @@ class TermLook : public Palette {
 
   /** The colors taken away. */
   static void end(std::ostream& out);
+
+  /** n columns of the line's background: a row's indent. */
+  static void lead(std::ostream& out, LineColor::Kind kind,
+                   std::int64_t seconds, std::size_t n);
+
+  /** n columns of the line's background, then the erase to the row's end. */
+  static void trail(std::ostream& out, LineColor::Kind kind,
+                    std::int64_t seconds, std::size_t n);
 };
 
 /** A LineLook as owl's Line takes a look: the context split into its two. */
@@ -133,6 +154,14 @@ struct ContextLook {
     Look::put(out, part, context.kind, context.seconds);
   }
   static void end(std::ostream& out) { Look::end(out); }
+  static void lead(std::ostream& out, const BuildPalette::Context& context,
+                   std::size_t n) {
+    Look::lead(out, context.kind, context.seconds, n);
+  }
+  static void trail(std::ostream& out, const BuildPalette::Context& context,
+                    std::size_t n) {
+    Look::trail(out, context.kind, context.seconds, n);
+  }
 };
 
 /**

@@ -146,6 +146,31 @@ TEST_CASE("the menu: one picked bar, not another under the pointer",
   CHECK_FALSE(is_picked(other));
 }
 
+// The theme's background under the whole screen (the user, 2026-12-12:
+// "desenha o fundo tbm por deixar o do termux buga", "tipo o do
+// powershell 7"): no cell shows the terminal's own.
+TEST_CASE("the theme's background under every cell", "[mainmenu]") {
+  Shell shell(still_terminal());
+  MenuModel model(Options{}, false);
+  shell.set_menu(std::make_unique<MainMenu>(shell, model));
+  ftxui::Screen screen(80, 24);
+  ftxui::Render(screen, shell.root()->Render());
+  int bare = 0;
+  int back = 0;
+  const ftxui::Color theme = ScreenLook::color(ScreenLook::kUi.back);
+  for (int y = 0; y < screen.dimy(); ++y) {
+    for (int x = 0; x < screen.dimx(); ++x) {
+      const ftxui::Color cell = screen.PixelAt(x, y).background_color;
+      if (cell == ftxui::Color()) ++bare;
+      if (cell == theme) ++back;
+    }
+  }
+  CHECK(bare == 0);
+  // The theme's blue shows, and the bars keep their own colors over it.
+  CHECK(back > 0);
+  CHECK(back < screen.dimx() * screen.dimy());
+}
+
 TEST_CASE("the status line: each key in its color, the words in the hint's",
           "[mainmenu]") {
   ftxui::Screen screen(60, 1);

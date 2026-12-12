@@ -96,6 +96,13 @@ class Palette : public MaestroBase {
    */
   static constexpr UiTones kUi = owl::term::print::color::kVulkanicAshes;
 
+  /**
+   * The background under everything, the screens' and the lines' (the user,
+   * 2026-12-12: "desenha o fundo tbm por deixar o do termux buga", "tipo o
+   * do powershell 7"): the theme's, PowerShell's console blue.
+   */
+  static constexpr Rgb kBack = kUi.back;
+
   /** Under it, the terminal's own background: most lines take less. */
   static constexpr std::int64_t kPlainUnder = kHeatStops.front().from;
 

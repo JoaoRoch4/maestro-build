@@ -99,3 +99,33 @@ TEST_CASE("the terminal's look: a part goes on past the indent in its colors",
        << termcolor::reset << '\n';
   CHECK(out.str().starts_with(want.str()));
 }
+
+// The edges the move to owl::term::print must keep (the plan's Review
+// Focus): a terminal narrower than the indent, seconds outside the
+// gradient's stops, a part without tones, and NO_COLOR set but empty.
+
+TEST_CASE("the rows at the narrowest widths", "[messageline]") {
+  CHECK(LineLayout::rows("abc", 0) == 3);
+  CHECK(LineLayout::rows("abc", 1) == 3);
+  CHECK(LineLayout::wrap("abc", 2) == std::vector<std::string>{"a", "b", "c"});
+  CHECK(LineLayout::indent(2).empty());
+}
+
+TEST_CASE("the background outside the stops", "[messageline]") {
+  CHECK_FALSE(TermLook::heat(-5).has_value());
+  CHECK(TermLook::heat(7 * 24 * 3600) ==
+        TermLook::Rgb{.r = 255, .g = 0, .b = 0});
+}
+
+TEST_CASE("a part without tones", "[messageline]") {
+  std::ostringstream out;
+  termcolor::colorize(out);
+  TermLook::put(out, LinePart::kSpace, maestro::LineColor::Kind::kPlain, 0);
+  CHECK(out.str().empty());
+}
+
+TEST_CASE("NO_COLOR empty", "[messageline]") {
+  setenv("NO_COLOR", "", 1);
+  CHECK_FALSE(maestro::LineColor::wanted());
+  unsetenv("NO_COLOR");
+}

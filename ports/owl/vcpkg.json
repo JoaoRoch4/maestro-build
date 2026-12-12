@@ -1,6 +1,6 @@
 {
   "name": "owl",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "The owl library of the OwlView and the maestro: HDelegate, HTalk, owl::fileinfo and owl::term.",
   "homepage": "https://github.com/JoaoRoch4/owl-stl",
   "dependencies": [

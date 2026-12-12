@@ -4,6 +4,8 @@
 
 #include <PCH.h>
 
+#include "screenlook.h"
+
 namespace maestro {
 
 WelcomePage::WelcomePage(std::string project)
@@ -32,7 +34,9 @@ ftxui::Component WelcomePage::make() {
     ftxui::Element card =
         ftxui::vbox({
             ftxui::text("m a e s t r o") | ftxui::bold | ftxui::hcenter,
-            ftxui::text(project_ + "'s build") | ftxui::dim | ftxui::hcenter,
+            ftxui::text(project_ + "'s build") |
+                ftxui::color(ScreenLook::color(ScreenLook::kUi.menu_text)) |
+                ftxui::hcenter,
         }) |
         ftxui::borderRounded;
     return ftxui::vbox({

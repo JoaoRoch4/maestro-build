@@ -98,8 +98,8 @@ class Palette : public MaestroBase {
 
   /**
    * The background under everything, the screens' and the lines' (the user,
-   * 2026-12-12: "desenha o fundo tbm por deixar o do termux buga", "tipo o
-   * do powershell 7"): the theme's, PowerShell's console blue.
+   * 2026-12-12: "desenha o fundo tbm por deixar o do termux buga", then "faz
+   * um roxo escuro de fundo"): the theme's dark purple.
    */
   static constexpr Rgb kBack = kUi.back;
 

@@ -376,11 +376,11 @@ TEST_CASE("colors on a terminal: each part its own", "[buildview]") {
     want << text << termcolor::reset;
     return want.str();
   };
-  // Open, under a minute: the theme's background (PowerShell's blue; the
-  // user, 2026-12-12: "tipo o do powershell 7"), each part's color for a
+  // Open, under a minute: the theme's background (a dark purple; the user,
+  // 2026-12-12: "faz um roxo escuro de fundo"), each part's color for a
   // dark one, the error's text bold red.
   const std::string open = out.str();
-  constexpr maestro::Paint kBack = maestro::kPaper<0x01, 0x24, 0x56>;
+  constexpr maestro::Paint kBack = maestro::kPaper<0x26, 0x1b, 0x3a>;
   CHECK(open.contains(part({kBack, maestro::kInk<215, 215, 215>}, "#1")));
   CHECK(open.contains(part({kBack, maestro::kInk<140, 230, 255>}, "maestro:")));
   CHECK(open.contains(part(

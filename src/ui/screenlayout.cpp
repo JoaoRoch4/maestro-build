@@ -11,13 +11,16 @@ namespace maestro {
 namespace {
 
 // A window: heavy and neon with the keys, rounded and ash without. The
-// border's color only: the content keeps the terminal's own text color.
+// border's color only: the content is in the theme's text color, where a
+// part has none of its own (the user, 2026-12-12: "clareia o texto apagado
+// da tela de boas-vindas"; the window's color reached the text before).
 ftxui::Element bordered(ftxui::Element title, ftxui::Element content,
                         bool keyed) {
   const Rgb tone =
       keyed ? ScreenLook::kUi.frame_focused : ScreenLook::kUi.frame_idle;
   return ftxui::window(std::move(title),
-                       std::move(content) | ftxui::color(ftxui::Color::Default),
+                       std::move(content) | ftxui::color(ScreenLook::color(
+                                                ScreenLook::kUi.text)),
                        keyed ? ftxui::HEAVY : ftxui::ROUNDED) |
          ftxui::color(ScreenLook::color(tone));
 }

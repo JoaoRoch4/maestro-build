@@ -48,8 +48,8 @@ std::string escape(Paint paint) {
   return out.str();
 }
 
-// The theme's background, PowerShell's console blue (#012456).
-constexpr Paint kBack = maestro::kPaper<0x01, 0x24, 0x56>;
+// The theme's background, a soft dark purple (#261b3a).
+constexpr Paint kBack = maestro::kPaper<0x26, 0x1b, 0x3a>;
 
 // The end of a row: n columns of background, the erase to the row's end.
 std::string band_end(Paint background, std::size_t n) {

@@ -102,8 +102,15 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
   CHECK(check_error({"-AOx"}).starts_with("--opt-off takes --all's app off"));
   CHECK(check_error({"-Dp"}).starts_with("--preview is Termux:X11's quick"));
   CHECK(check_error({"-Xp"}).starts_with("--preview is Termux:X11's quick"));
-  CHECK(check_error({"-xDl"}).starts_with("-x, -D and -X together are a"));
-  CHECK(check_error({"-XDk"}).starts_with("-x, -D and -X together are a"));
+  CHECK(check_error({"-xDl"}).starts_with("-x, -z, -D and -X together are"));
+  CHECK(check_error({"-XDk"}).starts_with("-x, -z, -D and -X together are"));
+  // -z, OwlView's *-maxxxl (2026-12-11): not one of --all's, not the
+  // preview's quick build, and with no pc-* twin on the PC.
+  CHECK(check_error({"-Az"}).starts_with("--all makes every build"));
+  CHECK(check_error({"-AOz"}).starts_with("--opt-off takes --all's app off"));
+  CHECK(check_error({"-pz"}).starts_with("--preview is Termux:X11's quick"));
+  CHECK(check_error({"-zl", "-x"}).starts_with("-x, -z, -D and -X together"));
+  CHECK(check_error({"-z"}, true).starts_with("--maxxxl builds OwlView's"));
   CHECK(check_error({"-wb"}).starts_with("--browsers-on keeps the browsers"));
   CHECK(check_error({"-Mg"}).starts_with("--free-memory makes room"));
   CHECK(check_error({"-t"}, true).starts_with("on the PC (no Termux here)"));
@@ -131,7 +138,12 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
                                                                    {"-AO"},
                                                                    {"-Ag"},
                                                                    {"-At"},
-                                                                   {"-Ax"}}) {
+                                                                   {"-Ax"},
+                                                                   {"-z"},
+                                                                   {"-tz"},
+                                                                   {"-gz"},
+                                                                   {"-xz"},
+                                                                   {"-gzD"}}) {
     Options it = parsed(allowed);
     INFO(allowed.front());
     CHECK_FALSE(check(it, false).has_value());
@@ -169,6 +181,14 @@ TEST_CASE("the preset the options name", "[options]") {
   CHECK(target({"-gX"}) ==
         Target{"android-ci-relwithdebinfo", "build/build-cloud-relwithdebinfo",
                "GitHub Actions", true, ".reldebug", "relDbg"});
+  CHECK(target({"-z"}) ==
+        Target{"android-maxxxl", "build/build-maxxxl", "C++, QML, Gradle"});
+  CHECK(target({"-tz"}) ==
+        Target{"termux-maxxxl", "build/build-termux-maxxxl", "C++, QML"});
+  CHECK(target({"-gz"}) == Target{"android-ci-maxxxl",
+                                  "build/build-cloud-maxxxl", "GitHub Actions",
+                                  false, ".debug", "maxxxl"});
+  CHECK(target({"-gz"}, true).preset == "android-ci-maxxxl");
   CHECK(target({"-x"}, true).preset == "pc-android-max");
   CHECK(target({"-X"}, true).preset == "pc-android-relwithdebinfo");
   CHECK(target({}, true).build_dir == "build/build-no-op");
@@ -226,6 +246,11 @@ TEST_CASE("all (--all): every version, in cli.py's order", "[options]") {
   CHECK(presets({"-gxXD"}) == Names{"android-ci-max", "android-ci-debug",
                                     "android-ci-relwithdebinfo"});
   CHECK(presets({"-D"}) == Names{"android-debug"});
+  // -z queues after -x (2026-12-11).
+  CHECK(presets({"-xz"}) == Names{"android-max", "android-maxxxl"});
+  CHECK(presets({"-zD"}) == Names{"android-maxxxl", "android-debug"});
+  CHECK(presets({"-txz"}) == Names{"termux-max", "termux-maxxxl"});
+  CHECK(presets({"-gzD"}) == Names{"android-ci-maxxxl", "android-ci-debug"});
   Options options = parsed({"-At"});
   REQUIRE_FALSE(check(options, false).has_value());
   CHECK(targets_for(options, false).back().build_dir ==

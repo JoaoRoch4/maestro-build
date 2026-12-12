@@ -376,15 +376,18 @@ TEST_CASE("colors on a terminal: each part its own", "[buildview]") {
     want << text << termcolor::reset;
     return want.str();
   };
-  // Open, under a minute: the terminal's background, each part a named
-  // color, the error's text bold red.
+  // Open, under a minute: the theme's background (PowerShell's blue; the
+  // user, 2026-12-12: "tipo o do powershell 7"), each part's color for a
+  // dark one, the error's text bold red.
   const std::string open = out.str();
-  CHECK(open.contains(part({termcolor::magenta}, "#1")));
-  CHECK(open.contains(part({termcolor::cyan}, "maestro:")));
-  CHECK(open.contains(
-      part({termcolor::bold, termcolor::red}, "a.cpp:1:1: error: x")));
-  CHECK(open.contains(part({termcolor::bright_blue}, "12:00:05")));
-  CHECK(open.contains(part({termcolor::yellow}, "+0s")));
+  constexpr maestro::Paint kBack = maestro::kPaper<0x01, 0x24, 0x56>;
+  CHECK(open.contains(part({kBack, maestro::kInk<215, 215, 215>}, "#1")));
+  CHECK(open.contains(part({kBack, maestro::kInk<140, 230, 255>}, "maestro:")));
+  CHECK(open.contains(part(
+      {kBack, maestro::kInk<255, 255, 255>, termcolor::bold, termcolor::red},
+      "a.cpp:1:1: error: x")));
+  CHECK(open.contains(part({kBack, maestro::kInk<185, 210, 255>}, "12:00:05")));
+  CHECK(open.contains(part({kBack, maestro::kInk<255, 230, 120>}, "+0s")));
   // Done after five minutes: the dark wine under every part, light colors
   // on it, the error's weight.
   view.line(out, "12:05:05   5:05  next\n");

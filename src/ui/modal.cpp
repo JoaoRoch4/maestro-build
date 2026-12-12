@@ -72,8 +72,8 @@ ftxui::Component Modal::make() {
       return ScreenLook::button(list()[i].label(), state.focused, false) |
              ftxui::border |
              ftxui::color(ScreenLook::color(state.focused
-                                                ? ScreenLook::kUi.frame_focused
-                                                : ScreenLook::kUi.frame_idle));
+                                                ? ScreenLook::ui().frame_focused
+                                                : ScreenLook::ui().frame_idle));
     };
     row.push_back(ftxui::Button(option));
   }

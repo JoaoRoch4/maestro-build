@@ -35,7 +35,7 @@ ftxui::Component WelcomePage::make() {
         ftxui::vbox({
             ftxui::text("m a e s t r o") | ftxui::bold | ftxui::hcenter,
             ftxui::text(project_ + "'s build") |
-                ftxui::color(ScreenLook::color(ScreenLook::kUi.menu_text)) |
+                ftxui::color(ScreenLook::color(ScreenLook::ui().menu_text)) |
                 ftxui::hcenter,
         }) |
         ftxui::borderRounded;

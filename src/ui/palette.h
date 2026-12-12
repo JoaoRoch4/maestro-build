@@ -91,17 +91,12 @@ class Palette : public MaestroBase {
   static constexpr auto kNamedRgb = owl::term::print::color::kNamedRgb;
 
   /**
-   * The interface's tones: owl's Vulkanic Ashes theme (the Ashes greys, the
-   * Vulkan tones and the retro neon; owl/term/print/color/theme.h).
+   * The interface's tones: the theme picked now among owl's (kThemes;
+   * owl/term/print/color/theme.h), Vulkanic Ashes by default. Its back is
+   * the background under everything, the screens' and the lines' (the user,
+   * 2026-12-12: "desenha o fundo tbm por deixar o do termux buga").
    */
-  static constexpr UiTones kUi = owl::term::print::color::kVulkanicAshes;
-
-  /**
-   * The background under everything, the screens' and the lines' (the user,
-   * 2026-12-12: "desenha o fundo tbm por deixar o do termux buga", then "faz
-   * um roxo escuro de fundo"): the theme's dark purple.
-   */
-  static constexpr Rgb kBack = kUi.back;
+  static const UiTones& ui() noexcept;
 
   /** Under it, the terminal's own background: most lines take less. */
   static constexpr std::int64_t kPlainUnder = kHeatStops.front().from;
@@ -197,6 +192,16 @@ class Palette : public MaestroBase {
     return shaded ? found->shaded : found->plain;
   }
 };
+
+/**
+ * Which of owl's themes maestro draws in now: an index into kThemes (the
+ * user, 2026-12-12: "faz essa lista e possa ser possivel mudar de tema em
+ * runtime"). Any thread may ask.
+ */
+[[nodiscard]] std::size_t current_theme() noexcept;
+
+/** Draws in the theme at index from now on; one past the list is 0. */
+void choose_theme(std::size_t index) noexcept;
 
 }  // namespace maestro
 

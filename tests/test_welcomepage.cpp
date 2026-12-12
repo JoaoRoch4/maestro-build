@@ -62,7 +62,7 @@ TEST_CASE("maestro opens on the menu beside the welcome tab", "[welcome]") {
   // The welcome's words in the theme's text color, not the window border's
   // grey (the user, 2026-12-12: "clareia o texto apagado da tela de
   // boas-vindas"), and never dim.
-  const ftxui::Color text = ScreenLook::color(ScreenLook::kUi.text);
+  const ftxui::Color text = ScreenLook::color(ScreenLook::ui().text);
   int words = 0;
   for (int y = 0; y < screen.dimy(); ++y) {
     // The row's characters, one per cell, to find where the words start.

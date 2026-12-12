@@ -72,6 +72,12 @@ struct Config {
   LastBuild last;
   /** adb's port and when it connected. */
   AdbMemory adb;
+  /**
+   * The theme maestro draws in, by its id in owl's kThemes ("ubuntu");
+   * empty or unknown: the default (the user, 2026-12-12: "faz essa lista e
+   * possa ser possivel mudar de tema em runtime").
+   */
+  std::string theme;
 
   bool operator==(const Config&) const = default;
 };

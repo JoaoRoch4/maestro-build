@@ -64,7 +64,7 @@ ftxui::Elements ScreenLook::rows(const LinePieces& pieces, LineColor::Kind kind,
 }
 
 ftxui::Decorator ScreenLook::frame(bool focused) {
-  const Rgb tone = focused ? kUi.frame_focused : kUi.frame_idle;
+  const Rgb tone = focused ? ui().frame_focused : ui().frame_idle;
   return [tone, focused](ftxui::Element element) {
     return ftxui::window(ftxui::text(""), std::move(element),
                          focused ? ftxui::HEAVY : ftxui::ROUNDED) |
@@ -74,28 +74,28 @@ ftxui::Decorator ScreenLook::frame(bool focused) {
 
 ftxui::Element ScreenLook::title(std::string_view text) {
   return ftxui::text(std::string(text)) | ftxui::bold |
-         ftxui::color(color(kUi.title));
+         ftxui::color(color(ui().title));
 }
 
 ftxui::Element ScreenLook::window_title(std::string_view text, bool focused) {
   ftxui::Element shown = title(text);
-  return focused ? shown | ftxui::bgcolor(color(kUi.title_back)) : shown;
+  return focused ? shown | ftxui::bgcolor(color(ui().title_back)) : shown;
 }
 
 ftxui::Element ScreenLook::menu_item(ftxui::Element label, bool picked) {
   return std::move(label) |
-         ftxui::color(color(picked ? kUi.menu_pick : kUi.menu_text)) |
-         ftxui::bgcolor(color(picked ? kUi.menu_pick_back : kUi.menu_back)) |
+         ftxui::color(color(picked ? ui().menu_pick : ui().menu_text)) |
+         ftxui::bgcolor(color(picked ? ui().menu_pick_back : ui().menu_back)) |
          (picked ? ftxui::bold : ftxui::nothing) | ftxui::xflex;
 }
 
 ftxui::Element ScreenLook::tab(std::string_view title, bool open, bool keyed) {
   ftxui::Element cell = ftxui::text(std::format(" {} ", title));
-  if (!open) return cell | ftxui::color(color(kUi.tab_text));
+  if (!open) return cell | ftxui::color(color(ui().tab_text));
   cell |= ftxui::bold;
-  if (!keyed) return cell | ftxui::color(color(kUi.tab_open));
-  return cell | ftxui::color(color(kUi.tab_keyed)) |
-         ftxui::bgcolor(color(kUi.tab_keyed_back));
+  if (!keyed) return cell | ftxui::color(color(ui().tab_open));
+  return cell | ftxui::color(color(ui().tab_keyed)) |
+         ftxui::bgcolor(color(ui().tab_keyed_back));
 }
 
 ftxui::Element ScreenLook::keys(std::string_view line) {
@@ -112,23 +112,23 @@ ftxui::Element ScreenLook::keys(std::string_view line) {
       cells.push_back(ftxui::text(std::string(kBetween)) | hint());
     }
     cells.push_back(ftxui::text(std::string(piece.substr(0, space))) |
-                    ftxui::bold | ftxui::color(color(kUi.key)));
+                    ftxui::bold | ftxui::color(color(ui().key)));
     cells.push_back(ftxui::text(std::string(piece.substr(space))) | hint());
     at = end + kBetween.size();
   }
   return ftxui::hbox(std::move(cells));
 }
 
-ftxui::Decorator ScreenLook::rule() { return ftxui::color(color(kUi.rule)); }
+ftxui::Decorator ScreenLook::rule() { return ftxui::color(color(ui().rule)); }
 
 ftxui::Element ScreenLook::button(std::string_view label, bool focused,
                                   bool on) {
-  const Rgb back = focused ? kUi.button_focus
-                   : on    ? kUi.button_on
-                           : kUi.button_back;
-  const Rgb text = focused ? kUi.button_focus_text
-                   : on    ? kUi.button_on_text
-                           : kUi.button_text;
+  const Rgb back = focused ? ui().button_focus
+                   : on    ? ui().button_on
+                           : ui().button_back;
+  const Rgb text = focused ? ui().button_focus_text
+                   : on    ? ui().button_on_text
+                           : ui().button_text;
   ftxui::Element shown = ftxui::text(std::format(" {} ", label)) |
                          ftxui::color(color(text)) |
                          ftxui::bgcolor(color(back));
@@ -137,10 +137,10 @@ ftxui::Element ScreenLook::button(std::string_view label, bool focused,
 
 ftxui::Element ScreenLook::floor(std::string_view text) {
   return ftxui::hbox({ftxui::text(std::string(text)), ftxui::filler()}) |
-         ftxui::color(color(kUi.floor_text)) |
-         ftxui::bgcolor(color(kUi.floor_back));
+         ftxui::color(color(ui().floor_text)) |
+         ftxui::bgcolor(color(ui().floor_back));
 }
 
-ftxui::Decorator ScreenLook::hint() { return ftxui::color(color(kUi.hint)); }
+ftxui::Decorator ScreenLook::hint() { return ftxui::color(color(ui().hint)); }
 
 }  // namespace maestro

@@ -61,6 +61,7 @@ struct BuildPalette : Palette {
   struct Context {
     LineColor::Kind kind = LineColor::Kind::kPlain; /**< Its kind. */
     std::int64_t seconds = 0; /**< How long it took or has been running. */
+    std::size_t theme = 0;    /**< Its theme, an index into owl's kThemes. */
   };
 
   /** The background's gradient: the heat. */
@@ -72,6 +73,11 @@ struct BuildPalette : Palette {
   /** How long a line took. */
   static constexpr std::int64_t seconds(const Context& context) {
     return context.seconds;
+  }
+
+  /** The theme a line is drawn in. */
+  static constexpr std::size_t theme(const Context& context) {
+    return context.theme;
   }
 
   /** part's weight: the text's is its kind's; the others have none. */
@@ -117,7 +123,9 @@ class PlainLook : public Palette {
 /**
  * The Palette's colors on a terminal, by termcolor (the user, 2026-12-01:
  * "usa o termcolor para o script ser compatível com o Windows"): owl's
- * TermLook over BuildPalette. Under a minute the theme's background (kBack),
+ * TermLook over BuildPalette, in the theme picked now (current_theme()).
+ * Under a minute the theme's background (none in Termux's: the named
+ * colors),
  * from a minute on the background by how long the line took (heat()), in
  * steps of kShadeStep seconds, and on either the 24-bit colors that read on
  * it. Each row is a band of that background the terminal's width.

@@ -364,12 +364,16 @@ ftxui::Element Shell::render() {
       .menu_open = menu_shown,
       .menu_width = menu_columns,
   };
-  // The theme's background under every cell (the user, 2026-12-12:
-  // "desenha o fundo tbm por deixar o do termux buga", "tipo o do
-  // powershell 7"): a part with a color of its own keeps it over this.
+  // The theme's background under every cell, and its text color (the
+  // user, 2026-12-12: "desenha o fundo tbm por deixar o do termux buga"): a
+  // part with colors of its own keeps them over these. A theme that leaves
+  // the terminal's background (Termux's) draws none.
+  const UiTones& theme = ScreenLook::ui();
   const ftxui::Decorator back =
-      ftxui::bgcolor(ScreenLook::color(ScreenLook::kBack));
-  ftxui::Element screen = shape.compose(std::move(frame)) | back;
+      theme.paints_back ? ftxui::bgcolor(ScreenLook::color(theme.back))
+                        : ftxui::color(ScreenLook::color(theme.text));
+  ftxui::Element screen = shape.compose(std::move(frame)) |
+                          ftxui::color(ScreenLook::color(theme.text)) | back;
   if (Modal* top = modal()) {
     // clear_under empties the cells under the modal, the background then
     // goes back on them.
@@ -493,7 +497,7 @@ ftxui::Element Shell::menu_toggle() {
   // ◀ closes the menu window, ▶ opens it; a cell of its own each side, so
   // a finger finds it.
   return ftxui::text(menu_open_ ? " ◀ " : " ▶ ") | ftxui::bold |
-         ftxui::color(ScreenLook::color(ScreenLook::kUi.key)) |
+         ftxui::color(ScreenLook::color(ScreenLook::ui().key)) |
          ftxui::reflect(toggle_box_);
 }
 

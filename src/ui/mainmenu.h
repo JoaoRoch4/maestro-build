@@ -75,6 +75,7 @@ class MainMenu : public ListPage {
   void custom_build();
   void exec();
   void self();
+  void options();
   void docs();
   void snake();
   void help();

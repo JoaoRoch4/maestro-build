@@ -116,7 +116,8 @@ TEST_CASE("the menu: one picked bar, not another under the pointer",
     ftxui::Render(screen, menu->Render());
   };
   // The picked item's bar: the Vulkan tone, the neon label.
-  const ftxui::Color picked = ScreenLook::color(ScreenLook::kUi.menu_pick_back);
+  const ftxui::Color picked =
+      ScreenLook::color(ScreenLook::ui().menu_pick_back);
   const auto is_picked = [&](int y) {
     return screen.PixelAt(1, y).background_color == picked;
   };
@@ -157,7 +158,7 @@ TEST_CASE("the theme's background under every cell", "[mainmenu]") {
   ftxui::Render(screen, shell.root()->Render());
   int bare = 0;
   int back = 0;
-  const ftxui::Color theme = ScreenLook::color(ScreenLook::kUi.back);
+  const ftxui::Color theme = ScreenLook::color(ScreenLook::ui().back);
   for (int y = 0; y < screen.dimy(); ++y) {
     for (int x = 0; x < screen.dimx(); ++x) {
       const ftxui::Color cell = screen.PixelAt(x, y).background_color;
@@ -175,8 +176,8 @@ TEST_CASE("the status line: each key in its color, the words in the hint's",
           "[mainmenu]") {
   ftxui::Screen screen(60, 1);
   ftxui::Render(screen, ScreenLook::keys("Esc back · C-x o other window"));
-  const ftxui::Color key = ScreenLook::color(ScreenLook::kUi.key);
-  const ftxui::Color hint = ScreenLook::color(ScreenLook::kUi.hint);
+  const ftxui::Color key = ScreenLook::color(ScreenLook::ui().key);
+  const ftxui::Color hint = ScreenLook::color(ScreenLook::ui().hint);
   // "Esc" (0..2) a key, " back" the hint's; "C-x o" a key.
   CHECK(screen.PixelAt(0, 0).foreground_color == key);
   CHECK(screen.PixelAt(4, 0).foreground_color == hint);

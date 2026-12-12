@@ -33,7 +33,7 @@ find_path(MAESTRO_TERMCOLOR_INCLUDE termcolor/termcolor.hpp REQUIRED)
 # now owl::term::print in owl-stl (the user: "coloca em owl::term::ui e
 # term::print", "e ::print::color", "os outros só vão usar os templates"),
 # through the overlay port ports/owl with its feature term.
-find_package(owl 0.6 CONFIG REQUIRED)
+find_package(owl 0.7 CONFIG REQUIRED)
 find_package(utf8cpp CONFIG REQUIRED)
 # Animation in the terminal (the user, 2026-12-01): the steps' progress bars
 # and spinners.
@@ -175,6 +175,8 @@ add_library(
   src/ui/frameclock.cpp
   src/ui/keys.cpp
   src/ui/listpage.cpp
+  src/ui/optionspage.cpp
+  src/ui/palette.cpp
   src/ui/mainmenu.cpp
   src/ui/modal.cpp
   src/ui/page.cpp
@@ -247,6 +249,7 @@ if(MAESTRO_TESTS)
     tests/test_runs.cpp
     tests/test_runlog.cpp
     tests/test_ui.cpp
+    tests/test_themes.cpp
     tests/test_welcomepage.cpp
   )
   target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}

@@ -11,7 +11,7 @@ namespace maestro {
 void TermLook::put(std::ostream& out, LinePart part, LineColor::Kind kind,
                    std::int64_t seconds) {
   owl::term::print::TermLook<BuildPalette>::put(
-      out, part, {.kind = kind, .seconds = seconds});
+      out, part, {.kind = kind, .seconds = seconds, .theme = current_theme()});
 }
 
 void TermLook::end(std::ostream& out) {
@@ -21,13 +21,13 @@ void TermLook::end(std::ostream& out) {
 void TermLook::lead(std::ostream& out, LineColor::Kind kind,
                     std::int64_t seconds, std::size_t n) {
   owl::term::print::TermLook<BuildPalette>::lead(
-      out, {.kind = kind, .seconds = seconds}, n);
+      out, {.kind = kind, .seconds = seconds, .theme = current_theme()}, n);
 }
 
 void TermLook::trail(std::ostream& out, LineColor::Kind kind,
                      std::int64_t seconds, std::size_t n) {
   owl::term::print::TermLook<BuildPalette>::trail(
-      out, {.kind = kind, .seconds = seconds}, n);
+      out, {.kind = kind, .seconds = seconds, .theme = current_theme()}, n);
 }
 
 }  // namespace maestro

@@ -7,7 +7,9 @@
 #include "buildconfig.h"
 #include "custombuild.h"
 #include "modal.h"
+#include "optionspage.h"
 #include "overloaded.h"
+#include "project.h"
 #include "scrollpage.h"
 #include "shell.h"
 #include "snakepage.h"
@@ -220,8 +222,12 @@ std::vector<ListItem> MainMenu::items() {
        "Every MCP server, turned on and off by hand, its settings, its log, "
        "who is connected and where; agents get an interface of their own."},
       {"vcpkg", "Vcpkg", ItemKind::kTab, "A vcpkg GUI."},
-      {"options", "Options", ItemKind::kTab,
-       "The program's settings and toggles."},
+      {"options",
+       "Options",
+       ItemKind::kTab,
+       "",
+       {},
+       [](MainMenu& menu) { menu.options(); }},
       {"snake",
        "Snake",
        ItemKind::kTab,
@@ -355,6 +361,13 @@ std::string MainMenu::docs_label() const {
 void MainMenu::snake() {
   // The user, 2026-12-10: "uma aba com o jogo da snakeio enquanto compila".
   shell_.open(std::make_unique<SnakePage>(shell_));
+}
+
+void MainMenu::options() {
+  // The user, 2026-12-12: "Faz um sistema de temas em no menu de
+  // configuracoes que esta vazio".
+  shell_.open(std::make_unique<OptionsPage>(
+      config_file(std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME"))));
 }
 
 void MainMenu::help() { shell_.open(std::make_unique<HelpPage>(shell_)); }

@@ -17,10 +17,10 @@ namespace {
 ftxui::Element bordered(ftxui::Element title, ftxui::Element content,
                         bool keyed) {
   const Rgb tone =
-      keyed ? ScreenLook::kUi.frame_focused : ScreenLook::kUi.frame_idle;
+      keyed ? ScreenLook::ui().frame_focused : ScreenLook::ui().frame_idle;
   return ftxui::window(std::move(title),
                        std::move(content) | ftxui::color(ScreenLook::color(
-                                                ScreenLook::kUi.text)),
+                                                ScreenLook::ui().text)),
                        keyed ? ftxui::HEAVY : ftxui::ROUNDED) |
          ftxui::color(ScreenLook::color(tone));
 }

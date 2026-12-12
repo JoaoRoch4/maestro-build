@@ -91,6 +91,12 @@ maestromcp's tests.
 - `maestromcp/tests/test_project.py`
 - `maestromcp/tests/test_rules.py`
 
+## ports/owl/
+The overlay port of owl-stl's owl package (JoaoRoch4/owl-stl), with its feature term: maestro's terminal colors and colored line come from its owl::term::print.
+
+- `ports/owl/portfile.cmake`
+- `ports/owl/vcpkg.json`
+
 ## src/
 The C++ sources, one .h/.cpp pair per class, in folders by role (each folder an include directory, cmake/sourcedirs.cmake; header names unique across them). main.cpp has one Maestro and one call; PCH.h is the one external header; tls_align.cpp aligns Bionic's TLS.
 

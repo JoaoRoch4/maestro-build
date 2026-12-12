@@ -14,6 +14,9 @@ namespace {
 // build-no-op"), the preset android's being build/build-no-op.
 const Target kApk{"android", "build/build-no-op", "C++, QML, Gradle"};
 const Target kApkMax{"android-max", "build/build-max", "C++, QML, Gradle"};
+// -z: OwlView's speed-only build (the user, 2026-12-11), -O3 everywhere.
+const Target kApkMaxxxl{"android-maxxxl", "build/build-maxxxl",
+                        "C++, QML, Gradle"};
 // The debuggable APK (-D): the C++ in Debug.
 const Target kApkDebug{"android-debug", "build/build-debug",
                        "C++ (Debug), QML, Gradle", true};
@@ -24,6 +27,8 @@ const Target kApkRelDebug{
     "C++ (RelWithDebInfo), QML, Gradle", true, ".reldebug"};
 const Target kTermux{"termux", "build/build-termux", "C++, QML"};
 const Target kTermuxMax{"termux-max", "build/build-termux-max", "C++, QML"};
+const Target kTermuxMaxxxl{"termux-maxxxl", "build/build-termux-maxxxl",
+                           "C++, QML"};
 // -tD and -tX: Termux:X11's Debug and RelWithDebInfo builds.
 const Target kTermuxDebug{"termux-debug", "build/build-termux-debug",
                           "C++ (Debug), QML"};
@@ -46,6 +51,14 @@ const Target kCloudRelDebug{"android-ci-relwithdebinfo",
                             true,
                             ".reldebug",
                             "relDbg"};
+// -gz: build-apk.yml's variant maxxxl, the app itself (release key), its
+// artifact MediaPlayerApp-maxxxl (OwlView 0.0.78).
+const Target kCloudMaxxxl{"android-ci-maxxxl",
+                          "build/build-cloud-maxxxl",
+                          "GitHub Actions",
+                          false,
+                          ".debug",
+                          "maxxxl"};
 // for_here(): on the PC, an APK's preset is its pc-* twin, in the same dir.
 Target for_here(Target target, bool on_pc) {
   if (on_pc && target.uses_gradle()) target.preset = "pc-" + target.preset;
@@ -68,13 +81,16 @@ constexpr auto kPicks = std::to_array<Pick>({
     {"termux", "debuggable", &kTermuxDebug},
     {"termux", "rel-with-deb-info", &kTermuxRelDebug},
     {"termux", "max-optimization", &kTermuxMax},
+    {"termux", "maxxxl", &kTermuxMaxxxl},
     {"termux", "", &kTermux},
     {"cloud", "debuggable", &kCloudDebug},
     {"cloud", "rel-with-deb-info", &kCloudRelDebug},
+    {"cloud", "maxxxl", &kCloudMaxxxl},
     {"cloud", "", &kCloud},
     {"", "debuggable", &kApkDebug},
     {"", "rel-with-deb-info", &kApkRelDebug},
     {"", "max-optimization", &kApkMax},
+    {"", "maxxxl", &kApkMaxxxl},
     {"", "", &kApk},
 });
 
@@ -106,11 +122,12 @@ bool on_or_none(const Options& options, std::string_view name) {
   return name.empty() || options.has(name);
 }
 
-// The letters that queue builds, in --all's order: -x, -D, -X. Two or more
-// of them on make one build each (the user, 2026-12-06: "xXD funcionar com
-// o maestro fazendo uma fila de builds em vez de recusar").
+// The letters that queue builds, in --all's order: -x, -D, -X, with -z
+// after -x. Two or more of them on make one build each (the user,
+// 2026-12-06: "xXD funcionar com o maestro fazendo uma fila de builds em vez
+// de recusar").
 constexpr auto kQueuedVariants = std::to_array<std::string_view>(
-    {"max-optimization", "debuggable", "rel-with-deb-info"});
+    {"max-optimization", "maxxxl", "debuggable", "rel-with-deb-info"});
 
 // The build of one variant, as kPicks reads it with that letter alone on:
 // the first row whose family is on and whose variant is it or none (the
@@ -210,13 +227,14 @@ bool is_queue(const Options& options) {
 
 std::optional<Target> target_named(std::string_view preset, bool cloud) {
   if (cloud) {
-    for (const Target& there : {kCloud, kCloudDebug, kCloudRelDebug}) {
+    for (const Target& there :
+         {kCloud, kCloudDebug, kCloudRelDebug, kCloudMaxxxl}) {
       if (there.preset == preset) return there;
     }
   }
   for (const Target& here :
-       {kApk, kApkMax, kApkDebug, kApkRelDebug, kTermux, kTermuxMax,
-        kTermuxDebug, kTermuxRelDebug, kTermuxPreview}) {
+       {kApk, kApkMax, kApkMaxxxl, kApkDebug, kApkRelDebug, kTermux, kTermuxMax,
+        kTermuxMaxxxl, kTermuxDebug, kTermuxRelDebug, kTermuxPreview}) {
     if (here.preset == preset) return here;
     // On the PC an APK's preset is its pc-* twin, in the same dir.
     if (here.uses_gradle() && "pc-" + here.preset == preset) {
@@ -228,7 +246,8 @@ std::optional<Target> target_named(std::string_view preset, bool cloud) {
 
 std::optional<Target> cloud_target(std::string_view preset,
                                    std::string_view cloud) {
-  for (const Target& there : {kCloud, kCloudDebug, kCloudRelDebug}) {
+  for (const Target& there :
+       {kCloud, kCloudDebug, kCloudRelDebug, kCloudMaxxxl}) {
     if (there.preset == preset && there.cloud == cloud) return there;
   }
   return std::nullopt;

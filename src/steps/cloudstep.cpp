@@ -77,10 +77,11 @@ std::vector<CloudBuildRun> CloudStep::runs_of(
   const std::optional<std::string> title = run_title(target);
   std::vector<CloudBuildRun> found;
   for (const CloudBuildRun& run : runs) {
-    // The app's: every run that isn't a debuggable variant's.
-    const bool debuggable_title = run.displayTitle == "Build APK (debug)" ||
-                                  run.displayTitle == "Build APK (relDbg)";
-    if (title ? run.displayTitle == *title : !debuggable_title) {
+    // The app's: every run that isn't another variant's ("Build APK
+    // (debug)", "(relDbg)", "(maxxxl)": build-apk.yml's run-name names
+    // each; a release run keeps its commit's title, or "Build APK").
+    const bool variant_title = run.displayTitle.starts_with("Build APK (");
+    if (title ? run.displayTitle == *title : !variant_title) {
       found.push_back(run);
     }
   }

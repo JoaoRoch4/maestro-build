@@ -24,6 +24,11 @@ constexpr auto kOptions = std::to_array<OptionSpec>({
      kOne},
     {'x', "max-optimization", "", false, "",
      "ThinLTO and -O3 (build/build-max/)", kOne},
+    // OwlView's *-maxxxl presets (the user, 2026-12-11: "deixa -O3 sem
+    // conservação de tamanho só velocidade"), here, on Termux:X11 or in the
+    // cloud.
+    {'z', "maxxxl", "", false, "",
+     "speed only: -O3 everywhere (build/build-maxxxl/)", kOne},
     {'c', "clean", "", false, "", "delete the build dir first", kOne},
     {'n', "no-install", "", false, "", "stop after signing the APK", kOne},
     {'r', "no-run", "", false, "", "don't open the app after installing", kOne},
@@ -470,16 +475,18 @@ constexpr auto kOptionRules = std::to_array<OptionRule>({
      },
      "--jobs takes 1 or more"},
     {[](const Options& o, bool) {
-       return o.has("all") &&
-              (o.has("preview") || o.has("check-only") || o.has("log") ||
-               o.has("debuggable") || o.has("rel-with-deb-info"));
+       return o.has("all") && (o.has("preview") || o.has("check-only") ||
+                               o.has("log") || o.has("debuggable") ||
+                               o.has("rel-with-deb-info") || o.has("maxxxl"));
      },
      "--all makes every build (the APKs, or with --termux Termux's "
      "four), opening none: not with --preview, --check-only or --log, "
-     "nor --debuggable or --rel-with-deb-info (they are in it)"},
+     "nor --debuggable or --rel-with-deb-info (they are in it), nor "
+     "--maxxxl (not one of them)"},
     {[](const Options& o, bool) {
        return o.has("opt-off") &&
-              (!o.has("all") || o.has("cloud") || o.has("max-optimization"));
+              (!o.has("all") || o.has("cloud") || o.has("max-optimization") ||
+               o.has("maxxxl"));
      },
      "--opt-off takes --all's app off -x's optimization: only with "
      "--all, and not with --cloud (the cloud's is always at -x's) nor "
@@ -490,17 +497,25 @@ constexpr auto kOptionRules = std::to_array<OptionRule>({
     // preview is Termux:X11's one quick build.
     {[](const Options& o, bool) {
        return o.has("preview") &&
-              (o.has("debuggable") || o.has("rel-with-deb-info"));
+              (o.has("debuggable") || o.has("rel-with-deb-info") ||
+               o.has("maxxxl"));
      },
-     "--preview is Termux:X11's quick build: not with --debuggable or "
-     "--rel-with-deb-info"},
+     "--preview is Termux:X11's quick build: not with --debuggable, "
+     "--rel-with-deb-info or --maxxxl"},
+    // On the PC an APK's preset is its pc-* twin, and OwlView has no
+    // pc-android-maxxxl: -z is the phone's, or the cloud's (-gz).
+    {[](const Options& o, bool on_pc) {
+       return on_pc && o.has("maxxxl") && !o.has("cloud");
+     },
+     "--maxxxl builds OwlView's android-maxxxl or termux-maxxxl, which have "
+     "no pc-* twin: on the PC only with --cloud (-gz)"},
     // A queue opens none (the same day: "em build em fila nao abre"), as
     // --all: nothing for --log to follow, and --check-only checks one.
     {[](const Options& o, bool) {
        return is_queue(o) && (o.has("log") || o.has("check-only"));
      },
-     "-x, -D and -X together are a queue that opens none: not with --log "
-     "or --check-only"},
+     "-x, -z, -D and -X together are a queue that opens none: not with "
+     "--log or --check-only"},
     {[](const Options& o, bool) {
        return o.has("browsers-on") && (o.has("no-boost") || o.has("cloud"));
      },

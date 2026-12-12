@@ -85,6 +85,7 @@ std::vector<std::string> frames(int failed_at) {
 TEST(CloudNamesTest, TitlesInputsAndLabels) {
   const Target app = *cloud_target("android-ci-max", "release");
   const Target debug = *cloud_target("android-ci-debug", "debug");
+  const Target maxxxl = *cloud_target("android-ci-maxxxl", "maxxxl");
   // Termux:X11 in the cloud went with termux-docker (2026-12-06).
   EXPECT_FALSE(cloud_target("termux-max", "max").has_value());
   EXPECT_FALSE(cloud_target("android-ci-max", "nope").has_value());
@@ -98,13 +99,24 @@ TEST(CloudNamesTest, TitlesInputsAndLabels) {
   EXPECT_EQ(CloudStep::workflow(debug), "build-apk.yml");
   EXPECT_EQ(CloudStep::artifact(app), "MediaPlayerApp-unsigned");
   EXPECT_EQ(CloudStep::artifact(debug), "MediaPlayerApp-debug");
-  // The app's runs are every one but the debuggable variants'.
+  // -gz: build-apk.yml's variant maxxxl (OwlView 0.0.78), the app's own
+  // package, under an artifact of its own.
+  EXPECT_EQ(CloudStep::run_title(maxxxl), "Build APK (maxxxl)");
+  EXPECT_THAT(CloudStep::dispatch_inputs(maxxxl),
+              ElementsAre("-f", "variant=maxxxl"));
+  EXPECT_EQ(CloudStep::label(maxxxl), "cloud (maxxxl)");
+  EXPECT_EQ(CloudStep::artifact(maxxxl), "MediaPlayerApp-maxxxl");
+  EXPECT_FALSE(maxxxl.debuggable);
+  // The app's runs are every one but the other variants': a maxxxl run is
+  // no release run either.
   const std::vector<CloudBuildRun> runs = {
       {1, "completed", "success", "fix: x"},
       {2, "completed", "success", "Build APK (debug)"},
-      {3, "in_progress", std::nullopt, "Build APK (relDbg)"}};
+      {3, "in_progress", std::nullopt, "Build APK (relDbg)"},
+      {4, "completed", "success", "Build APK (maxxxl)"}};
   EXPECT_EQ(CloudStep::runs_of(app, runs).size(), 1U);
   EXPECT_EQ(CloudStep::runs_of(debug, runs).front().databaseId, 2);
+  EXPECT_EQ(CloudStep::runs_of(maxxxl, runs).front().databaseId, 4);
 }
 
 class CloudStepTest : public testing::Test {

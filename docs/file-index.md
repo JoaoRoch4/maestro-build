@@ -91,6 +91,14 @@ maestromcp's tests.
 - `maestromcp/tests/test_project.py`
 - `maestromcp/tests/test_rules.py`
 
+## native/
+`native`: runs a command in native Termux from the Fedora container (a window of the tmux session `ibh`), and `native --adb`. A CMake project of its own, with nothing from vcpkg, that the OwlView's `tools/termux/setup-termux.py` builds first; its logic is tested by `tests/test_native.cpp`.
+
+- `native/CMakeLists.txt`
+- `native/main.cpp`
+- `native/native_run.cpp`
+- `native/native_run.h`
+
 ## ports/owl/
 The overlay port of owl-stl's owl package (JoaoRoch4/owl-stl), with its feature term: maestro's terminal colors and colored line come from its owl::term::print.
 
@@ -316,6 +324,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_mainmenu.cpp`
 - `tests/test_menu.cpp`
 - `tests/test_messageline.cpp`
+- `tests/test_native.cpp`
 - `tests/test_onlineclock.cpp`
 - `tests/test_options.cpp`
 - `tests/test_project.cpp`

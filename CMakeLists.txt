@@ -236,6 +236,8 @@ if(MAESTRO_TESTS)
     tests/test_mainmenu.cpp
     tests/test_menu.cpp
     tests/test_messageline.cpp
+    tests/test_native.cpp
+    native/native_run.cpp
     tests/test_screenlook.cpp
     tests/test_sidemenu.cpp
     tests/test_snake.cpp
@@ -249,6 +251,8 @@ if(MAESTRO_TESTS)
   )
   target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
                                               Catch2::Catch2WithMain)
+  # native/ (its own project, built before the maestro) is tested here.
+  target_include_directories(maestro_tests PRIVATE native)
   add_executable(maestro_gtests
     tests/gtest_boost.cpp
     tests/gtest_checks.cpp

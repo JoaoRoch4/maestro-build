@@ -274,8 +274,11 @@ The terminal: the FTXUI menu and its model without a terminal (MenuModel), the T
 - `src/ui/messageline.h`
 - `src/ui/modal.cpp`
 - `src/ui/modal.h`
+- `src/ui/optionspage.cpp`
+- `src/ui/optionspage.h`
 - `src/ui/page.cpp`
 - `src/ui/page.h`
+- `src/ui/palette.cpp`
 - `src/ui/palette.h`
 - `src/ui/screenlayout.cpp`
 - `src/ui/screenlayout.h`
@@ -333,6 +336,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_screenlook.cpp`
 - `tests/test_sidemenu.cpp`
 - `tests/test_snake.cpp`
+- `tests/test_themes.cpp`
 - `tests/test_ui.cpp`
 - `tests/test_welcomepage.cpp`
 

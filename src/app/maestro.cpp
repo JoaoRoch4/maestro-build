@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "host.h"
+#include "optionspage.h"
 #include "process.h"
 #include "queries.h"
 #include "session.h"
@@ -32,6 +33,9 @@ int Maestro::run() const noexcept {
 
 int Maestro::run_args(std::vector<std::string> args) const {
   const Host host;
+  // The theme the user picked last (the Options tab), for the menu and the
+  // build's lines alike.
+  load_theme(host.config_path());
   if (const std::optional<int> code = Queries(host).answer(args)) return *code;
   // The terminal's threads (the menu and the questions on one std::jthread,
   // the spinner on another) live as long as the session; this thread does

@@ -59,13 +59,19 @@ TEST_CASE("words: a long name without dashes, whole or by a unique prefix",
   CHECK_FALSE(options.has("log"));
 
   CHECK(parsed({"port=5555"}).value("port") == "5555");
-  CHECK(parse_error({"maxx"}).find("maxx") != std::string::npos);
+  // An unknown word is refused by its name ("maxx" starts --maxxxl now).
+  CHECK(parse_error({"maxy"}).find("maxy") != std::string::npos);
   CHECK(parse_error({"no"}).find("ambiguous") != std::string::npos);
 }
 
 TEST_CASE("long options: whole, by a unique prefix, with = or a value after",
           "[options]") {
   CHECK(parsed({"--max"}).has("max-optimization"));
+  // "max" is -x's own name, not a prefix of -x's and -z's (2026-12-12).
+  CHECK(parsed({"max"}).has("max-optimization"));
+  CHECK_FALSE(parsed({"--max"}).has("maxxxl"));
+  CHECK(parsed({"--maxx"}).has("maxxxl"));
+  CHECK(parsed({"maxxxl"}).has("maxxxl"));
   CHECK(parsed({"--no-tail"}).has("background"));
   CHECK(parsed({"--port=5555"}).value("port") == "5555");
   CHECK(parsed({"--log-file", "x.log"}).value("log-file") == "x.log");
@@ -107,7 +113,8 @@ TEST_CASE("the rules between options, in cli.py's words", "[options]") {
   // -z, OwlView's *-maxxxl (2026-12-11): not one of --all's, not the
   // preview's quick build, and with no pc-* twin on the PC.
   CHECK(check_error({"-Az"}).starts_with("--all makes every build"));
-  CHECK(check_error({"-AOz"}).starts_with("--opt-off takes --all's app off"));
+  // -O needs --all, which -z refuses first.
+  CHECK(check_error({"-AOz"}).starts_with("--all makes every build"));
   CHECK(check_error({"-pz"}).starts_with("--preview is Termux:X11's quick"));
   CHECK(check_error({"-zl", "-x"}).starts_with("-x, -z, -D and -X together"));
   CHECK(check_error({"-z"}, true).starts_with("--maxxxl builds OwlView's"));

@@ -22,7 +22,12 @@ using enum Stage;
 constexpr auto kOptions = std::to_array<OptionSpec>({
     {'t', "termux", "", false, "", "build for Termux:X11 instead of the APK",
      kOne},
-    {'x', "max-optimization", "", false, "",
+    // "max" is a name of its own, not a prefix: since --maxxxl, "max" would
+    // start two names, and `maestro max` and the menu's saved "max" were
+    // refused as ambiguous (2026-12-12, the user: -z is "todas as flags de
+    // otimização máxima do clang e lld … o máximo de velocidade possível",
+    // a build of its own beside -x).
+    {'x', "max-optimization", "max", false, "",
      "ThinLTO and -O3 (build/build-max/)", kOne},
     // OwlView's *-maxxxl presets (the user, 2026-12-11: "deixa -O3 sem
     // conservação de tamanho só velocidade"), here, on Termux:X11 or in the

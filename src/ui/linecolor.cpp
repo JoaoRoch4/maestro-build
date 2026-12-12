@@ -95,14 +95,7 @@ void text_in(std::ostream& out, LineColor::Kind kind, std::string_view text) {
 
 }  // namespace
 
-bool LineColor::wanted() {
-  if (std::getenv("NO_COLOR") != nullptr) return false;
-#ifdef _WIN32
-  return _isatty(_fileno(stdout)) != 0;
-#else
-  return isatty(STDOUT_FILENO) == 1;
-#endif
-}
+bool LineColor::wanted() { return owl::term::print::colors_wanted(); }
 
 std::optional<LineColor::Stamp> LineColor::split(std::string_view body) {
   Stamp stamp;

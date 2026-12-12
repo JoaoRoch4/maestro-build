@@ -29,6 +29,11 @@ find_package(fmt CONFIG REQUIRED)
 # variable vcpkg doesn't set), where find_package can't see it; the library is
 # one header, so its folder is enough.
 find_path(MAESTRO_TERMCOLOR_INCLUDE termcolor/termcolor.hpp REQUIRED)
+# The terminal's colors and colored lines, maestro's own until 2026-12-12 and
+# now owl::term::print in owl-stl (the user: "coloca em owl::term::ui e
+# term::print", "e ::print::color", "os outros só vão usar os templates"),
+# through the overlay port ports/owl with its feature term.
+find_package(owl 0.5 CONFIG REQUIRED)
 find_package(utf8cpp CONFIG REQUIRED)
 # Animation in the terminal (the user, 2026-12-01): the steps' progress bars
 # and spinners.
@@ -78,7 +83,8 @@ target_include_directories(maestro_pch SYSTEM INTERFACE
 target_link_libraries(maestro_pch INTERFACE reflectcpp::reflectcpp fmt::fmt
   utf8cpp::utf8cpp indicators::indicators ftxui::screen ftxui::dom
   ftxui::component ssh OpenSSL::SSL OpenSSL::Crypto CURL::libcurl
-  unofficial::sqlite3::sqlite3 libgit2::libgit2package httplib::httplib)
+  unofficial::sqlite3::sqlite3 libgit2::libgit2package httplib::httplib
+  owl::term-print)
 # Without the PCH's timestamp in it, ccache can reuse the objects built with it
 # (its documentation asks for this with clang); it also needs the presets'
 # CCACHE_SLOPPINESS, as the app's build does.

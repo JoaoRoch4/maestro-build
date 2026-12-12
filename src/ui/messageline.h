@@ -11,62 +11,29 @@
 
 namespace maestro {
 
+// The line's layout, its looks and the line itself are owl-stl's
+// owl::term::print since 2026-12-12 (the user: "coloca em owl::term::ui e
+// term::print", "os outros só vão usar os templates"): maestro's names stay,
+// as aliases and thin layers, with maestro's parts (LinePart) and kinds
+// (LineColor::Kind) as the templates' arguments.
+
 /** A part of a line and its text. */
-struct LinePiece {
-  LinePart part = LinePart::kSpace;
-  std::string text;
-  bool operator==(const LinePiece&) const = default;
-};
+using LinePiece = owl::term::print::Piece<LinePart>;
 
 /** A line, piece by piece. */
-using LinePieces = std::vector<LinePiece>;
+using LinePieces = owl::term::print::Pieces<LinePart>;
 
 /** A row of a line on the terminal: its pieces, behind the indent or not. */
-struct LineRow {
-  bool indented = false; /**< A row that goes on: LineLayout::indent(). */
-  LinePieces pieces;     /**< Its pieces, none empty. */
-  bool operator==(const LineRow&) const = default;
-};
+using LineRow = owl::term::print::Row<LinePart>;
 
-/** How a message's line takes the terminal's rows. */
-class LineLayout : public MaestroBase {
- public:
-  /**
-   * What comes before each row of a message after its first (the user,
-   * 2026-12-09: "da um tab na quebra de linha sucessivamente"), so a row
-   * that goes on is never taken for a new message.
-   */
-  static constexpr std::string_view kIndent = "    ";
-
-  /** kIndent on a terminal columns wide; none where it would leave no room. */
-  static std::string_view indent(std::size_t columns);
-
-  /**
-   * text in rows for a terminal columns wide: one column short of the width
-   * (a character in the last one makes some terminals wrap at once), the
-   * rows after the first kIndent shorter; a UTF-8 character is never split.
-   * An empty text is one row.
-   */
-  static std::vector<std::string> wrap(std::string_view text,
-                                       std::size_t columns);
-
-  /** How many rows wrap() makes of text. */
-  static std::size_t rows(std::string_view text, std::size_t columns);
-
-  /** The pieces' texts, one after another. */
-  static std::string joined(const LinePieces& pieces);
-
-  /**
-   * pieces in wrap()'s rows: a piece that goes on in the next row is split
-   * there. Both looks draw these: TermLook on the terminal, ScreenLook in a
-   * window.
-   */
-  static std::vector<LineRow> split(const LinePieces& pieces,
-                                    std::size_t columns);
-};
+/**
+ * How a message's line takes the terminal's rows (owl's Layout; its indent
+ * is the user's, 2026-12-09: "da um tab na quebra de linha sucessivamente").
+ */
+using LineLayout = owl::term::print::Layout;
 
 /** A termcolor manipulator: a color or a weight written to a stream. */
-using Paint = std::ostream& (*)(std::ostream&);
+using Paint = owl::term::print::color::Paint;
 
 /**
  * A 24-bit color for the text, as a Paint, beside termcolor's sixteen named
@@ -74,11 +41,46 @@ using Paint = std::ostream& (*)(std::ostream&);
  * when maestro compiles, so a constexpr table takes it.
  */
 template <std::uint8_t kR, std::uint8_t kG, std::uint8_t kB>
-inline constexpr Paint kInk = &termcolor::color<kR, kG, kB, char>;
+inline constexpr Paint kInk = owl::term::print::color::kInk<kR, kG, kB>;
 
 /** A 24-bit background, as a Paint. */
 template <std::uint8_t kR, std::uint8_t kG, std::uint8_t kB>
-inline constexpr Paint kPaper = &termcolor::on_color<kR, kG, kB, char>;
+inline constexpr Paint kPaper = owl::term::print::color::kPaper<kR, kG, kB>;
+
+/**
+ * maestro's Palette as owl::term::print::TermLook takes it (a TermPalette):
+ * a line's parts are LinePart, its context the line's kind and how long it
+ * took, the background's gradient the heat in steps of 15 seconds, and only
+ * the text weighed by its kind.
+ */
+struct BuildPalette : Palette {
+  /** A line's parts. */
+  using Part = LinePart;
+
+  /** What a line knows besides its parts. */
+  struct Context {
+    LineColor::Kind kind = LineColor::Kind::kPlain; /**< Its kind. */
+    std::int64_t seconds = 0; /**< How long it took or has been running. */
+  };
+
+  /** The background's gradient: the heat. */
+  static constexpr auto kShade = kHeatStops;
+
+  /** The background's gradient comes in steps this long. */
+  static constexpr std::int64_t kShadeStep = 15;
+
+  /** How long a line took. */
+  static constexpr std::int64_t seconds(const Context& context) {
+    return context.seconds;
+  }
+
+  /** part's weight: the text's is its kind's; the others have none. */
+  static constexpr Weight weight(LinePart part, const Context& context,
+                                 bool shaded) {
+    return part == LinePart::kText ? Palette::weight(context.kind, shaded)
+                                   : Weight{};
+  }
+};
 
 /**
  * What a look gives MessageLine: put() writes the colors of a part (of a
@@ -102,12 +104,10 @@ class PlainLook : public Palette {
 
 /**
  * The Palette's colors on a terminal, by termcolor (the user, 2026-12-01:
- * "usa o termcolor para o script ser compatível com o Windows"): under a
- * minute the named colors, which follow the terminal's theme; on a shade,
- * the background by how long the line took (heat()) and 24-bit colors that
- * read on it. termcolor's 24-bit colors are templates (the color is in the
- * escape the function writes), so they come from the Palette's constants
- * when maestro compiles; the background in steps of kShadeStep seconds.
+ * "usa o termcolor para o script ser compatível com o Windows"): owl's
+ * TermLook over BuildPalette. Under a minute the named colors, which follow
+ * the terminal's theme; on a shade, the background by how long the line took
+ * (heat()) and 24-bit colors that read on it, in steps of kShadeStep seconds.
  */
 class TermLook : public Palette {
  public:
@@ -115,7 +115,7 @@ class TermLook : public Palette {
   using Rgb = maestro::Rgb;
 
   /** The background's gradient comes in steps this long. */
-  static constexpr std::int64_t kShadeStep = 15;
+  static constexpr std::int64_t kShadeStep = BuildPalette::kShadeStep;
 
   /** part's colors, of a line of kind that took seconds, out to out. */
   static void put(std::ostream& out, LinePart part, LineColor::Kind kind,
@@ -125,42 +125,38 @@ class TermLook : public Palette {
   static void end(std::ostream& out);
 };
 
+/** A LineLook as owl's Line takes a look: the context split into its two. */
+template <LineLook Look>
+struct ContextLook {
+  static void put(std::ostream& out, LinePart part,
+                  const BuildPalette::Context& context) {
+    Look::put(out, part, context.kind, context.seconds);
+  }
+  static void end(std::ostream& out) { Look::end(out); }
+};
+
 /**
  * A message's line drawn (the user, 2026-12-09: "cria um classe template
- * para desenhar a linha com todoas esas mudanças"): its pieces in the rows
- * LineLayout makes for the terminal's width, each in Look's colors for its
- * part, the line's kind and how long it took. The colors end before each
- * newline: a terminal that scrolls fills the new row with the background in
- * use. Look is the policy: TermLook on a terminal, PlainLook off one, and
- * whatever the windows to come want.
+ * para desenhar a linha com todoas esas mudanças"): owl's Line, its pieces
+ * in the rows LineLayout makes for the terminal's width, each in Look's
+ * colors for its part, the line's kind and how long it took. Look is the
+ * policy: TermLook on a terminal, PlainLook off one.
  */
 template <LineLook Look>
 class MessageLine : public MaestroBase {
  public:
   /** A line of kind that took (or has been running) seconds. */
   MessageLine(LinePieces pieces, LineColor::Kind kind, std::int64_t seconds)
-      : pieces_(std::move(pieces)), kind_(kind), seconds_(seconds) {}
+      : line_(std::move(pieces), {.kind = kind, .seconds = seconds}) {}
 
   /** The line out to out on a terminal columns wide: its rows. */
   std::size_t draw(std::ostream& out, std::size_t columns) const {
-    const std::vector<LineRow> rows = LineLayout::split(pieces_, columns);
-    for (const LineRow& row : rows) {
-      // The indent takes no color.
-      if (row.indented) out << LineLayout::indent(columns);
-      for (const LinePiece& piece : row.pieces) {
-        Look::put(out, piece.part, kind_, seconds_);
-        out << piece.text;
-        Look::end(out);
-      }
-      out << '\n';
-    }
-    return rows.size();
+    return line_.draw(out, columns);
   }
 
  private:
-  LinePieces pieces_;
-  LineColor::Kind kind_;
-  std::int64_t seconds_;
+  owl::term::print::Line<LinePart, BuildPalette::Context, ContextLook<Look>>
+      line_;
 };
 
 }  // namespace maestro

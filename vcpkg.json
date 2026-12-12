@@ -20,6 +20,12 @@
     },
     "openssl",
     "termcolor",
+    {
+      "name": "owl",
+      "features": [
+        "term"
+      ]
+    },
     "utfcpp",
     "gtest",
     {

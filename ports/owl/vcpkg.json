@@ -1,0 +1,45 @@
+{
+  "name": "owl",
+  "version": "0.5.0",
+  "description": "The owl library of the OwlView and the maestro: HDelegate, HTalk, owl::fileinfo and owl::term.",
+  "homepage": "https://github.com/JoaoRoch4/owl-stl",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ],
+  "features": {
+    "fileinfo": {
+      "description": "owl::fileinfo: what a file holds, read by FFmpeg, TagLib and Exiv2",
+      "dependencies": [
+        {
+          "name": "ffmpeg",
+          "default-features": false,
+          "features": [
+            "avcodec",
+            "avformat"
+          ]
+        },
+        "taglib",
+        {
+          "name": "exiv2",
+          "default-features": false,
+          "features": [
+            "xmp"
+          ]
+        }
+      ]
+    },
+    "term": {
+      "description": "owl::term-print: owl::term's terminal colors and lines, on termcolor",
+      "dependencies": [
+        "termcolor"
+      ]
+    }
+  }
+}

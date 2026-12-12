@@ -20,7 +20,8 @@
                 "VCPKG_TARGET_TRIPLET": "arm64-termux",
                 "VCPKG_HOST_TRIPLET": "arm64-termux",
                 "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
-                "MAESTRO_TERMUX": "ON"
+                "MAESTRO_TERMUX": "ON",
+                "VCPKG_OVERLAY_PORTS": "${sourceDir}/ports/owl"
             }
         },
         {
@@ -40,7 +41,8 @@
                 "CMAKE_INSTALL_PREFIX": "$env{HOME}/.local",
                 "CMAKE_TOOLCHAIN_FILE": "$env{HOME}/.local/share/vcpkg/scripts/buildsystems/vcpkg.cmake",
                 "VCPKG_TARGET_TRIPLET": "arm64-linux",
-                "VCPKG_HOST_TRIPLET": "arm64-linux"
+                "VCPKG_HOST_TRIPLET": "arm64-linux",
+                "VCPKG_OVERLAY_PORTS": "${sourceDir}/ports/owl"
             }
         },
         {

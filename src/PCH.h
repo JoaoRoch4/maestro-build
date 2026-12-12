@@ -141,6 +141,18 @@
 #include <utf8.h>         // IWYU pragma: export
 
 #include <termcolor/termcolor.hpp>  // IWYU pragma: export
+// The terminal's colors and colored lines (owl::term::print, from owl-stl's
+// port ports/owl), after termcolor, as indicators must be.
+#include <owl/term/print/color/gradient.h>  // IWYU pragma: export
+#include <owl/term/print/color/paint.h>     // IWYU pragma: export
+#include <owl/term/print/color/rgb.h>       // IWYU pragma: export
+#include <owl/term/print/color/theme.h>     // IWYU pragma: export
+#include <owl/term/print/color/tones.h>     // IWYU pragma: export
+#include <owl/term/print/layout.h>          // IWYU pragma: export
+#include <owl/term/print/line.h>            // IWYU pragma: export
+#include <owl/term/print/look.h>            // IWYU pragma: export
+#include <owl/term/print/terminal.h>        // IWYU pragma: export
+#include <owl/term/print/termlook.h>        // IWYU pragma: export
 // The animation in the terminal (indicators; its own copy of termcolor
 // shares termcolor's include guard and functions).
 #include <indicators/block_progress_bar.hpp>          // IWYU pragma: export

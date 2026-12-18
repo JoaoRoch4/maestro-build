@@ -131,15 +131,8 @@ std::expected<void, std::string> Front::prepare(std::ostream& out) {
       wants.on && wants.python) {
     if (auto done = run_step({"pyright"}); !done) return done;
   }
-  // gh on either side: found or started, watched, logged, downloaded
-  // (src/steps/cloudstep.cpp).
-  if (options_.has("cloud")) {
-    std::vector<std::string> args = {"cloud"};
-    for (const Target& target : targets_) {
-      args.push_back(std::format("{}:{}", target.preset, target.cloud));
-    }
-    if (auto done = run_step(std::move(args)); !done) return done;
-  }
+  // The cloud (-g) is the worker's first step (Worker::steps()), so the
+  // build's window opens at once and shows it.
   if (!(options_.has("termux") || options_.has("no-install") ||
         options_.has("check-only"))) {
     // adb connected here, where its port prompt has a terminal

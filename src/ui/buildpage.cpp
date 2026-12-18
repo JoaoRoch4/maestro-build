@@ -86,6 +86,8 @@ std::span<const BuildPage::Button> BuildPage::buttons() {
   return kButtons;
 }
 
+BuildPage::~BuildPage() { controls_.closed(summary()); }
+
 void BuildPage::append(std::string_view line) { view_.read(line); }
 
 void BuildPage::tick(std::int64_t elapsed) { view_.advance(elapsed); }

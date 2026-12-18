@@ -319,6 +319,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_attributes.cpp`
 - `tests/test_buildcleanup.cpp`
 - `tests/test_buildlayout.cpp`
+- `tests/test_buildguard.cpp`
 - `tests/test_buildpage.cpp`
 - `tests/test_buildview.cpp`
 - `tests/test_frameclock.cpp`

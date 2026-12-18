@@ -16,6 +16,7 @@ The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) 
 - `CMakeLists.txt`
 - `CMakePresets.json`
 - `LICENSE`
+- `build.py`
 - `Todo.md`
 - `done.md`
 - `vcpkg-configuration.json`

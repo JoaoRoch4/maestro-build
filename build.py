@@ -18,7 +18,11 @@ Each run does, in order, and stops at the first step that fails:
   2. vcpkg, at the commit the phone and the cloud use (.github/vcpkg-commit),
      where the preset looks for it, cloned and bootstrapped when missing;
   3. the tests' build and ctest, then maestro's own build and its install
-     (CLAUDE.md's rule 5: one chain, so a failed test never installs).
+     (CLAUDE.md's rule 5: one chain, so a failed test never installs);
+  4. what an editor needs: compile_commands.json at the root (a link to the
+     database of the folder that has every file) for clangd, and
+     maestro.code-workspace for VS Code (the user, 2026-12-18: "Faz ele gerar
+     compile commands pro clangd e workspace vscode").
 
 The presets stay the same: fedora (and fedora-tests) on apt, apk and dnf,
 with this machine's compiler and vcpkg triplet passed on the command line as
@@ -31,10 +35,15 @@ with the same compiler afterwards.
   ./build.py --dry-run     # the commands, without running them
   ./build.py --no-tests    # only maestro and its install
   ./build.py --pm apk      # another package manager than the one detected
+  ./build.py --ide         # only configure, the link and the workspace (no build)
 
 In the proot's Fedora, `./build.py` builds the Linux program (preset fedora)
 inside proot, which is slow; the phone's own maestro is the Termux one:
 `native python3 build.py` (Termux's Python, so the pkg row).
+
+The workspace names this side's paths: write it on the side whose VS Code
+opens it (Termux's code-oss runs natively, so `native python3 build.py --ide`
+for it, even when the folder is the proot's).
 """
 
 from __future__ import annotations
@@ -174,7 +183,9 @@ def apt_extras(ctx: Ctx) -> list[str]:
     wanted = f"clang-{LLVM}"
     clang = wanted if wanted in names else newest(names, r"clang-(\d+)")
     gxx = newest(names, r"g\+\+-(\d+)")
-    return [name for name in (clang, gxx) if name]
+    # The clangd of the same LLVM, for the editor (apt.llvm.org's clangd-23).
+    clangd = clang and clang.replace("clang-", "clangd-", 1)
+    return [name for name in (clang, gxx, clangd if clangd in names else None) if name]
 
 
 # ---------------------------------------------------------------------------
@@ -182,10 +193,16 @@ def apt_extras(ctx: Ctx) -> list[str]:
 
 
 def apk_extras(ctx: Ctx) -> list[str]:
-    """The newest versioned clang (clang23 on Alpine 3.25)."""
+    """The newest versioned clang (clang23 on Alpine 3.25) and its clangd.
+
+    Alpine keeps clangd in clang<N>-extra-tools.
+    """
     names = [line.split()[0] for line in output(["apk", "search", "clang"]).splitlines() if line]
     clang = newest(names, r"clang(\d+)-[\d.]+-r\d+")
-    return [re.sub(r"-[\d.]+-r\d+$", "", clang)] if clang else ["clang"]
+    if not clang:
+        return ["clang", "clang-extra-tools"]
+    name = re.sub(r"-[\d.]+-r\d+$", "", clang)
+    return [name, f"{name}-extra-tools"]
 
 
 def no_extras(ctx: Ctx) -> list[str]:
@@ -222,6 +239,14 @@ class Manager:
     bootstrap: tuple[str, ...]
     linux_triplet: bool
     """Passes <arch>-linux to the preset (the termux preset keeps arm64-termux)."""
+    reads_dot_clangd: bool = False
+    """The committed .clangd fits (Termux's database, the android target).
+
+    Elsewhere the workspace starts clangd with --enable-config=false: the
+    .clangd adds --target=aarch64-unknown-linux-android24, which turns a Linux
+    build's headers into Android's (--compile-commands-dir alone already wins
+    over its CompilationDatabase, checked with clangd 23 on 2026-12-18).
+    """
     prepare: Callable[[Ctx], None] = no_prepare
     """Before the extras: adds a repository (apt.llvm.org)."""
     extras: Callable[[Ctx], list[str]] = no_extras
@@ -280,6 +305,10 @@ MANAGERS = {
             refresh=(),
             install=("dnf", "install", "-y", "--setopt=install_weak_deps=False"),
             needs_root=True,
+            # No clang-tools-extra (Fedora's clangd): in the proot it would
+            # come before Termux's clangd on the PATH, which the Android
+            # projects need (the home CLAUDE.md); the workspace takes the
+            # clangd there is.
             packages=(
                 "clang", "gcc-c++", "make", "ca-certificates", "curl", "git",
                 "zip", "unzip", "tar", "pkgconf-pkg-config", "cmake",
@@ -307,6 +336,7 @@ MANAGERS = {
             # download is a glibc binary, "not found" on Bionic.
             bootstrap=("-musl", "-disableMetrics"),
             linux_triplet=False,
+            reads_dot_clangd=True,
         ),
     )
 }
@@ -416,6 +446,28 @@ def c_sibling(cxx: Path) -> Path:
     return cxx.with_name(cxx.name.replace("clang++", "clang"))
 
 
+def find_clangd(cxx: Path) -> Path | None:
+    """The clangd of the compiler's LLVM, else any clangd.
+
+    By its versioned name (clangd-23), in the LLVM folders of apt.llvm.org,
+    Alpine, the proot's release (~/.local/share/llvm-23) and the phone's
+    ~/llvm-23, beside the compiler (Fedora's /usr/bin/clangd), then whatever
+    clangd the PATH has (a /usr/bin/clangd beside clang++-23 may be older).
+    """
+    major = clang_version(cxx) or LLVM
+    named = [
+        shutil.which(f"clangd-{major}") or "",
+        f"/usr/lib/llvm-{major}/bin/clangd",
+        f"/usr/lib/llvm{major}/bin/clangd",
+        str(Path.home() / f".local/share/llvm-{major}/bin/clangd"),
+        str(TERMUX_HOME / f"llvm-{major}/bin/clangd"),
+        str(cxx.parent / "clangd"),
+        shutil.which("clangd") or "",
+    ]
+    found = next((c for c in named if c and Path(c).is_file()), None)
+    return real_dir(Path(found)) if found else None
+
+
 # ---------------------------------------------------------------------------
 # The steps
 
@@ -496,13 +548,144 @@ def build(ctx: Ctx, manager: Manager, cxx: Path) -> None:
         step(f"preset {preset} ({folder.name})")
         if ctx.args.reconfigure or not (folder / "CMakeCache.txt").exists():
             ctx.run(["cmake", "--preset", preset, *defines])
+        if ctx.args.ide:
+            continue
         ctx.run(["cmake", "--build", folder, "-j", jobs])
         if preset.endswith("-tests"):
             ctx.run(["ctest", "--test-dir", folder, "-j", jobs, "--no-tests=error",
                      "--output-on-failure"])
-    if not ctx.args.no_install:
+    if not ctx.args.no_install and not ctx.args.ide:
         step("install")
         ctx.run(["cmake", "--install", binary_dir(manager.preset)])
+
+
+def database(manager: Manager, ctx: Ctx) -> Path:
+    """The folder whose compile_commands.json the editor reads.
+
+    The tests' folder has every file of src/ and tests/ (the program's has no
+    test); without it (--no-tests on a fresh checkout), the program's.
+    """
+    tests = binary_dir(f"{manager.preset}-tests")
+    program = binary_dir(manager.preset)
+    if (tests / "compile_commands.json").exists() or (ctx.args.dry_run and not ctx.args.no_tests):
+        return tests
+    return program
+
+
+def workspace(manager: Manager, cxx: Path, clangd: Path | None, db: Path) -> dict[str, object]:
+    """maestro.code-workspace: the folder, clangd's settings, tasks and a debugger.
+
+    clangd (the llvm-vs-code-extensions.vscode-clangd extension, on Open VSX
+    too, for Termux's code-oss) reads the database chosen above and asks the
+    compiler for its own include folders (--query-driver), so a clangd of
+    another LLVM still sees this compiler's C++ library. Microsoft's C/C++
+    IntelliSense is switched off, so the two don't both underline the code.
+    """
+    args = [
+        f"--compile-commands-dir={db}",
+        f"--query-driver={cxx}",
+        "--background-index",
+        "--header-insertion=never",
+        "-j=2",
+    ]
+    if not manager.reads_dot_clangd:
+        args.append("--enable-config=false")
+    excluded = {"build-*/": True, "**/.cache": True, "**/node_modules": True}
+    settings: dict[str, object] = {
+        "clangd.arguments": args,
+        "C_Cpp.intelliSenseEngine": "disabled",
+        "cmake.useCMakePresets": "always",
+        "cmake.configureOnOpen": False,
+        "files.exclude": {"**/.cache": True},
+        "search.exclude": excluded,
+        "files.watcherExclude": excluded,
+        "[cpp]": {
+            "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+            "editor.formatOnSave": True,
+        },
+    }
+    if clangd:
+        settings["clangd.path"] = str(clangd)
+    python = sys.executable
+
+    def task(label: str, *extra: str, default: bool = False) -> dict[str, object]:
+        entry: dict[str, object] = {
+            "label": label,
+            "type": "process",
+            "command": python,
+            "args": ["${workspaceFolder}/build.py", "--no-packages", *extra],
+            "options": {"cwd": "${workspaceFolder}"},
+            "problemMatcher": ["$gcc"],
+        }
+        if default:
+            entry["group"] = {"kind": "build", "isDefault": True}
+        return entry
+
+    return {
+        "folders": [{"path": "."}],
+        "settings": settings,
+        "extensions": {
+            "recommendations": [
+                "llvm-vs-code-extensions.vscode-clangd",
+                "ms-vscode.cmake-tools",
+                "vadimcn.vscode-lldb",
+            ],
+            "unwantedRecommendations": ["ms-vscode.cpptools"],
+        },
+        "tasks": {
+            "version": "2.0.0",
+            "tasks": [
+                task("build.py: tests, maestro, install", default=True),
+                task("build.py: maestro only", "--no-tests"),
+                task("build.py: compile_commands and this workspace", "--ide"),
+            ],
+        },
+        "launch": {
+            "version": "0.2.0",
+            "configurations": [
+                {
+                    "name": "maestro (CodeLLDB)",
+                    "type": "lldb",
+                    "request": "launch",
+                    "program": str(binary_dir(manager.preset) / "maestro"),
+                    "args": [],
+                    "cwd": "${workspaceFolder}",
+                    "terminal": "integrated",
+                },
+            ],
+        },
+    }
+
+
+def ide(ctx: Ctx, manager: Manager, cxx: Path) -> None:
+    """compile_commands.json at the root and maestro.code-workspace.
+
+    Both are this machine's (absolute paths), so .gitignore leaves them out.
+    The link is for tools that look at the root (clang-tidy, other editors);
+    clangd in VS Code gets the folder by its arguments. A workspace someone
+    edited is kept beside as maestro.code-workspace.bak before it changes.
+    """
+    import json
+
+    step("editor: compile_commands.json and maestro.code-workspace")
+    db = database(manager, ctx)
+    clangd = find_clangd(cxx)
+    print(f"database: {db / 'compile_commands.json'}")
+    print(f"clangd: {clangd or 'none found (install one; the workspace uses clangd on the PATH)'}")
+    text = json.dumps(workspace(manager, cxx, clangd, db), indent=2) + "\n"
+    link = SOURCE / "compile_commands.json"
+    target = Path(db.name) / "compile_commands.json"
+    print(f"$ ln -sfn {target} {link}")
+    file = SOURCE / "maestro.code-workspace"
+    print(f"write {file}")
+    if ctx.args.dry_run:
+        return
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(target)
+    if file.exists() and file.read_text() != text:
+        shutil.copy2(file, file.with_name(file.name + ".bak"))
+    file.write_text(text)
 
 
 def rawhide_note() -> str:
@@ -520,6 +703,7 @@ def report(manager: Manager, cxx: Path | None) -> None:
         ("release", os_release().get("PRETTY_NAME", "Termux") + rawhide_note()),
         ("preset", f"{manager.preset}, tests {manager.preset}-tests"),
         ("compiler", f"{cxx} (clang {clang_version(cxx)})" if cxx else "none yet (the packages bring it)"),
+        ("clangd", str(find_clangd(cxx) or "missing") if cxx else "missing"),
         ("cmake", ".".join(map(str, cmake)) if cmake else "missing"),
         ("vcpkg", f"{root} ({'ready' if (root / 'vcpkg').exists() else 'cloned' if root.exists() else 'missing'})"),
         ("triplet", triplet() if manager.linux_triplet else "the preset's (arm64-termux)"),
@@ -541,6 +725,9 @@ def main() -> None:
     parser.add_argument("--no-tests", action="store_true", help="skip the tests' build and ctest")
     parser.add_argument("--no-install", action="store_true", help="build without installing")
     parser.add_argument("--reconfigure", action="store_true", help="configure the folders again")
+    parser.add_argument("--ide", action="store_true",
+                        help="only configure, then compile_commands.json and maestro.code-workspace")
+    parser.add_argument("--no-ide", action="store_true", help="skip compile_commands.json and the workspace")
     parser.add_argument("--cxx", help="the clang++ to build with (default: clang 23, else the newest)")
     # Three jobs: Android's lmkd kills Termux when a build eats the memory
     # (the home CLAUDE.md: "build with -j 3").
@@ -586,8 +773,12 @@ def main() -> None:
 
     vcpkg(ctx, manager)
     build(ctx, manager, cxx)
+    if not args.no_ide:
+        ide(ctx, manager, cxx)
     step("done")
-    print(f"maestro: {binary_dir(manager.preset) / 'maestro'}")
+    if not args.ide:
+        print(f"maestro: {binary_dir(manager.preset) / 'maestro'}")
+    print("VS Code: code maestro.code-workspace")
 
 
 if __name__ == "__main__":

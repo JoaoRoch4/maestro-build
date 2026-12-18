@@ -14,3 +14,7 @@ node_modules/
 # maestromcp: the self-builds' logs, and Python's caches.
 /logs/
 __pycache__/
+# build.py: this machine's compile_commands.json link and VS Code workspace.
+/compile_commands.json
+/maestro.code-workspace
+/maestro.code-workspace.bak

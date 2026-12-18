@@ -38,6 +38,7 @@ ShellHooks terminal_of(int width, int height) {
           },
       .now = [] { return std::chrono::steady_clock::time_point{}; },
       .build_running = [] { return false; },
+      .other_run = [] { return false; },
   };
 }
 

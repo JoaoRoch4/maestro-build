@@ -36,6 +36,11 @@ class BuildControls : public MaestroBase {
   virtual void resume() = 0;
   /** Background: the window goes, the build goes on (maestro tail). */
   virtual void background() = 0;
+  /**
+   * The page goes (its tab closed, or the Shell's end): summary is what its
+   * summary() said last, for the terminal once the window is gone.
+   */
+  virtual void closed(std::string summary) = 0;
 };
 
 /** What the run is doing, for the buttons. */
@@ -68,6 +73,10 @@ class BuildPage : public Page {
  public:
   /** The build's window: preset names it; controls act on the build. */
   BuildPage(std::string preset, BuildControls& controls);
+  /** Hands the summary to controls (closed()): the page's last word. */
+  ~BuildPage() override;
+  BuildPage(const BuildPage&) = delete;
+  BuildPage& operator=(const BuildPage&) = delete;
 
   /** A line of the run's log, its newline included or not. */
   void append(std::string_view line);
@@ -75,6 +84,12 @@ class BuildPage : public Page {
   void tick(std::int64_t elapsed);
   /** The worker ended after total seconds, with code. */
   void ended(std::int64_t total, int code);
+
+  /**
+   * Whether the run still holds the window: building, or paused (Resume
+   * takes it on), until it ends. Another build waits meanwhile.
+   */
+  [[nodiscard]] bool busy() const { return state_ != RunState::kEnded; }
 
   /** Whether the log follows its end (Lock on). */
   [[nodiscard]] bool locked() const { return locked_; }

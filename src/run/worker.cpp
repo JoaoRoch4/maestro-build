@@ -111,7 +111,16 @@ std::expected<void, WorkerStop> Worker::step(std::vector<std::string> args) {
 
 std::expected<void, WorkerStop> Worker::steps() {
   if (options_.has("cloud")) {
-    // Built and downloaded by the front (`maestro step cloud`).
+    // gh on either side: found or started, watched, logged, downloaded
+    // (src/steps/cloudstep.cpp). Here, not in the front, so the build's
+    // window follows it from its first line (the user, 2026-12-18: "quando
+    // o programa abre no terminal e não mostra a interface, quando é o caso
+    // de quando você inicia a compilação na nuvem").
+    std::vector<std::string> cloud = {"cloud"};
+    for (const Target& target : targets_) {
+      cloud.push_back(std::format("{}:{}", target.preset, target.cloud));
+    }
+    if (auto done = step(std::move(cloud)); !done) return done;
     for (const Target& each : targets_) {
       const fs::path wanted = each.is_termux()
                                   ? fs::path(each.build_dir) / "MediaPlayerApp"
@@ -119,7 +128,7 @@ std::expected<void, WorkerStop> Worker::steps() {
       std::error_code error;
       if (!fs::exists(wanted, error)) {
         return std::unexpected(WorkerStop{
-            false, std::format("no cloud build ({}): the front downloads it",
+            false, std::format("no cloud build ({}) after maestro step cloud",
                                wanted.string())});
       }
     }

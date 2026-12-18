@@ -319,6 +319,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_attributes.cpp`
 - `tests/test_buildcleanup.cpp`
 - `tests/test_buildlayout.cpp`
+- `tests/test_buildguard.cpp`
 - `tests/test_buildpage.cpp`
 - `tests/test_buildview.cpp`
 - `tests/test_frameclock.cpp`
@@ -339,6 +340,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_snake.cpp`
 - `tests/test_themes.cpp`
 - `tests/test_ui.cpp`
+- `tests/test_uiwalk.cpp`
 - `tests/test_welcomepage.cpp`
 
 ## triplets/

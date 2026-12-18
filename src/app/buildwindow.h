@@ -107,6 +107,7 @@ class BuildWindow : public BuildControls {
   void pause() override;
   void resume() override;
   void background() override;
+  void closed(std::string summary) override;
 
  private:
   /** What a button asked the reader to do. */
@@ -139,9 +140,14 @@ class BuildWindow : public BuildControls {
   MenuModel& model_;
   std::string preset_;
   DocsControl* docs_;
-  Shell shell_;
-  // The build's tab: the Shell owns it; it can't be closed while it runs.
+  // The build's tab: the Shell owns it; it can't be closed while it runs,
+  // and closed() empties this when it goes. Declared before shell_, so
+  // that it outlives the Shell, which ends the page (and calls closed())
+  // when it goes.
   BuildPage* page_ = nullptr;
+  // What the page's summary said when it went (closed()).
+  std::string closed_summary_;
+  Shell shell_;
   // Background, or the run's Close: the worker goes on (UI thread only).
   bool left_ = false;
   // When the run began (its log's name): set before the reader starts.

@@ -206,6 +206,10 @@ TEST(WorkerTest, OnThePcNoBatteryNorBoost) {
 }
 
 TEST(WorkerTest, TheCloudsBuildMustBeThere) {
+  // The cloud is the worker's first step, so the build's window shows it
+  // from the start (the user, 2026-12-18: "quando o programa abre no
+  // terminal e não mostra a interface, quando ... você inicia a compilação
+  // na nuvem"); what it downloaded must then be there.
   Recorder runner;
   std::ostringstream out;
   const Options options = parsed({"-g"});
@@ -214,7 +218,24 @@ TEST(WorkerTest, TheCloudsBuildMustBeThere) {
   const auto done = worker.steps();
   ASSERT_FALSE(done.has_value());
   EXPECT_THAT(done.error().message, HasSubstr("no cloud build"));
-  EXPECT_TRUE(runner.calls.empty());
+  EXPECT_THAT(runner.calls, ElementsAre("cloud android-ci-max:release"));
+  EXPECT_THAT(out.str(), HasSubstr("did cloud android-ci-max:release"));
+}
+
+TEST(WorkerTest, AFailedCloudStepInstallsNothing) {
+  Recorder runner;
+  runner.failing.insert("cloud");
+  std::ostringstream out;
+  const Options options = parsed({"-Ag"});
+  Worker worker(runner, options, maestro::targets_for(options, false),
+                "/bin/maestro", false, out);
+  const auto done = worker.steps();
+  ASSERT_FALSE(done.has_value());
+  EXPECT_THAT(done.error().message, HasSubstr("maestro step cloud"));
+  // Every target's run, found or started, in one step; then nothing.
+  EXPECT_THAT(runner.calls, ElementsAre("cloud android-ci-max:release "
+                                        "android-ci-debug:debug "
+                                        "android-ci-relwithdebinfo:relDbg"));
 }
 
 TEST(WorkerTest, TheChecksAskedByTheOptions) {

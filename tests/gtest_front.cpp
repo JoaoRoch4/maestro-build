@@ -70,7 +70,7 @@ TEST(FrontTest, NoAdbIsNoFailure) {
   EXPECT_FALSE(front.connected());
 }
 
-TEST(FrontTest, PyrightAndTheCloudComeFirst) {
+TEST(FrontTest, PyrightComesFirstTheCloudIsTheWorkers) {
   StrictMock<FakeRunner> runner;
   testing::InSequence order;
   EXPECT_CALL(runner, stream(Argv{"/bin/maestro", "step", "pyright"}, _))
@@ -83,16 +83,11 @@ TEST(FrontTest, PyrightAndTheCloudComeFirst) {
   EXPECT_TRUE(checked.prepare(out).has_value());
   EXPECT_EQ(out.str(), "0 errors\n");
 
-  EXPECT_CALL(
-      runner,
-      stream(Argv{"/bin/maestro", "step", "cloud", "android-ci-max:release",
-                  "android-ci-debug:debug", "android-ci-relwithdebinfo:relDbg"},
-             _))
-      .WillOnce(Return(1));
+  // The cloud runs in the worker, inside the build's window: the front
+  // only connects adb (no `step cloud` here; the StrictMock refuses one).
+  EXPECT_CALL(runner, run(_)).WillOnce(Return(0));
   Front cloud = front_for(runner, {"-Ag"});
-  const auto prepared = cloud.prepare(out);
-  ASSERT_FALSE(prepared.has_value());
-  EXPECT_THAT(prepared.error(), HasSubstr("maestro step cloud"));
+  EXPECT_TRUE(cloud.prepare(out).has_value());
 }
 
 TEST(FrontTest, TermuxNeedsNoAdb) {

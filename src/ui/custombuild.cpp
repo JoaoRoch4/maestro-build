@@ -117,7 +117,11 @@ std::vector<ModalButton> CustomBuildModal::buttons() {
               [this] {
                 auto options = parsed();
                 if (!options) return;
-                model_.apply(*options);
+                // A build that waits (one runs) keeps the options it has:
+                // finish() says why.
+                if (!shell().refuses(MenuAction::kBuild)) {
+                  model_.apply(*options);
+                }
                 shell().finish(MenuAction::kBuild);
               },
       },

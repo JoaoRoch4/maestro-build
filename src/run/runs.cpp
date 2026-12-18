@@ -77,6 +77,21 @@ std::optional<fs::path> Runs::stop_newest() const {
   return std::nullopt;
 }
 
+std::string Runs::proc_cmdline(pid_t pid) {
+  return read_file(fs::path("/proc") / std::to_string(pid) / "cmdline");
+}
+
+std::optional<fs::path> Runs::running(CmdlineOf cmdline_of) const {
+  for (const fs::path& pid_file : files(".pid")) {
+    const std::optional<pid_t> pid = read_pid(pid_file);
+    if (!pid || !is_worker(cmdline_of(*pid))) continue;
+    fs::path log = pid_file;
+    log.replace_extension(".log");
+    return log;
+  }
+  return std::nullopt;
+}
+
 bool Runs::is_worker(std::string_view cmdline) {
   while (!cmdline.empty()) {
     const auto end = cmdline.find('\0');

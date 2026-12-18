@@ -250,6 +250,7 @@ if(MAESTRO_TESTS)
     tests/test_runs.cpp
     tests/test_runlog.cpp
     tests/test_ui.cpp
+    tests/test_uiwalk.cpp
     tests/test_themes.cpp
     tests/test_welcomepage.cpp
   )

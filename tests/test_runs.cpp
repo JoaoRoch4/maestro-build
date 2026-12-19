@@ -127,3 +127,48 @@ TEST_CASE("stop: the newest worker's group, never another process", "[runs]") {
   killpg(other, SIGKILL);
   waitpid(other, &status, 0);
 }
+
+namespace {
+
+// What /proc says of a pid: 41 and 42 are workers, 43 a shell; others gone.
+std::string fake_cmdline(pid_t pid) {
+  if (pid == 41 || pid == 42) {
+    return std::string("maestro\0step\0worker\0--native-rerun\0", 35);
+  }
+  if (pid == 43) return std::string("bash\0", 5);
+  return {};
+}
+
+}  // namespace
+
+TEST_CASE("running: the newest run whose worker still goes", "[runs]") {
+  // The menu asks this before a build (the user, 2026-12-18: "corrige ele
+  // ... iniciar duas builds"): a run left in the background is still one.
+  Folder folder;
+  const auto now = fs::file_time_type::clock::now();
+  const fs::path logs = folder.path();
+  write(logs / "buildApk-android-1.log", "", now - std::chrono::hours(2));
+  write(logs / "buildApk-android-1.pid", "41\n", now - std::chrono::hours(2));
+  write(logs / "buildApk-android-2.log", "", now - std::chrono::hours(1));
+  write(logs / "buildApk-android-2.pid", "999\n", now - std::chrono::hours(1));
+  const Runs runs(logs);
+  // The newest pid is gone (a run killed with its .pid left): the older one
+  // still goes.
+  REQUIRE(runs.running(&fake_cmdline) ==
+          std::optional(logs / "buildApk-android-1.log"));
+  // Its pid taken by another program: no run.
+  write(logs / "buildApk-android-1.pid", "43\n", now - std::chrono::hours(2));
+  CHECK_FALSE(runs.running(&fake_cmdline).has_value());
+}
+
+TEST_CASE("running: no folder, no pid, a pid that isn't one: no run",
+          "[runs]") {
+  Folder folder;
+  CHECK_FALSE(Runs(folder.path() / "none").running(&fake_cmdline));
+  const auto now = fs::file_time_type::clock::now();
+  write(folder.path() / "buildApk-x.pid", "not a pid", now);
+  CHECK_FALSE(Runs(folder.path()).running(&fake_cmdline));
+  // This test itself is not a worker.
+  write(folder.path() / "buildApk-x.pid", std::to_string(getpid()), now);
+  CHECK_FALSE(Runs(folder.path()).running());
+}

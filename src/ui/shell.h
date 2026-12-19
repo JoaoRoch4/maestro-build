@@ -65,6 +65,11 @@ struct ShellHooks {
   std::function<ftxui::Dimensions()> size;
   std::function<std::chrono::steady_clock::time_point()> now;
   std::function<bool()> build_running;
+  /**
+   * Whether another run's worker goes: one left in the background, or
+   * another maestro's (Runs::running()). None: never.
+   */
+  std::function<bool()> other_run;
 
   /** A terminal's: its size, the steady clock, no build running yet. */
   static ShellHooks terminal();
@@ -121,6 +126,15 @@ class Shell : public MaestroBase {
     return hooks_.now();
   }
   [[nodiscard]] bool build_running() const { return hooks_.build_running(); }
+  /** Whether another run's worker goes (ShellHooks::other_run). */
+  [[nodiscard]] bool other_run() const {
+    return hooks_.other_run != nullptr && hooks_.other_run();
+  }
+  /**
+   * Whether finish(action) would wait, with a message, for a build that
+   * runs: Custom Build sets its options only when it won't.
+   */
+  [[nodiscard]] bool refuses(MenuAction action) const;
   /** The layout for the size now. */
   [[nodiscard]] const ScreenLayout& layout() const;
   /**
@@ -190,6 +204,8 @@ class Shell : public MaestroBase {
   void focus_child(const ftxui::ComponentBase* child);
 
   void back();
+  // The kRefusals line that keeps action from running now, if any.
+  [[nodiscard]] std::optional<std::size_t> refusal(MenuAction action) const;
   void ask_exit();
   void pop_menu();
   void step_tab(std::ptrdiff_t by);

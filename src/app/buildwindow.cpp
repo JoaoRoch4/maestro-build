@@ -6,6 +6,7 @@
 
 #include "mainmenu.h"
 #include "runlog.h"
+#include "runs.h"
 
 namespace maestro {
 
@@ -29,10 +30,10 @@ BuildWindow::BuildWindow(WindowRun& source, MenuModel& model,
           .now = [] { return std::chrono::steady_clock::now(); },
           // Exit's modal waits before its OK while the build runs, and the
           // menu's actions wait for it (Shell::finish()).
-          .build_running =
-              [this] {
-                return page_ != nullptr && page_->state() == RunState::kRunning;
-              },
+          .build_running = [this] { return page_ != nullptr && page_->busy(); },
+          // Another run's worker (one left in the background before): the
+          // next Build waits for it too, once this one has ended.
+          .other_run = [] { return Runs().running().has_value(); },
       }) {}
 
 BuildWindow::~BuildWindow() = default;
@@ -82,11 +83,13 @@ std::optional<int> BuildWindow::run(const Front::Started& started,
     while (!(code = source_.exited(running->worker))) {
       std::this_thread::sleep_for(kReadEvery);
     }
-    page_->ended(elapsed(), *code);
+    if (page_ != nullptr) page_->ended(elapsed(), *code);
     MutexLock lock(mutex_);
     code_ = code;
   }
-  terminal << page_->summary() << '\n';
+  // The tab may be gone (C-x k on an ended run, then Build: the page had
+  // been freed, and maestro died here; lldb-dap, 2026-12-18).
+  terminal << (page_ != nullptr ? page_->summary() : closed_summary_) << '\n';
   MutexLock lock(mutex_);
   // Paused and never resumed: as a run stopped.
   return code_.value_or(130);
@@ -107,6 +110,11 @@ void BuildWindow::resume() { ask(Request::kResume); }
 void BuildWindow::background() {
   left_ = true;
   shell_.quit();
+}
+
+void BuildWindow::closed(std::string summary) {
+  page_ = nullptr;
+  closed_summary_ = std::move(summary);
 }
 
 void BuildWindow::ask(Request request) {
@@ -234,6 +242,8 @@ void BuildWindow::drain() {
     next.elapsed = inbox_.elapsed;
     taken = std::exchange(inbox_, std::move(next));
   }
+  // The tab closed: the run had ended, nothing more to show.
+  if (page_ == nullptr) return;
   for (const std::string& line : taken.lines) page_->append(line);
   page_->tick(taken.elapsed);
   if (taken.ended) page_->ended(taken.ended->first, taken.ended->second);

@@ -59,6 +59,19 @@ class Runs : public MaestroBase {
    */
   static bool stop_worker(pid_t pid);
 
+  /** A pid's arguments, each ended by a NUL ("" when it's gone). */
+  using CmdlineOf = std::string (*)(pid_t pid);
+  /** What `/proc/<pid>/cmdline` says. */
+  static std::string proc_cmdline(pid_t pid);
+
+  /**
+   * The newest run whose worker still goes (one left in the background, or
+   * another maestro's): its log; nullopt when none does. cmdline_of reads a
+   * pid's arguments (the tests give their own).
+   */
+  [[nodiscard]] std::optional<std::filesystem::path> running(
+      CmdlineOf cmdline_of = &Runs::proc_cmdline) const;
+
  private:
   std::filesystem::path logs_;
 };

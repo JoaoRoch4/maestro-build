@@ -38,6 +38,7 @@ ShellHooks sized(int columns, int rows,
       },
       .now = [clock] { return *clock; },
       .build_running = [] { return false; },
+      .other_run = [] { return false; },
   };
 }
 

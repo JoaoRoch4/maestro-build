@@ -21,7 +21,11 @@ bool ready(const std::future<std::optional<std::size_t>>& answer) {
 }  // namespace
 
 TEST_CASE("without a terminal nobody is asked, and nothing waits", "[ui]") {
-  // ctest gives no terminal: as through `native` or buildmcp.
+  // ctest gives no terminal: as through `native` or buildmcp. Run by hand
+  // on one (or under lldb-dap, which gives a pty), there is nothing to see.
+  if (isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1) {
+    SKIP("a terminal is attached: this is the case without one");
+  }
   TerminalUi ui;
   CHECK_FALSE(ui.interactive());
   auto answer = ui.ask("commit?", {"yes", "no"});

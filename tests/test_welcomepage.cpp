@@ -39,6 +39,7 @@ TEST_CASE("maestro opens on the menu beside the welcome tab", "[welcome]") {
       .size = [] { return ftxui::Dimensions{.dimx = 45, .dimy = 40}; },
       .now = [clock] { return *clock; },
       .build_running = [] { return false; },
+      .other_run = [] { return false; },
   });
   MenuModel model(Options{}, /*on_pc=*/false);
   shell.set_menu(std::make_unique<MainMenu>(shell, model));

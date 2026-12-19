@@ -20,8 +20,13 @@ class FakeControls : public maestro::BuildControls {
   void pause() override { calls.emplace_back("pause"); }
   void resume() override { calls.emplace_back("resume"); }
   void background() override { calls.emplace_back("background"); }
+  void closed(std::string summary) override {
+    calls.emplace_back("closed");
+    last_summary = std::move(summary);
+  }
 
   std::vector<std::string> calls;
+  std::string last_summary;
 };
 
 // The page drawn on a screen width wide and height high: twice, as the
@@ -179,4 +184,21 @@ TEST_CASE("the run's end: the summary on the floor, the buttons it has",
   CHECK(label_of(page, "stop").empty());
   CHECK(label_of(page, "pause").empty());
   CHECK_FALSE(label_of(page, "lock").empty());
+}
+
+TEST_CASE("a closed tab hands its summary over before it goes", "[buildpage]") {
+  // The user closed an ended build's tab (C-x k) and pressed Build again:
+  // the window then printed the summary of a page the Shell had already
+  // destroyed, and maestro died in std::format (lldb-dap, 2026-12-18).
+  FakeControls controls;
+  {
+    BuildPage page("termux", controls);
+    page.append("12:00:00   0:00  ==> clean\n");
+    page.ended(65, 0);
+    // Drawn once, as the window does: the summary fits its width.
+    static_cast<void>(drawn(page, 70, 8));
+    CHECK(controls.calls.empty());
+  }
+  REQUIRE(controls.calls == std::vector<std::string>{"closed"});
+  CHECK(controls.last_summary.contains("total 1:05"));
 }

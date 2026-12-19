@@ -49,6 +49,7 @@ ShellHooks still_terminal() {
       .size = [] { return ftxui::Dimensions{.dimx = 80, .dimy = 24}; },
       .now = [] { return std::chrono::steady_clock::time_point{}; },
       .build_running = [] { return false; },
+      .other_run = [] { return false; },
   };
 }
 

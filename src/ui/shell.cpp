@@ -6,6 +6,7 @@
 
 #include "keys.h"
 #include "overloaded.h"
+#include "runs.h"
 #include "screenlook.h"
 
 namespace maestro {
@@ -68,6 +69,9 @@ ShellHooks ShellHooks::terminal() {
       .size = [] { return ftxui::Terminal::Size(); },
       .now = [] { return std::chrono::steady_clock::now(); },
       .build_running = [] { return false; },
+      // A run left in the background, or another maestro's, in this
+      // project's logs/ (the working folder).
+      .other_run = [] { return Runs().running().has_value(); },
   };
 }
 
@@ -246,17 +250,69 @@ void Shell::step_tab(std::ptrdiff_t by) {
   focus_ = Window::kTabs;
 }
 
+namespace {
+
+// What starts another run: these wait for any build that goes, here or in
+// the background (the user, 2026-12-18: "corrige ele interomper a build ou
+// iniciar duas builds por que clicou na aba build").
+static constexpr auto kStartsRun =
+    std::to_array<MenuAction>({MenuAction::kBuild, MenuAction::kAgain});
+
+// Why an action waits, and what the message says.
+struct Refusal {
+  bool (*applies)(const Shell& shell, MenuAction action);
+  std::string_view id;
+  std::string_view title;
+  std::array<std::string_view, 2> text;
+};
+
+static constexpr auto kRefusals = std::to_array<Refusal>({
+    // The menu's actions start another run or take the terminal (Build,
+    // Again, Tail, Stop, Usage): while the window's build goes (paused
+    // too), they wait, and the window's own buttons say what can be done
+    // meanwhile. Exit's OK (kQuit) stops the build, as its modal says.
+    {.applies =
+         [](const Shell& shell, MenuAction action) {
+           return action != MenuAction::kQuit && shell.build_running();
+         },
+     .id = "build-running",
+     .title = "A build runs",
+     .text = {"The build's window has Stop, Pause (Resume) and Background.",
+              "Background gives the terminal back; the build goes on."}},
+    // A run left in the background, or another maestro's: one build at a
+    // time on the same folders; Tail follows it and Stop ends it.
+    {.applies =
+         [](const Shell& shell, MenuAction action) {
+           return std::ranges::contains(kStartsRun, action) &&
+                  shell.other_run();
+         },
+     .id = "another-run",
+     .title = "Another build runs",
+     .text = {"A build started before still goes (in the background).",
+              "Tail follows it and Stop ends it; then Build again."}},
+});
+
+}  // namespace
+
+std::optional<std::size_t> Shell::refusal(MenuAction action) const {
+  const auto found =
+      std::ranges::find_if(kRefusals, [this, action](const Refusal& refusal) {
+        return refusal.applies(*this, action);
+      });
+  if (found == kRefusals.end()) return std::nullopt;
+  return static_cast<std::size_t>(found - kRefusals.begin());
+}
+
+bool Shell::refuses(MenuAction action) const {
+  return refusal(action).has_value();
+}
+
 void Shell::finish(MenuAction action) {
-  // The menu's actions start another run or take the terminal (Build,
-  // Again, Tail, Stop, Usage): while the build's window builds, they wait,
-  // and the window's own buttons say what can be done meanwhile. Exit's OK
-  // (kQuit) stops the build, as its modal says.
-  if (action != MenuAction::kQuit && build_running()) {
+  if (const std::optional<std::size_t> index = refusal(action)) {
+    const Refusal& refusal = kRefusals[*index];
     show(std::make_unique<MessageModal>(
-        *this, "build-running", "A build runs",
-        std::vector<std::string>{
-            "The build's window has Stop, Pause and Background.",
-            "Background gives the terminal back; the build goes on."}));
+        *this, std::string(refusal.id), std::string(refusal.title),
+        std::vector<std::string>(refusal.text.begin(), refusal.text.end())));
     return;
   }
   outcome_ = action;
@@ -470,8 +526,8 @@ ftxui::Element Shell::tab_bar() {
   // none moves while it draws.
   title_boxes_.assign(tabs_.size(), ftxui::Box{});
   // Empty boxes (min above max) for the tabs without a ❌: no touch lands.
-  close_boxes_.assign(tabs_.size(),
-                      ftxui::Box{.x_min = 1, .x_max = 0, .y_min = 1, .y_max = 0});
+  close_boxes_.assign(
+      tabs_.size(), ftxui::Box{.x_min = 1, .x_max = 0, .y_min = 1, .y_max = 0});
 
   ftxui::Elements cells;
   for (std::size_t i = 0; i < tabs_.size(); ++i) {

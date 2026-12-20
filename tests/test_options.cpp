@@ -208,6 +208,8 @@ TEST_CASE("the preset the options name", "[options]") {
   CHECK(target({"-D"}).unsigned_apk() ==
         "build/build-debug/android-build/build/outputs/apk/debug/"
         "android-build-debug.apk");
+  CHECK(target({}).aligned_apk() ==
+        "build/build-no-op/android-build/MediaPlayerApp-aligned.apk");
   CHECK(target({}).signed_apk() ==
         "build/build-no-op/android-build/MediaPlayerApp-signed.apk");
   CHECK(target({"-X"}).signed_apk() ==
@@ -283,6 +285,7 @@ TEST_CASE("the variant: the app, or the debuggable APK beside it",
         "com.rocha.owlview.debug/"
         "com.example.qtmediaplayer.PlayerActivity");
   CHECK(debug.signed_name() == "MediaPlayerApp-debug-signed.apk");
+  CHECK(debug.aligned_name() == "MediaPlayerApp-debug-aligned.apk");
   CHECK(debug.key_alias() == "androiddebugkey");
   CHECK(debug.keystore_pass("/h") == "pass:android");
 
@@ -293,6 +296,7 @@ TEST_CASE("the variant: the app, or the debuggable APK beside it",
         "com.rocha.owlview.reldebug/"
         "com.example.qtmediaplayer.PlayerActivity");
   CHECK(reldebug.signed_name() == "MediaPlayerApp-reldebug-signed.apk");
+  CHECK(reldebug.aligned_name() == "MediaPlayerApp-reldebug-aligned.apk");
   CHECK(reldebug.keystore("/h") == "/h/.android/debug.keystore");
 }
 

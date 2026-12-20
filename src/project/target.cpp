@@ -153,12 +153,16 @@ std::string Variant::activity(const Packages& packages) const {
                      packages.classes);
 }
 
-std::string Variant::signed_name() const {
-  if (!debuggable) return "MediaPlayerApp-signed.apk";
+std::string Variant::apk_name(std::string_view stage) const {
+  if (!debuggable) return std::format("MediaPlayerApp-{}.apk", stage);
   std::string_view name = suffix;
   if (name.starts_with('.')) name.remove_prefix(1);
-  return std::format("MediaPlayerApp-{}-signed.apk", name);
+  return std::format("MediaPlayerApp-{}-{}.apk", name, stage);
 }
+
+std::string Variant::aligned_name() const { return apk_name("aligned"); }
+
+std::string Variant::signed_name() const { return apk_name("signed"); }
 
 std::string Variant::keystore(std::string_view home) const {
   return std::format("{}/.android/{}.keystore", home,
@@ -178,6 +182,10 @@ std::string Target::unsigned_apk() const {
   const std::string outputs = build_dir + "/android-build/build/outputs/apk";
   return debuggable ? outputs + "/debug/android-build-debug.apk"
                     : outputs + "/release/android-build-release-unsigned.apk";
+}
+
+std::string Target::aligned_apk() const {
+  return build_dir + "/android-build/" + variant().aligned_name();
 }
 
 std::string Target::signed_apk() const {

@@ -545,6 +545,35 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   return TestRun(runner_, ui_, host_.termux()).run(RunTests{});
 }
 
+int Session::run_one(const Zips& command) {
+  auto project = enter_project();
+  if (!project) return fail(project.error());
+  auto parsed = parse_args(command.args);
+  if (!parsed) return fail(parsed.error());
+  if (parsed->has("cloud")) {
+    return fail("zips: here only; the cloud's APK makes its zips itself (-g)");
+  }
+  auto presets = Presets::read(*project);
+  if (!presets) return fail(presets.error());
+  const bool on_pc = host_.on_pc();
+  const bool through_native = phone_access(on_pc).through_native;
+  const fs::path gradle_home =
+      (on_pc ? fs::path(host_.home()) : fs::path(Host::kTermuxHome)) /
+      ".gradle";
+  // Each build dir the letters pick (-A: the three), as a build's.
+  for (const Target& target : targets_for(*parsed, on_pc)) {
+    if (!target.makes_apk()) {
+      return fail(std::format("zips: {} makes no APK", target.preset));
+    }
+    const bool ok = CMakeStep(runner_, *project, *presets, target, on_pc,
+                              through_native, gradle_home)
+                        .zips(std::cout);
+    std::cout.flush();
+    if (!ok) return 1;
+  }
+  return 0;
+}
+
 int Session::run_one(const Doxy& command) {
   // The host itself needs no project: what it serves is its argument.
   if (command.action == DoxyAction::kHost) {

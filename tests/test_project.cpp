@@ -284,6 +284,17 @@ TEST_CASE("self: the step self, the words after it for the new binary",
         Commands{StepRun{.name = "self", .args = {"B", "-x"}}});
 }
 
+TEST_CASE("zips: the APK's two zips alone, with the build's letters",
+          "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::Zips;
+  CHECK(line({"zips"}) == Commands{Zips{}});
+  CHECK(line({"zips", "-D"}) == Commands{Zips{.args = {"-D"}}});
+  // Another command after it, as after any other.
+  CHECK(line({"zips", "-x", "B", "-x"}) ==
+        Commands{Zips{.args = {"-x"}}, maestro::Build{.args = {"-x"}}});
+}
+
 TEST_CASE("doxy: open (alone too), close, and host with its folder",
           "[commands]") {
   using Commands = std::vector<Command>;

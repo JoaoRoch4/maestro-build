@@ -68,6 +68,7 @@ class Session : public Reporter {
   // doxy [open|close]: the project's Doxygen HTML served (DoxyHost); doxy
   // host <html> is the server itself.
   int run_one(const Doxy& command);
+  int run_one(const Zips& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
   // The newest run's log as it grows (tail -F), its lines painted on a

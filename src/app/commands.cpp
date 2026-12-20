@@ -28,6 +28,7 @@ constexpr std::string_view kPair = "pair";
 constexpr std::string_view kSelf = "self";
 // The Doxygen HTML's host (Doxy).
 constexpr std::string_view kDoxy = "doxy";
+constexpr std::string_view kZips = "zips";
 constexpr std::string_view kDoxyUsage = "doxy [open | close]";
 
 // doxy's words: its action, and whether a folder follows it (host's).
@@ -236,6 +237,7 @@ class LineParser {
         {kPair, &LineParser::pair},
         {kSelf, &LineParser::self},
         {kDoxy, &LineParser::doxy},
+        {kZips, &LineParser::zips},
     });
     return kCommandWords;
   }
@@ -424,6 +426,20 @@ class LineParser {
   // error: the build's own rules check them later).
   std::optional<std::string> build_word() {
     build();
+    return std::nullopt;
+  }
+
+  // zips [letters]: the build's letters, read as a build's are.
+  std::optional<std::string> zips() {
+    Zips command;
+    while (more() && !is_command(next())) {
+      const std::string& arg = args_[index_++];
+      command.args.push_back(arg);
+      if (waits_for_value(arg) && more()) {
+        command.args.push_back(args_[index_++]);
+      }
+    }
+    commands_.emplace_back(std::move(command));
     return std::nullopt;
   }
 

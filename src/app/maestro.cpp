@@ -33,6 +33,14 @@ int Maestro::run() const noexcept {
 
 int Maestro::run_args(std::vector<std::string> args) const {
   const Host host;
+  // Termux's environment where the shell lacks it (Host::missing_environment),
+  // for every program maestro runs, here and in its run's own process. Before
+  // any thread: a setenv() beside a getenv() is a data race.
+  const char* prefix = std::getenv("PREFIX");
+  for (const auto& [name, value] : Host::missing_environment(
+           host.termux(), prefix == nullptr ? "" : prefix)) {
+    setenv(name.c_str(), value.c_str(), 1);
+  }
   // The theme the user picked last (the Options tab), for the menu and the
   // build's lines alike.
   load_theme(host.config_path());

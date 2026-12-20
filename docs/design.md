@@ -32,7 +32,7 @@ O boost fica para a última etapa (escolha do usuário, 2026-11-17: "deixe o boo
    - os passos, na ordem e nas condições do Python:
      - a bateria (`-f`), `-c`, o vcpkg (só quando as entradas dele mudaram), o configure (só quando os presets mudaram);
      - o build, com um job por 700 MB livres (de 2 a 4, ou `-j`) e uma nova tentativa no "Pointer tag … was truncated";
-     - a assinatura (chave de release, ou a de debug com `-D`/`-X`);
+     - a assinatura (chave de release, ou a de debug com `-D`/`-X`), com o alinhamento antes: desde 2026-12-20 (o usuário: "faz o maestro alinhar o apk pra 16 4") o passo `sign` roda `zipalign -P 16 -f 4` (as bibliotecas nativas não comprimidas em páginas de 16 KB, que um Android 15 ou mais novo com páginas de 16 KB mapeia direto do APK; o resto a 4 bytes), o `apksigner` com `--alignment-preserved` e um `zipalign -c -P 16 4` no APK assinado, que reprova o passo se o alinhamento se perdeu;
      - `install -r -g` pelo adb próprio (o rish como reserva), e abrir o app;
      - `-t`/`-p` com o `run-termux.sh`/`qml-preview.sh`;
    - também `-n`, `-r`, `-l`, `-L`, `-B`, `-T`, `-K`, `-P`, `-e`.

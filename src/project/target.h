@@ -43,6 +43,13 @@ struct Variant {
    * keeps the project's classes' package in every APK).
    */
   std::string activity(const Packages& packages) const;
+  /**
+   * The APK's file at stage (aligned, signed): MediaPlayerApp-<stage>.apk,
+   * or MediaPlayerApp-<suffix without the dot>-<stage>.apk when debuggable.
+   */
+  std::string apk_name(std::string_view stage) const;
+  /** zipalign's output, the APK apksigner signs (SignStep). */
+  std::string aligned_name() const;
   std::string signed_name() const;
   /** home: the one holding ~/.android (Termux's on the phone). */
   std::string keystore(std::string_view home) const;
@@ -78,6 +85,8 @@ struct Target {
   }
   /** What Gradle made: assembleRelease's unsigned APK, or assembleDebug's. */
   std::string unsigned_apk() const;
+  /** unsigned_apk() after zipalign, before apksigner. */
+  std::string aligned_apk() const;
   std::string signed_apk() const;
   /** The APK's builds (androiddeployqt and Gradle), not Termux's. */
   bool uses_gradle() const;

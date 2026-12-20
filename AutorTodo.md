@@ -16,6 +16,9 @@ Bom trabalho.
 
 ## agora
 
+- Fazer o maestro alinhar o APK para 16 e 4 antes de assinar: `zipalign -P 16 4` (20 dez 2026: "faz o maestro alinhar o apk pra 16 4").
+  - *(IA, 20 dez 2026: feito no branch `claude/zipalign-16k`; falta a prova nativa (`native maestro self test`) para entrar na `main`.)*
+
 - O maestro aberto direto no container Fedora (sem o `native`) não compila o APK: o vcpkg para na detecção do compilador do triplet `arm64-termux`, porque o ambiente do container não tem `PREFIX`, e o CMake 4.5.2 do Termux lê `$PREFIX/include/android/api-level.h` (20 dez 2026: "faz a correção no maestro").
 
 - **!!!!** O maestro ainda não consegue fazer builds na nuvem, nem download, nem log detalhado.

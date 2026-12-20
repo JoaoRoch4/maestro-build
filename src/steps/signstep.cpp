@@ -32,23 +32,46 @@ std::vector<std::string> SignStep::missing() const {
   return absent;
 }
 
-std::vector<std::string> SignStep::command() const {
-  const Variant variant = target_.variant();
+std::span<const SignStep::Tool> SignStep::tools() {
+  // In a member function the class is complete, so the table can point to
+  // its members.
+  static constexpr auto kTools = std::to_array<Tool>({
+      {"zipalign", &SignStep::align_command},
+      {"apksigner", &SignStep::command},
+      {"zipalign -c", &SignStep::check_command},
+  });
+  return kTools;
+}
+
+std::vector<std::string> SignStep::on_host(
+    std::vector<std::string> tool) const {
   std::vector<std::string> argv;
   if (through_native_) argv.emplace_back("native");
   argv.emplace_back("env");
   if (!on_pc_)
     argv.push_back(std::format("PATH={}/bin:/system/bin", Host::kTermuxPrefix));
-  // PKCS12: the key's password is the store's.
-  for (std::string arg :
-       {std::string("apksigner"), std::string("sign"), std::string("--ks"),
-        variant.keystore(home_), std::string("--ks-key-alias"),
-        variant.key_alias(), std::string("--ks-pass"),
-        variant.keystore_pass(home_), std::string("--out"),
-        target_.signed_apk(), target_.unsigned_apk()}) {
-    argv.push_back(std::move(arg));
-  }
+  std::ranges::move(tool, std::back_inserter(argv));
   return argv;
+}
+
+std::vector<std::string> SignStep::align_command() const {
+  return on_host({"zipalign", "-P", std::to_string(kLibPageKb), "-f",
+                  std::to_string(kEntryAlignBytes), target_.unsigned_apk(),
+                  target_.aligned_apk()});
+}
+
+std::vector<std::string> SignStep::command() const {
+  const Variant variant = target_.variant();
+  // PKCS12: the key's password is the store's.
+  return on_host({"apksigner", "sign", "--ks", variant.keystore(home_),
+                  "--ks-key-alias", variant.key_alias(), "--ks-pass",
+                  variant.keystore_pass(home_), "--alignment-preserved",
+                  "--out", target_.signed_apk(), target_.aligned_apk()});
+}
+
+std::vector<std::string> SignStep::check_command() const {
+  return on_host({"zipalign", "-c", "-P", std::to_string(kLibPageKb),
+                  std::to_string(kEntryAlignBytes), target_.signed_apk()});
 }
 
 bool SignStep::run(std::ostream& out) {
@@ -67,23 +90,31 @@ bool SignStep::run(std::ostream& out) {
         << std::flush;
     return false;
   }
-  const auto code = runner_.stream(
-      command(), [&out](std::string_view line) { out << line << std::flush; });
-  if (!code || *code != 0) {
-    out << std::format("\nmaestro: apksigner failed{}\n",
-                       code ? "" : ": " + code.error())
-        << std::flush;
-    return false;
+  for (const Tool& tool : tools()) {
+    const auto code = runner_.stream(
+        (this->*tool.argv)(),
+        [&out](std::string_view line) { out << line << std::flush; });
+    if (!code || *code != 0) {
+      out << std::format("\nmaestro: {} failed{}\n", tool.name,
+                         code ? "" : ": " + code.error())
+          << std::flush;
+      return false;
+    }
   }
   const std::chrono::duration<double> took =
       std::chrono::steady_clock::now() - began;
   out << std::format("==> {}: {:.1f} s\n", name, took.count());
+  // The signed APK has it all; the aligned one would only take the space.
+  std::error_code unkept;
+  fs::remove(root_ / target_.aligned_apk(), unkept);
   std::error_code error;
   const auto size = fs::file_size(root_ / target_.signed_apk(), error);
   const auto packages = read_packages(root_);
-  out << std::format("APK: {} ({:.1f} MB{})\n", target_.signed_apk(),
+  out << std::format("APK: {} ({:.1f} MB{}, aligned {} KB/{})\n",
+                     target_.signed_apk(),
                      error ? 0.0 : static_cast<double>(size) / 1e6,
-                     packages ? ", " + variant.package(*packages) : "")
+                     packages ? ", " + variant.package(*packages) : "",
+                     kLibPageKb, kEntryAlignBytes)
       << std::flush;
   return true;
 }

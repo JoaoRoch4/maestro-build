@@ -28,6 +28,8 @@ using OnLine = std::function<void(std::string_view)>;
 
 class FakeRunner : public Runner {
  public:
+  MOCK_METHOD((std::expected<pid_t, std::string>), start, (const Argv& argv),
+              (override));
   MOCK_METHOD((std::expected<int, std::string>), run, (const Argv& argv),
               (override));
   MOCK_METHOD((std::expected<Captured, std::string>), capture,
@@ -40,13 +42,54 @@ class FakeRunner : public Runner {
 const PhoneAccess kContainer{false, true};
 const PhoneAccess kTermux{false, false};
 
-Front front_for(Runner& runner, Argv args, PhoneAccess access = kContainer) {
+Front front_for(
+    Runner& runner, Argv args, PhoneAccess access = kContainer,
+    maestro::Runs::CmdlineOf cmdline_of = &maestro::Runs::proc_cmdline) {
   auto options = maestro::parse_args(args);
   EXPECT_TRUE(options.has_value());
   EXPECT_FALSE(maestro::check(*options, false).has_value());
   return Front(runner, *options, maestro::targets_for(*options, false),
-               "/bin/maestro", access, "Termux");
+               "/bin/maestro", access, "Termux", cmdline_of);
 }
+
+// Every pid reads as a worker's (`maestro step worker … --native-rerun`), or
+// as nobody's.
+std::string a_worker(pid_t /*pid*/) {
+  using namespace std::string_literals;
+  return "maestro\0step\0worker\0--native-rerun\0"s;
+}
+std::string nobody(pid_t /*pid*/) { return {}; }
+
+// A test inside a fresh folder of its own, as the project the run starts in.
+class FrontStartTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    root_ = std::filesystem::temp_directory_path() /
+            std::format(
+                "maestro-front-{}-{}", ::getpid(),
+                testing::UnitTest::GetInstance()->current_test_info()->name());
+    std::filesystem::remove_all(root_);
+    std::filesystem::create_directories(root_ / "logs");
+    before_ = std::filesystem::current_path();
+    std::filesystem::current_path(root_);
+  }
+  void TearDown() override {
+    std::filesystem::current_path(before_);
+    std::filesystem::remove_all(root_);
+  }
+  // The run left in the background: its log and its worker's pid.
+  static void left_running() {
+    std::ofstream("logs/buildApk-pc-android-debug-1.log") << "log: …\n";
+    std::ofstream("logs/buildApk-pc-android-debug-1.pid") << "4242\n";
+  }
+  static std::size_t logs() {
+    return static_cast<std::size_t>(
+        std::ranges::distance(std::filesystem::directory_iterator("logs")));
+  }
+
+  std::filesystem::path root_;
+  std::filesystem::path before_;
+};
 
 }  // namespace
 
@@ -117,4 +160,36 @@ TEST(FrontTest, TheRunsLog) {
       front_for(runner, {"-D"}).log_path(std::time(nullptr)).string();
   EXPECT_TRUE(named.starts_with("logs/buildApk-android-debug-")) << named;
   EXPECT_TRUE(named.ends_with(".log")) << named;
+}
+
+// The bug (the user, 2026-12-20: "Testa o bug dele mandar a build atual pra
+// bkg e começar uma nova"): Background, then `maestro B` started a second
+// worker beside the first. Now the start waits, before any log or worker.
+TEST_F(FrontStartTest, ARunInTheBackgroundMakesTheNextOneWait) {
+  StrictMock<FakeRunner> runner;  // no adb, no worker: none may start
+  left_running();
+  Front front = front_for(runner, {"-D"}, kTermux, &a_worker);
+  std::ostringstream out;
+  const auto started = front.start(out);
+  ASSERT_FALSE(started.has_value());
+  EXPECT_EQ(started.error(), 2);
+  EXPECT_THAT(out.str(), HasSubstr("a build still goes"));
+  EXPECT_THAT(out.str(), HasSubstr("buildApk-pc-android-debug-1.log"));
+  EXPECT_EQ(logs(), 2U);  // the old run's files only
+}
+
+// A .pid whose worker is gone (or whose pid another program took since)
+// doesn't hold the next run.
+TEST_F(FrontStartTest, AGoneWorkersPidDoesNotWait) {
+  StrictMock<FakeRunner> runner;
+  left_running();
+  // prepare() may try adb first; none here is no failure.
+  EXPECT_CALL(runner, run(_)).WillRepeatedly(Return(1));
+  EXPECT_CALL(runner, start(_)).WillOnce(Return(pid_t{777}));
+  Front front = front_for(runner, {"-D"}, kTermux, &nobody);
+  std::ostringstream out;
+  const auto started = front.start(out);
+  ASSERT_TRUE(started.has_value()) << out.str();
+  EXPECT_EQ(started->worker, 777);
+  EXPECT_EQ(logs(), 3U);  // and the new run's log
 }

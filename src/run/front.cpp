@@ -68,13 +68,15 @@ bool stop_run(const fs::path& log) {
 }  // namespace
 
 Front::Front(Runner& runner, Options options, std::vector<Target> targets,
-             fs::path maestro, PhoneAccess access, std::string_view system)
+             fs::path maestro, PhoneAccess access, std::string_view system,
+             Runs::CmdlineOf cmdline_of)
     : runner_(runner),
       options_(std::move(options)),
       targets_(std::move(targets)),
       maestro_(std::move(maestro)),
       access_(access),
-      system_(system) {}
+      system_(system),
+      cmdline_of_(cmdline_of) {}
 
 std::vector<std::string> Front::step_command(
     std::vector<std::string> args) const {
@@ -162,6 +164,20 @@ int Front::launch(std::ostream& terminal) {
 }
 
 std::expected<Front::Started, int> Front::start(std::ostream& terminal) {
+  // One build at a time on the same folders (the user, 2026-12-20: "Testa o
+  // bug dele mandar a build atual pra bkg e começar uma nova"). The menu
+  // already waited for a run left in the background (the Shell's
+  // another-run), but `maestro B`, `again` and the MCP started a second
+  // worker beside it, both on the same build folders. Every run starts
+  // here, so the wait is here.
+  if (const std::optional<fs::path> other =
+          Runs(Runs::kLogs).running(cmdline_of_)) {
+    terminal << std::format(
+        "maestro: a build still goes ({}): maestro tail follows it, {}; then "
+        "build again\n",
+        other->string(), kStopHint);
+    return std::unexpected(2);
+  }
   const std::time_t now = std::time(nullptr);
   const fs::path log = log_path(now);
   std::error_code error;

@@ -243,7 +243,10 @@ TEST_CASE("going: the running build's log, worker, words and start", "[runs]") {
   CHECK(going->log == folder.path() / "buildApk-android-debug-1.log");
   CHECK(going->worker == 41);
   CHECK(going->words == std::vector<std::string>{"-D", "-j", "2"});
-  CHECK(going->started == started);
+  // Parenthesized: Catch2 doesn't take the comparison apart to print its
+  // sides, a file_time_type whose rep is __int128 in the libc++, which no
+  // ostream prints (it compiled only against the libstdc++).
+  CHECK((going->started == started));
   // Ended (its pid no worker's any more): nothing to open.
   write(folder.path() / "buildApk-android-debug-1.pid", "42\n", started);
   CHECK_FALSE(Runs(folder.path()).going(&worker_with_words).has_value());

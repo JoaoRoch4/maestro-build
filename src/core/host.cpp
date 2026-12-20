@@ -38,6 +38,12 @@ Host::Host() {
   if (home != nullptr) home_ = home;
 }
 
+std::vector<std::pair<std::string, std::string>> Host::missing_environment(
+    bool termux, std::string_view prefix) {
+  if (!termux || !prefix.empty()) return {};
+  return {{"PREFIX", std::string(kTermuxPrefix)}};
+}
+
 fs::path Host::config_path() const {
   return config_file(std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME"));
 }

@@ -3,6 +3,7 @@
 #include <PCH.h>
 
 #include "commands.h"
+#include "host.h"
 #include "process.h"
 #include "project.h"
 #include "settings.h"
@@ -14,6 +15,7 @@ using maestro::Command;
 using maestro::Config;
 using maestro::config_file;
 using maestro::find_project;
+using maestro::Host;
 using maestro::load_config;
 using maestro::parse_line;
 using maestro::Repeat;
@@ -357,4 +359,15 @@ TEST_CASE("a program's lines, one at a time, and its exit code", "[process]") {
   REQUIRE(lines.size() == 1);
   CHECK(lines.front() == std::string(10000, 'x'));
   CHECK_FALSE(run_lines(Args{"maestro-no-such-program"}, keep).has_value());
+}
+
+TEST_CASE("Termux's PREFIX, filled in where the shell lacks it", "[host]") {
+  // The Fedora container's shell, where `maestro` runs without `native`:
+  // Termux's CMake 4.5.2 reads $PREFIX/include/android/api-level.h.
+  using Variables = std::vector<std::pair<std::string, std::string>>;
+  CHECK(Host::missing_environment(true, "") ==
+        Variables{{"PREFIX", std::string(Host::kTermuxPrefix)}});
+  // Termux's own shell already has it, and a PC has no Termux.
+  CHECK(Host::missing_environment(true, Host::kTermuxPrefix).empty());
+  CHECK(Host::missing_environment(false, "").empty());
 }

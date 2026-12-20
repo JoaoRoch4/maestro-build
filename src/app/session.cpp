@@ -946,7 +946,8 @@ std::optional<int> Session::reopen_running() {
   if (!going) return std::nullopt;
   auto options = parse_args(going->words);
   if (!options) {
-    std::println(stderr, "maestro: can't read the running build's options ({}): "
+    std::println(stderr,
+                 "maestro: can't read the running build's options ({}): "
                  "maestro tail follows it",
                  options.error());
     return std::nullopt;

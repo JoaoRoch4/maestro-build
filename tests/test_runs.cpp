@@ -229,8 +229,7 @@ std::string worker_with_words(pid_t pid) {
 
 }  // namespace
 
-TEST_CASE("going: the running build's log, worker, words and start",
-          "[runs]") {
+TEST_CASE("going: the running build's log, worker, words and start", "[runs]") {
   // What a new `maestro` opens again (the user, 2026-12-20: "ele tinha que
   // abrir o que já está aberto e retomar a compilação que já estava indo").
   Folder folder;

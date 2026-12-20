@@ -142,8 +142,9 @@ int Runs::ended_with(std::string_view log_text) {
       {"Done in ", 0},
       {"maestro: interrupted", 130},
   });
-  const auto found = std::ranges::find_if(
-      kEndings, [line](const Ending& it) { return line.starts_with(it.starts); });
+  const auto found = std::ranges::find_if(kEndings, [line](const Ending& it) {
+    return line.starts_with(it.starts);
+  });
   return found == kEndings.end() ? 1 : found->code;
 }
 

@@ -74,8 +74,8 @@ class Runs : public MaestroBase {
 
   /** A run whose worker still goes, as a new maestro opens it again. */
   struct Going {
-    std::filesystem::path log;  /**< The run's log. */
-    pid_t worker = 0;           /**< Its worker's pid. */
+    std::filesystem::path log; /**< The run's log. */
+    pid_t worker = 0;          /**< Its worker's pid. */
     /** The build's words the worker was given (parse_args() reads them). */
     std::vector<std::string> words;
     /** When the worker started (its pid file was written). */

@@ -67,6 +67,15 @@ class CMakeStep : public MaestroBase {
   bool build(int jobs, bool verbose, std::ostream& out);
 
   /**
+   * The APK's yt-dlp and gallery-dl zips alone (`maestro zips`; the user,
+   * 2026-12-20: "Faz o maestro compilar o gallerydl e ytpdl com o make"):
+   * the project's ytdlp_zipapp and gallerydl_zip targets, made by make
+   * (cmake/ytdlp_zipapp.py, android/gallerydl/Makefile), after a configure
+   * when the build dir has none.
+   */
+  [[nodiscard]] bool zips(std::ostream& out);
+
+  /**
    * The whole of worker.py's build(): clean, vcpkg, configure, the java
    * report, the build, the Maven tree with verbose; 0, or 1 at the first
    * that fails.

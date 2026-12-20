@@ -172,3 +172,79 @@ TEST_CASE("running: no folder, no pid, a pid that isn't one: no run",
   write(folder.path() / "buildApk-x.pid", std::to_string(getpid()), now);
   CHECK_FALSE(Runs(folder.path()).running());
 }
+
+TEST_CASE("worker_words: the build's words between `step worker` and the marks",
+          "[runs]") {
+  using namespace std::string_literals;
+  // Front::worker_command(): from the container through native, and native.
+  CHECK(Runs::worker_words("native\0/bin/maestro\0step\0worker\0-x\0-j\0"
+                           "3\0--native-rerun\0--run-log\0logs/a.log\0"s) ==
+        std::vector<std::string>{"-x", "-j", "3"});
+  CHECK(Runs::worker_words("maestro\0step\0worker\0--native-rerun\0"
+                           "--run-log\0a.log\0"s)
+            .empty());
+  // Not a worker's: no words, even with something that looks like one.
+  CHECK(Runs::worker_words("bash\0-c\0step worker -x\0"s).empty());
+  CHECK(Runs::worker_words("maestro\0step\0worker\0-x\0"s).empty());
+  CHECK(Runs::worker_words("").empty());
+}
+
+TEST_CASE("ended_with: the code the worker's last line says", "[runs]") {
+  struct Case {
+    std::string_view log;
+    int code;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"==> cmake\n...\n\nDone in 3 min (10:00 → 10:03; this worker 180 s; "
+       "clock ok).\n",
+       0},
+      {"==> gradle\n\nmaestro: interrupted\n", 130},
+      {"==> gradle\n\nmaestro: interrupted\n\n\n", 130},
+      {"==> sign\n\nmaestro: no release key\n", 1},
+      {"==> cmake\nninja: build stopped\n", 1},
+      {"Done in 1 s (x).", 0},
+      {"", 1},
+      {"\n \n", 1},
+  });
+  for (const Case& it : kCases) {
+    CAPTURE(it.log);
+    CHECK(Runs::ended_with(it.log) == it.code);
+  }
+  // From a file: only its end is read; a missing one is a failure.
+  Folder folder;
+  const fs::path log = folder.path() / "buildApk-x.log";
+  std::ofstream(log) << std::string(10000, 'x') << "\nDone in 2 s (y).\n";
+  CHECK(Runs::ended_with(log) == 0);
+  CHECK(Runs::ended_with(folder.path() / "none.log") == 1);
+}
+
+namespace {
+
+std::string worker_with_words(pid_t pid) {
+  if (pid != 41) return {};
+  using namespace std::string_literals;
+  return "native\0maestro\0step\0worker\0-D\0-j\0"
+         "2\0--native-rerun\0--run-log\0logs/buildApk-android-debug-1.log\0"s;
+}
+
+}  // namespace
+
+TEST_CASE("going: the running build's log, worker, words and start", "[runs]") {
+  // What a new `maestro` opens again (the user, 2026-12-20: "ele tinha que
+  // abrir o que já está aberto e retomar a compilação que já estava indo").
+  Folder folder;
+  const auto now = fs::file_time_type::clock::now();
+  const auto started = now - std::chrono::minutes(5);
+  write(folder.path() / "buildApk-android-debug-1.log", "", now);
+  write(folder.path() / "buildApk-android-debug-1.pid", "41\n", started);
+  const std::optional<Runs::Going> going =
+      Runs(folder.path()).going(&worker_with_words);
+  REQUIRE(going.has_value());
+  CHECK(going->log == folder.path() / "buildApk-android-debug-1.log");
+  CHECK(going->worker == 41);
+  CHECK(going->words == std::vector<std::string>{"-D", "-j", "2"});
+  CHECK(going->started == started);
+  // Ended (its pid no worker's any more): nothing to open.
+  write(folder.path() / "buildApk-android-debug-1.pid", "42\n", started);
+  CHECK_FALSE(Runs(folder.path()).going(&worker_with_words).has_value());
+}

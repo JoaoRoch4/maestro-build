@@ -97,6 +97,17 @@ struct StepRun {
   bool operator==(const StepRun&) const = default;
 };
 
+/**
+ * The APK's yt-dlp and gallery-dl zips alone, made by make (the user,
+ * 2026-12-20: "Faz o maestro compilar o gallerydl e ytpdl com o make"):
+ * `zips [letters]`, the build's letters choosing the preset(s) whose build
+ * dir builds the project's ytdlp_zipapp and gallerydl_zip targets.
+ */
+struct Zips {
+  std::vector<std::string> args;
+  bool operator==(const Zips&) const = default;
+};
+
 /** What `doxy` does with the project's Doxygen HTML. */
 enum class DoxyAction {
   kOpen,  /**< open (the default): the host up, then the Firefox on it. */
@@ -117,7 +128,7 @@ struct Doxy {
 };
 
 using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple,
-                             RunTests, StepRun, Doxy>;
+                             RunTests, StepRun, Doxy, Zips>;
 
 /**
  * The commands of one line, in order; each runs when the one before it

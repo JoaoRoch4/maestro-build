@@ -5,6 +5,7 @@
 
 #include <PCH.h>
 
+#include "buildwindow.h"
 #include "front.h"
 #include "options.h"
 #include "process.h"
@@ -37,6 +38,7 @@ class FakeRunner : public Runner {
   MOCK_METHOD((std::expected<int, std::string>), stream,
               (const Argv& argv, const OnLine& on_line), (override));
   MOCK_METHOD(void, sleep, (int seconds), (override));
+  MOCK_METHOD(std::optional<int>, exited, (pid_t pid), (override));
 };
 
 const PhoneAccess kContainer{false, true};
@@ -192,4 +194,53 @@ TEST_F(FrontStartTest, AGoneWorkersPidDoesNotWait) {
   ASSERT_TRUE(started.has_value()) << out.str();
   EXPECT_EQ(started->worker, 777);
   EXPECT_EQ(logs(), 3U);  // and the new run's log
+}
+
+// The worker a new `maestro` opens again (the user, 2026-12-20: "ele tinha que
+// abrir o que já está aberto e retomar a compilação que já estava indo"):
+// not this process's child, so its end is seen in /proc and its code read
+// from its log; a Resume's worker is a child, reaped by the runner.
+namespace {
+
+bool g_adopted_alive = true;
+std::string adopted_cmdline(pid_t pid) {
+  if (pid == 4242 && g_adopted_alive) return a_worker(pid);
+  return {};
+}
+
+}  // namespace
+
+TEST_F(FrontStartTest, AnAdoptedWorkersEndIsReadFromItsLog) {
+  StrictMock<FakeRunner> runner;
+  Front front = front_for(runner, {"-D"}, kTermux, &nobody);
+  struct Case {
+    std::string_view last;
+    int code;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"\nDone in 4 min (10:00 → 10:04; this worker 240 s; clock ok).\n", 0},
+      {"\nmaestro: interrupted\n", 130},
+      {"\nmaestro: gradle failed\n", 1},
+  });
+  for (const Case& it : kCases) {
+    const std::filesystem::path log = "logs/buildApk-android-debug-9.log";
+    std::ofstream(log) << "==> cmake\n";
+    maestro::AdoptedRun run(front, 4242, log, &adopted_cmdline);
+    g_adopted_alive = true;
+    EXPECT_FALSE(run.exited(4242).has_value()) << it.last;
+    std::ofstream(log, std::ios::app) << it.last;
+    g_adopted_alive = false;
+    EXPECT_EQ(run.exited(4242), std::optional(it.code)) << it.last;
+  }
+}
+
+TEST_F(FrontStartTest, AResumedWorkerOfAnAdoptedRunIsTheRunnersChild) {
+  StrictMock<FakeRunner> runner;
+  EXPECT_CALL(runner, exited(pid_t{777}))
+      .WillOnce(Return(std::nullopt))
+      .WillOnce(Return(std::optional(0)));
+  Front front = front_for(runner, {"-D"}, kTermux, &nobody);
+  maestro::AdoptedRun run(front, 4242, "logs/none.log", &adopted_cmdline);
+  EXPECT_FALSE(run.exited(777).has_value());
+  EXPECT_EQ(run.exited(777), std::optional(0));
 }

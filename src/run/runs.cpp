@@ -82,14 +82,81 @@ std::string Runs::proc_cmdline(pid_t pid) {
 }
 
 std::optional<fs::path> Runs::running(CmdlineOf cmdline_of) const {
+  std::optional<Going> run = going(cmdline_of);
+  if (!run) return std::nullopt;
+  return std::move(run->log);
+}
+
+std::optional<Runs::Going> Runs::going(CmdlineOf cmdline_of) const {
   for (const fs::path& pid_file : files(".pid")) {
     const std::optional<pid_t> pid = read_pid(pid_file);
-    if (!pid || !is_worker(cmdline_of(*pid))) continue;
+    if (!pid) continue;
+    const std::string cmdline = cmdline_of(*pid);
+    if (!is_worker(cmdline)) continue;
+    std::error_code error;
+    const fs::file_time_type started = fs::last_write_time(pid_file, error);
     fs::path log = pid_file;
     log.replace_extension(".log");
-    return log;
+    return Going{.log = std::move(log),
+                 .worker = *pid,
+                 .words = worker_words(cmdline),
+                 .started = error ? fs::file_time_type::clock::now() : started};
   }
   return std::nullopt;
+}
+
+std::vector<std::string> Runs::worker_words(std::string_view cmdline) {
+  std::vector<std::string> args;
+  while (!cmdline.empty()) {
+    const auto end = cmdline.find('\0');
+    args.emplace_back(cmdline.substr(0, end));
+    if (end == std::string_view::npos) break;
+    cmdline.remove_prefix(end + 1);
+  }
+  // `[native] <maestro> step worker <words…> --native-rerun --run-log <log>`
+  // (Front::worker_command()).
+  const auto step = std::ranges::adjacent_find(
+      args, [](const std::string& a, const std::string& b) {
+        return a == "step" && b == "worker";
+      });
+  if (step == args.end()) return {};
+  const auto first = step + 2;
+  const auto mark = std::ranges::find(first, args.end(), kWorkerMark);
+  if (mark == args.end()) return {};
+  return {first, mark};
+}
+
+int Runs::ended_with(std::string_view log_text) {
+  // The last line with something on it.
+  const auto last = log_text.find_last_not_of(kSpaces);
+  if (last == std::string_view::npos) return 1;
+  log_text = log_text.substr(0, last + 1);
+  const auto start = log_text.find_last_of('\n');
+  const std::string_view line =
+      start == std::string_view::npos ? log_text : log_text.substr(start + 1);
+  struct Ending {
+    std::string_view starts;
+    int code;
+  };
+  static constexpr auto kEndings = std::to_array<Ending>({
+      {"Done in ", 0},
+      {"maestro: interrupted", 130},
+  });
+  const auto found = std::ranges::find_if(kEndings, [line](const Ending& it) {
+    return line.starts_with(it.starts);
+  });
+  return found == kEndings.end() ? 1 : found->code;
+}
+
+int Runs::ended_with(const fs::path& log) {
+  constexpr std::streamoff kTail = 4096;
+  std::ifstream in(log, std::ios::binary | std::ios::ate);
+  if (!in) return 1;
+  const std::streamoff size = in.tellg();
+  in.seekg(std::max<std::streamoff>(0, size - kTail));
+  const std::string tail{std::istreambuf_iterator<char>(in),
+                         std::istreambuf_iterator<char>()};
+  return ended_with(std::string_view(tail));
 }
 
 bool Runs::is_worker(std::string_view cmdline) {

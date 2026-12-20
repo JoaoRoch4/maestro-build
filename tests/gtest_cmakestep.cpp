@@ -125,6 +125,34 @@ TEST_F(CMakeStepTest, ConfigureSkipsOnlyAFinishedOne) {
   EXPECT_TRUE(out.str().contains("is configured"));
 }
 
+TEST_F(CMakeStepTest, ZipsBuildOnlyTheirTwoTargets) {
+  // The user, 2026-12-20: "Faz o maestro compilar o gallerydl e ytpdl com o
+  // make": the two targets alone, in a configured build dir.
+  write("build/build-no-op/CMakeCache.txt", "");
+  write("build/build-no-op/build.ninja", "");
+  const Presets read = presets();
+  const Argv zips = {"cmake",    "--build",      "--preset",     "android",
+                     "--target", "ytdlp_zipapp", "gallerydl_zip"};
+  EXPECT_CALL(runner_, stream(zips, _))
+      .WillOnce(says({"ytdlp_zipapp: yt-dlp 2026.12.12\n"}));
+  std::ostringstream out;
+  EXPECT_TRUE(step(read).zips(out));
+  EXPECT_TRUE(out.str().contains("yt-dlp 2026.12.12"));
+}
+
+TEST_F(CMakeStepTest, ZipsConfigureFirstAndSayWhenTheyFail) {
+  const Presets read = presets();
+  testing::InSequence order;
+  EXPECT_CALL(runner_, stream(Argv{"cmake", "--preset", "android"}, _))
+      .WillOnce(says({}));
+  EXPECT_CALL(runner_,
+              stream(testing::Contains(std::string("ytdlp_zipapp")), _))
+      .WillOnce(says({"make: *** [yt-dlp-extra] Error 1\n"}, 2));
+  std::ostringstream out;
+  EXPECT_FALSE(step(read).zips(out));
+  EXPECT_TRUE(out.str().contains("the zips failed"));
+}
+
 TEST_F(CMakeStepTest, ConfigureFails) {
   const Presets read = presets();
   EXPECT_CALL(runner_, stream(_, _)).WillOnce(says({"CMake Error\n"}, 1));

@@ -72,6 +72,40 @@ class Runs : public MaestroBase {
   [[nodiscard]] std::optional<std::filesystem::path> running(
       CmdlineOf cmdline_of = &Runs::proc_cmdline) const;
 
+  /** A run whose worker still goes, as a new maestro opens it again. */
+  struct Going {
+    std::filesystem::path log; /**< The run's log. */
+    pid_t worker = 0;          /**< Its worker's pid. */
+    /** The build's words the worker was given (parse_args() reads them). */
+    std::vector<std::string> words;
+    /** When the worker started (its pid file was written). */
+    std::filesystem::file_time_type started;
+  };
+  /**
+   * The newest run whose worker still goes, with what it takes to follow it
+   * from another maestro (the user, 2026-12-20: "Se eu clico background e
+   * depois digito maestro de novo, ele abre outro processo, ele tinha que
+   * abrir o que já está aberto e retomar a compilação que já estava indo").
+   */
+  [[nodiscard]] std::optional<Going> going(
+      CmdlineOf cmdline_of = &Runs::proc_cmdline) const;
+
+  /**
+   * The words a worker's cmdline (each argument ended by a NUL) was given
+   * after `step worker`, without the front's marks (--native-rerun,
+   * --run-log <log>); none when it isn't a worker's.
+   */
+  static std::vector<std::string> worker_words(std::string_view cmdline);
+
+  /**
+   * The exit code a worker's log says it ended with, from its last line:
+   * "Done in" 0, "maestro: interrupted" 130, anything else 1 (worker.cpp
+   * writes these as it ends).
+   */
+  static int ended_with(std::string_view log_text);
+  /** ended_with() of a log file's last few KB (1 when it can't be read). */
+  static int ended_with(const std::filesystem::path& log);
+
  private:
   std::filesystem::path logs_;
 };

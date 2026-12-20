@@ -205,6 +205,26 @@ bool CMakeStep::build(int jobs, bool verbose, std::ostream& out) {
   return ok;
 }
 
+bool CMakeStep::zips(std::ostream& out) {
+  // The project's targets (CMakeLists.txt), in the order the APK takes them.
+  static constexpr auto kZipTargets =
+      std::to_array<std::string_view>({"ytdlp_zipapp", "gallerydl_zip"});
+  if (!configure(out)) return false;
+  std::vector<std::string> args{"cmake", "--build", "--preset", target_.preset,
+                                "--target"};
+  for (const std::string_view name : kZipTargets) args.emplace_back(name);
+  const std::vector<std::string> command = native(std::move(args));
+  return step(out, "yt-dlp's and gallery-dl's zips (make)", [&] {
+    const auto code = runner_.stream(
+        command, [&out](std::string_view line) { out << line << std::flush; });
+    if (!code || *code != 0) {
+      return failed(
+          out, code ? "the zips failed (see the output above)" : code.error());
+    }
+    return true;
+  });
+}
+
 int CMakeStep::run(const BuildRequest& request, std::ostream& out) {
   const int free_jobs =
       build_jobs(on_pc_, available_mb(), std::thread::hardware_concurrency());

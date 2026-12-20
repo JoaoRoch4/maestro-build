@@ -58,6 +58,43 @@ class FrontRun : public WindowRun {
 };
 
 /**
+ * A build's worker another maestro started and left in the background, that
+ * a new `maestro` opens again (the user, 2026-12-20: "ele tinha que abrir o
+ * que já está aberto e retomar a compilação que já estava indo"). It is not
+ * this process's child, so its end is seen in /proc and its code read from
+ * the last line of its log; a Resume after a Pause starts a child of this
+ * maestro, which the Front reaps as always.
+ */
+class AdoptedRun : public WindowRun {
+ public:
+  AdoptedRun(Front& front, pid_t adopted, std::filesystem::path log,
+             Runs::CmdlineOf cmdline_of = &Runs::proc_cmdline)
+      : source_(front),
+        adopted_(adopted),
+        log_(std::move(log)),
+        cmdline_of_(cmdline_of) {}
+
+  [[nodiscard]] std::optional<int> exited(pid_t worker) override {
+    if (worker != adopted_) return source_.exited(worker);
+    if (Runs::is_worker(cmdline_of_(worker))) return std::nullopt;
+    return Runs::ended_with(log_);
+  }
+  void stop(const Front::Started& run) override {
+    static_cast<void>(Front::stop(run.log));  // Gone already: nothing.
+  }
+  [[nodiscard]] std::expected<Front::Started, std::string> restart(
+      const Front::Started& first) override {
+    return source_.restart(first);
+  }
+
+ private:
+  Front& source_;
+  pid_t adopted_;
+  std::filesystem::path log_;
+  Runs::CmdlineOf cmdline_of_;
+};
+
+/**
  * The run in the app's windows (the user, 2026-12-09: "o que é mais
  * essencial que eu quero é que o build não trave o terminal inteiro", "tipo
  * o nvtop que janelas internas para os gráficos que não consomem o

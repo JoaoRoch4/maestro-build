@@ -115,6 +115,11 @@ Session::Session(Host host, Ui& ui, Runner& runner)
 
 int Session::run_line(std::vector<std::string> args) {
   if (args.empty()) {
+    // A build left in the background: its window again, not a second menu.
+    if (const std::optional<int> code = reopen_running()) {
+      if (next_) return run_next();
+      return *code;
+    }
     auto chosen = from_menu();
     if (!chosen) return fail(chosen.error());
     if (!*chosen) return kInterrupted;
@@ -910,19 +915,58 @@ int Session::in_window(Front& front, const Options& options,
                        std::string preset) {
   const std::expected<Front::Started, int> started = front.start(std::cout);
   if (!started) return started.error();
+  FrontRun run(front);
+  return follow_in_window(front, run, options, std::move(preset), *started);
+}
+
+int Session::follow_in_window(Front& front, WindowRun& run,
+                              const Options& options, std::string preset,
+                              const Front::Started& started) {
   MenuModel model(options, host_.on_pc());
   // The menu's Docs: the project's Doxygen host (build() entered the
   // project: it is the current folder).
   std::error_code error;
   DoxyDocs docs(runner_, phone_access(host_.on_pc()), fs::current_path(error),
                 self_path());
-  FrontRun run(front);
   BuildWindow window(run, model, std::move(preset), &docs);
-  const std::optional<int> code = window.run(*started, std::cout);
+  const std::optional<int> code = window.run(started, std::cout);
   if (const std::optional<MenuAction> action = window.next()) {
     next_ = model.args_for(*action);
   }
-  return front.after(code, *started, std::cout);
+  return front.after(code, started, std::cout);
+}
+
+std::optional<int> Session::reopen_running() {
+  // The window needs a terminal; elsewhere (an agent, a pipe) the menu's own
+  // refusal says what to do.
+  if (!ui_.interactive() || !LineColor::wanted()) return std::nullopt;
+  auto project = enter_project();
+  if (!project) return std::nullopt;
+  std::optional<Runs::Going> going = Runs().going();
+  if (!going) return std::nullopt;
+  auto options = parse_args(going->words);
+  if (!options) {
+    std::println(stderr, "maestro: can't read the running build's options ({}): "
+                 "maestro tail follows it",
+                 options.error());
+    return std::nullopt;
+  }
+  const bool on_pc = host_.on_pc();
+  std::vector<Target> targets = targets_for(*options, on_pc);
+  std::string preset = targets.front().preset;
+  Front front(runner_, *options, std::move(targets), self_path(),
+              phone_access(on_pc), on_pc ? "Linux" : "Termux");
+  AdoptedRun run(front, going->worker, going->log);
+  ui_.hand_over();
+  const int code = follow_in_window(
+      front, run, *options, std::move(preset),
+      Front::Started{.worker = going->worker, .log = going->log, .offset = 0});
+  std::cout.flush();
+  ui_.take_back();
+  // What the front that left it in the background never did: ready-apk/ and
+  // the cleanup, once the run went well.
+  if (code == 0) after_build(*project, *options, going->started);
+  return code;
 }
 
 int Session::worker(const std::vector<std::string>& args) {

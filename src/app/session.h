@@ -6,6 +6,7 @@
 #include <PCH.h>
 
 #include "commands.h"
+#include "front.h"
 #include "host.h"
 #include "options.h"
 #include "process.h"
@@ -15,7 +16,7 @@
 namespace maestro {
 
 // The run's front (front.h): only session.cpp needs it whole.
-class Front;
+class WindowRun;
 
 /**
  * The user's commands (commands.h), several on one line, each in the
@@ -107,6 +108,16 @@ class Session : public Reporter {
   // The run in the build's window (BuildWindow), on a terminal: the worker
   // started, the window until it is left, then the run's end as launch().
   int in_window(Front& front, const Options& options, std::string preset);
+  // in_window()'s second half: a worker already going (started, or adopted)
+  // followed in the build's window; what the window chose next in next_.
+  int follow_in_window(Front& front, WindowRun& run, const Options& options,
+                       std::string preset, const Front::Started& started);
+  // `maestro` with no words while a build left in the background still goes
+  // in the project's logs/ (the user, 2026-12-20: "ele tinha que abrir o que
+  // já está aberto e retomar a compilação que já estava indo"): that run's
+  // window again, following the same worker, in place of a fresh menu.
+  // nullopt when there is none to open (or no terminal for the window).
+  std::optional<int> reopen_running();
   /** What `maestro self`'s own words chose (test, proot-fedora, --log). */
   struct SelfChoice {
     bool tests = false;

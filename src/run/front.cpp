@@ -173,8 +173,8 @@ std::expected<Front::Started, int> Front::start(std::ostream& terminal) {
   if (const std::optional<fs::path> other =
           Runs(Runs::kLogs).running(cmdline_of_)) {
     terminal << std::format(
-        "maestro: a build still goes ({}): maestro tail follows it, {}; then "
-        "build again\n",
+        "maestro: a build still goes ({}): maestro alone opens its window "
+        "again, maestro tail follows it, {}; then build again\n",
         other->string(), kStopHint);
     return std::unexpected(2);
   }

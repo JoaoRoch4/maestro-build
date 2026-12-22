@@ -16,8 +16,12 @@ using maestro::Config;
 using maestro::config_file;
 using maestro::find_project;
 using maestro::Host;
+using maestro::known_projects;
 using maestro::load_config;
+using maestro::npm_scripts;
 using maestro::parse_line;
+using maestro::project_kind;
+using maestro::ProjectKind;
 using maestro::Repeat;
 using maestro::RepeatBuild;
 using maestro::resolve_project;
@@ -54,6 +58,17 @@ class Scratch {
     const fs::path folder = root_ / name;
     fs::create_directories(folder / ".git");
     std::ofstream(folder / "CMakePresets.json") << "{}\n";
+    return fs::canonical(folder);
+  }
+
+  // A TypeScript project (the userscript's): a package.json whose scripts
+  // are these, and a .git.
+  fs::path npm_project(std::string_view name, std::string_view scripts) const {
+    const fs::path folder = root_ / name;
+    fs::create_directories(folder / ".git");
+    std::ofstream(folder / "package.json")
+        << std::format(R"({{"name": "x", "scripts": {{{}}}}})", scripts)
+        << "\n";
     return fs::canonical(folder);
   }
 
@@ -125,6 +140,59 @@ TEST_CASE("maestro's own tree is never the project it builds", "[project]") {
   const fs::path alone = scratch.project("alone");
   REQUIRE_FALSE(find_project(alone, alone).has_value());
   CHECK(find_project(alone, alone).error().contains("maestro's own"));
+}
+
+TEST_CASE("a project's kind: CMake presets, or npm with a build script",
+          "[project]") {
+  // The user, 2026-12-22: "Faz o maestro compilar o ts do ibh".
+  Scratch scratch("kind");
+  CHECK(project_kind(scratch.project("app")) == ProjectKind::kCMake);
+  const fs::path script =
+      scratch.npm_project("script", R"("build": "node b.mts", "check": "c")");
+  CHECK(project_kind(script) == ProjectKind::kNpm);
+  // No build script: nothing for maestro to run.
+  CHECK(project_kind(scratch.npm_project("lib", R"("test": "t")")) ==
+        ProjectKind::kNone);
+  // No .git: a package of a project (OwlView's src/ts), not one.
+  const fs::path inner = scratch.root() / "app" / "src" / "ts";
+  fs::create_directories(inner);
+  std::ofstream(inner / "package.json") << R"({"scripts": {"build": "b"}})";
+  CHECK(project_kind(inner) == ProjectKind::kNone);
+  CHECK(find_project(inner) == scratch.root() / "app");
+  // Unreadable JSON is no project.
+  fs::create_directories(scratch.root() / "bad" / ".git");
+  std::ofstream(scratch.root() / "bad" / "package.json") << "{ not json";
+  CHECK(project_kind(scratch.root() / "bad") == ProjectKind::kNone);
+  CHECK(project_kind(scratch.root() / "none") == ProjectKind::kNone);
+
+  // An npm project is a project: found from inside it.
+  fs::create_directories(script / "src" / "core");
+  CHECK(find_project(script / "src" / "core") == script);
+  CHECK(npm_scripts(script) == std::vector<std::string>{"build", "check"});
+  CHECK(npm_scripts(scratch.root() / "none").empty());
+}
+
+TEST_CASE("the projects beside the current one, by name, maestro marked",
+          "[project]") {
+  Scratch scratch("known");
+  const fs::path owl = scratch.project("OwlView");
+  const fs::path ibh =
+      scratch.npm_project("ImageBoardHelper", R"("build": "b", "check": "c")");
+  const fs::path self = scratch.project("maestro-build");
+  fs::create_directories(scratch.root() / "archive");  // No project.
+  std::ofstream(scratch.root() / "notes.txt") << "x\n";
+  const auto known = known_projects(scratch.root(), self);
+  REQUIRE(known.size() == 3);
+  CHECK(known[0].name == "ImageBoardHelper");
+  CHECK(known[0].path == ibh);
+  CHECK(known[0].kind == ProjectKind::kNpm);
+  CHECK(known[1].name == "OwlView");
+  CHECK(known[1].path == owl);
+  CHECK(known[1].kind == ProjectKind::kCMake);
+  // maestro's own tree: built by maestro self, never the project.
+  CHECK(known[2].name == "maestro-build");
+  CHECK(known[2].kind == ProjectKind::kMaestro);
+  CHECK(known_projects(scratch.root() / "none", self).empty());
 }
 
 TEST_CASE("change proj -C: a path, ~, or a folder beside the project",

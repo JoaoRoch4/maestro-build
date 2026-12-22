@@ -10,6 +10,7 @@
 #include "optionspage.h"
 #include "overloaded.h"
 #include "project.h"
+#include "projectspage.h"
 #include "scrollpage.h"
 #include "shell.h"
 #include "snakepage.h"
@@ -165,6 +166,12 @@ std::vector<ListItem> MainMenu::items() {
        "",
        {},
        [](MainMenu& menu) { menu.build(); }},
+      {"projects",
+       "Projects",
+       ItemKind::kTab,
+       "",
+       {},
+       [](MainMenu& menu) { menu.projects(); }},
       {"build-config",
        "Build Config",
        ItemKind::kTab,
@@ -368,6 +375,15 @@ void MainMenu::options() {
   // configuracoes que esta vazio".
   shell_.open(std::make_unique<OptionsPage>(
       config_file(std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME"))));
+}
+
+void MainMenu::projects() {
+  // The user, 2026-12-22: "cria um menu de projetos ativos". With no project
+  // yet, the home's projects folder (the phone's ~/projects).
+  const char* home = std::getenv("HOME");
+  shell_.open(std::make_unique<ProjectsPage>(
+      config_file(std::getenv("XDG_CONFIG_HOME"), home),
+      std::filesystem::path(home == nullptr ? "" : home) / "projects"));
 }
 
 void MainMenu::help() { shell_.open(std::make_unique<HelpPage>(shell_)); }

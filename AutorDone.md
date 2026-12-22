@@ -2,6 +2,27 @@ AutorDone
 
 As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa sessão que já saíram prontos. A IA escreve cada uma contando a solução, do jeito que o autor pediu no `AutorTodo.md`: explicando o que foi feito, para ensinar. O mais novo em cima. O que os agentes fizeram por conta própria fica no `done.md`.
 
+## 22 dez 2026
+
+### O maestro compila o TypeScript do ImageBoardHelper, e a aba Projects
+
+Pedido: "Faz o maestro compilar o ts do ibh e cria um menu de projetos ativos". Nas perguntas, você escolheu a aba Projects e "build, check e deploy".
+
+**Dois tipos de projeto.** Até aqui o maestro só aceitava uma pasta com `CMakePresets.json` e `.git`, o OwlView. Agora uma pasta com `.git` e um `package.json` que tem o script `build` também é um projeto: o ImageBoardHelper. O `package.json` é o arquivo do Node que diz o nome do pacote e os comandos dele: `npm run build` roda o que está escrito em `"build"`. Uma pasta com `package.json` mas sem `.git` (o `src/ts` do OwlView) continua sendo só uma parte do projeto de cima.
+
+**O Build num projeto TypeScript** roda três comandos do próprio script, nessa ordem:
+- `npm run build`: gera o `image-board-helper.user.js` a partir do `src/` (tira os tipos do TypeScript e junta os módulos num arquivo só).
+- `npm run check`: confere que o arquivo gerado é o que está commitado, os tipos (o compilador do TypeScript), o ESLint, as traduções e os testes das ferramentas.
+- `npm run deploy`: instala no Firefox do celular pelo link do commit no GitHub, como o deploy do MCP `phone`. Ele recusa um commit que ainda não foi enviado.
+
+Um passo só roda se o anterior passou: um achado do check não deixa nada ir para o celular. As letras do APK (`-x`, `-D`…) são recusadas, dizendo quais; valem `-B` (segundo plano) e `-L` (o log). O log fica em `logs/npm-<data>.log` do script, e num terminal o build aparece na janela de build, com Stop e Background, como o `maestro self`.
+
+**Onde o npm roda.** Do mesmo lado onde o maestro roda, nunca pelo `native`. O motivo é o `node_modules`: ele tem o compilador nativo do TypeScript 7, que é um binário de uma plataforma só (glibc no proot, Bionic no Termux). Ele serve só do lado que rodou o `npm ci`.
+
+**A aba Projects** lista os projetos da pasta do atual (o `~/projects`). Cada um aparece com o tipo (APK, TypeScript ou o próprio maestro), o atual com ✓ e um build de APK em andamento marcado. Um toque troca o projeto, como `maestro change proj -C`, e o Build do menu passa a compilar o escolhido. O maestro aparece, mas se compila pela aba Self.
+
+**Conferido aqui na nuvem:** os testes novos (tipos de projeto, a lista, o build npm com o runner falso, a regra das letras, a aba) e a suíte inteira (349 testes, com o passeio por toda a interface). Também o `maestro B` de verdade no ImageBoardHelper: o build e o check passaram, e o deploy recusou porque o commit ainda não estava no GitHub. **Falta no celular:** o `npm ci` do script do lado onde o maestro roda, o deploy de verdade e o build pelo preset `termux` (a libc++ do celular).
+
 ## 9 dez 2026
 
 ### A janela do build: o log numa aba, com Stop, Pause, Lock e Background

@@ -100,6 +100,7 @@ add_library(maestro_core STATIC
   src/app/options.cpp
   src/app/reporter.cpp
   src/app/selfbuild.cpp
+  src/app/npmbuild.cpp
   src/checks/astdump.cpp
   src/checks/cppchecks.cpp
   src/checks/lintstep.cpp
@@ -176,6 +177,7 @@ add_library(
   src/ui/keys.cpp
   src/ui/listpage.cpp
   src/ui/optionspage.cpp
+  src/ui/projectspage.cpp
   src/ui/palette.cpp
   src/ui/mainmenu.cpp
   src/ui/modal.cpp
@@ -252,6 +254,7 @@ if(MAESTRO_TESTS)
     tests/test_ui.cpp
     tests/test_uiwalk.cpp
     tests/test_themes.cpp
+    tests/test_projects.cpp
     tests/test_welcomepage.cpp
   )
   target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}
@@ -269,6 +272,7 @@ if(MAESTRO_TESTS)
     tests/gtest_mcp.cpp
     tests/gtest_phone.cpp
     tests/gtest_selfbuild.cpp
+    tests/gtest_npmbuild.cpp
     tests/gtest_signstep.cpp
     tests/gtest_codeindexstep.cpp
     tests/gtest_testrun.cpp

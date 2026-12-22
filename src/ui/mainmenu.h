@@ -76,6 +76,8 @@ class MainMenu : public ListPage {
   void exec();
   void self();
   void options();
+  // The Projects tab: the projects beside the current one, a press picks one.
+  void projects();
   void docs();
   void snake();
   void help();

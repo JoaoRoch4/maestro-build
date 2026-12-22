@@ -20,6 +20,66 @@ fs::path config_file(const char* xdg_config_home, const char* home) {
 
 fs::path maestro_source() { return fs::path(MAESTRO_SOURCE_DIR); }
 
+namespace {
+
+// What maestro reads of a package.json: its scripts by name (rfl skips the
+// other fields).
+struct PackageJson {
+  std::optional<std::map<std::string, std::string>> scripts;
+};
+
+std::optional<PackageJson> read_package(const fs::path& folder) {
+  std::ifstream in(folder / "package.json");
+  if (!in) return std::nullopt;
+  const std::string text{std::istreambuf_iterator<char>(in),
+                         std::istreambuf_iterator<char>()};
+  auto read = rfl::json::read<PackageJson>(text);
+  if (!read) return std::nullopt;
+  return *read;
+}
+
+}  // namespace
+
+ProjectKind project_kind(const fs::path& folder) {
+  std::error_code error;
+  if (!fs::exists(folder / ".git", error)) return ProjectKind::kNone;
+  if (fs::exists(folder / "CMakePresets.json", error)) {
+    return ProjectKind::kCMake;
+  }
+  const std::optional<PackageJson> package = read_package(folder);
+  if (package && package->scripts && package->scripts->contains("build")) {
+    return ProjectKind::kNpm;
+  }
+  return ProjectKind::kNone;
+}
+
+std::vector<std::string> npm_scripts(const fs::path& folder) {
+  std::vector<std::string> names;
+  const std::optional<PackageJson> package = read_package(folder);
+  if (!package || !package->scripts) return names;
+  // A std::map: already sorted.
+  for (const auto& [name, command] : *package->scripts) names.push_back(name);
+  return names;
+}
+
+std::vector<KnownProject> known_projects(const fs::path& folder,
+                                         const fs::path& self) {
+  std::vector<KnownProject> known;
+  std::error_code error;
+  for (const fs::directory_entry& entry :
+       fs::directory_iterator(folder, error)) {
+    if (!entry.is_directory(error)) continue;
+    const fs::path path = fs::weakly_canonical(entry.path(), error);
+    ProjectKind kind = project_kind(path);
+    if (kind == ProjectKind::kNone) continue;
+    // equivalent(): the same inode, a link to maestro-build included.
+    if (fs::equivalent(path, self, error)) kind = ProjectKind::kMaestro;
+    known.push_back({entry.path().filename().string(), path, kind});
+  }
+  std::ranges::sort(known, {}, &KnownProject::name);
+  return known;
+}
+
 fs::path self_path() {
   std::error_code error;
   fs::path self = fs::read_symlink("/proc/self/exe", error);
@@ -35,8 +95,7 @@ std::expected<fs::path, std::string> find_project(const fs::path& start,
   }
   bool passed_self = false;
   while (true) {
-    if (fs::exists(folder / "CMakePresets.json", error) &&
-        fs::exists(folder / ".git", error)) {
+    if (project_kind(folder) != ProjectKind::kNone) {
       // equivalent() is false when self doesn't exist: the same inode, so a
       // link or the other side's path to maestro-build is still itself.
       if (!fs::equivalent(folder, self, error)) return folder;
@@ -47,7 +106,7 @@ std::expected<fs::path, std::string> find_project(const fs::path& start,
   }
   return std::unexpected(std::format(
       "{} is not in a project: no folder from it up has a CMakePresets.json "
-      "and a .git{}",
+      "or a package.json with a build script, and a .git{}",
       start.string(),
       passed_self ? std::format(" (maestro's own tree, {}, is no project)",
                                 self.string())

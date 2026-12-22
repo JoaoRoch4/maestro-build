@@ -127,6 +127,13 @@ class Session : public Reporter {
   };
   // `maestro self [test] [proot-fedora] [--log <file>] [words…]`.
   int self(std::vector<std::string> args);
+  // `maestro B` in a TypeScript project (npmbuild.h): its build, check and
+  // deploy scripts, only -B and -L; on a terminal, in the build's window.
+  int build_npm(const Options& options, const std::filesystem::path& project);
+  // That build started by itself on log (maestro B -L <log>), followed in
+  // the build's window.
+  int npm_in_window(const std::filesystem::path& project,
+                    const std::filesystem::path& log);
   // `maestro self` on a terminal: started by itself on log, followed in
   // the build's window (Stop, Pause, Lock); the new one opened after it.
   int self_in_window(const SelfChoice& choice, bool other_binary,

@@ -33,8 +33,50 @@ std::filesystem::path maestro_source();
 std::filesystem::path self_path();
 
 /**
- * The project folder at or above start: the first one with a
- * CMakePresets.json and a .git (a folder, or a worktree's file), passing over
+ * What a folder is to maestro (the user, 2026-12-22: "Faz o maestro compilar
+ * o ts do ibh e cria um menu de projetos ativos").
+ */
+enum class ProjectKind : std::uint8_t {
+  kNone,  /**< Nothing maestro builds. */
+  kCMake, /**< A CMakePresets.json and a .git: the app's (OwlView). */
+  /** A package.json with a build script and a .git: the userscript's. */
+  kNpm,
+  /** maestro's own tree: built by `maestro self`, never the project. */
+  kMaestro,
+};
+
+/**
+ * folder's kind: kCMake, kNpm or kNone (a package.json without a .git is a
+ * package inside a project, as OwlView's src/ts; one that doesn't parse is
+ * no project). Never kMaestro: known_projects() tells that one.
+ */
+[[nodiscard]] ProjectKind project_kind(const std::filesystem::path& folder);
+
+/** The names of the scripts in folder's package.json, sorted; none without. */
+[[nodiscard]] std::vector<std::string> npm_scripts(
+    const std::filesystem::path& folder);
+
+/** A project the Projects tab shows. */
+struct KnownProject {
+  std::string name; /**< The folder's name. */
+  std::filesystem::path path;
+  ProjectKind kind = ProjectKind::kNone;
+
+  bool operator==(const KnownProject&) const = default;
+};
+
+/**
+ * The projects in folder (the one the current project is in: `~/projects`
+ * on the phone), by name; self, maestro's own tree, as kMaestro.
+ */
+[[nodiscard]] std::vector<KnownProject> known_projects(
+    const std::filesystem::path& folder,
+    const std::filesystem::path& self = maestro_source());
+
+/**
+ * The project folder at or above start: the first one project_kind() knows
+ * (a CMakePresets.json, or a package.json with a build script, and a .git: a
+ * folder, or a worktree's file), passing over
  * self, maestro's own tree, which has both but is no project to build (the
  * tests name another). A folder with presets and no .git is passed over too.
  * The error says where it looked.

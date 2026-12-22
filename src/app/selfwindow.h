@@ -19,13 +19,21 @@ namespace maestro {
 /**
  * `maestro self …` started by itself on a log the window chose (`--log
  * <file>`, which SelfBuild appends to): its words, as `maestro self` takes
- * them (test, proot-fedora), and this program.
+ * them (test, proot-fedora), and this program. Also a TypeScript project's
+ * build (build_of(): `maestro B -L <file>`, which NpmBuild appends to).
  */
 class SelfRun : public WindowRun {
  public:
   /** maestro: this program; words: what follows `self`. */
-  SelfRun(Runner& runner, std::filesystem::path maestro,
+  SelfRun(Runner& runner, const std::filesystem::path& maestro,
           std::vector<std::string> words);
+
+  /**
+   * `maestro B -L <log>` in a TypeScript project (npmbuild.h): its build,
+   * check and deploy, in the window like a self build.
+   */
+  [[nodiscard]] static SelfRun build_of(Runner& runner,
+                                        const std::filesystem::path& maestro);
 
   /** The command that writes log: `<maestro> self <words…> --log <log>`. */
   [[nodiscard]] std::vector<std::string> command(
@@ -49,9 +57,13 @@ class SelfRun : public WindowRun {
   }
 
  private:
+  /** head: the command before its log option; log_option: --log or -L. */
+  SelfRun(Runner& runner, std::vector<std::string> head,
+          std::string log_option);
+
   Runner& runner_;
-  std::filesystem::path maestro_;
-  std::vector<std::string> words_;
+  std::vector<std::string> head_;
+  std::string log_option_;
 };
 
 }  // namespace maestro

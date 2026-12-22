@@ -8,14 +8,26 @@ namespace maestro {
 
 namespace fs = std::filesystem;
 
-SelfRun::SelfRun(Runner& runner, fs::path maestro,
+SelfRun::SelfRun(Runner& runner, const fs::path& maestro,
                  std::vector<std::string> words)
-    : runner_(runner), maestro_(std::move(maestro)), words_(std::move(words)) {}
+    : SelfRun(runner, {maestro.string(), "self"}, "--log") {
+  head_.insert(head_.end(), std::make_move_iterator(words.begin()),
+               std::make_move_iterator(words.end()));
+}
+
+SelfRun::SelfRun(Runner& runner, std::vector<std::string> head,
+                 std::string log_option)
+    : runner_(runner),
+      head_(std::move(head)),
+      log_option_(std::move(log_option)) {}
+
+SelfRun SelfRun::build_of(Runner& runner, const fs::path& maestro) {
+  return {runner, {maestro.string(), "B"}, "-L"};
+}
 
 std::vector<std::string> SelfRun::command(const fs::path& log) const {
-  std::vector<std::string> argv = {maestro_.string(), "self"};
-  argv.insert(argv.end(), words_.begin(), words_.end());
-  argv.insert(argv.end(), {"--log", log.string()});
+  std::vector<std::string> argv = head_;
+  argv.insert(argv.end(), {log_option_, log.string()});
   return argv;
 }
 

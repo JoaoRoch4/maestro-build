@@ -37,6 +37,14 @@ class RunLog : public MaestroBase {
   static void prune(const std::filesystem::path& logs);
 
   /**
+   * The whole log as it is now, copied into folder under its own name (an
+   * earlier copy replaced): the copy's path, or why it couldn't.
+   */
+  [[nodiscard]] static std::expected<std::filesystem::path, std::string>
+  copy_to(const std::filesystem::path& log,
+          const std::filesystem::path& folder);
+
+  /**
    * when as the stamps write it, `DD/MM/YYYY HH:MM:SS` (the user,
    * 2026-12-09: "a data em padrao internacional tambem d/m/a h/m/s", then
    * "bota 24h entao"), local, plus clock_offset(). The log's name and the

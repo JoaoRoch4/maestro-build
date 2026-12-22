@@ -20,6 +20,7 @@
 #include "kotlindaemons.h"
 #include "linecolor.h"
 #include "lintstep.h"
+#include "logcopy.h"
 #include "mcp.h"
 #include "menu_model.h"
 #include "npmbuild.h"
@@ -909,7 +910,8 @@ int Session::self_in_window(const SelfChoice& choice, bool other_binary,
   std::optional<int> code;
   std::optional<MenuAction> action;
   {
-    BuildWindow window(run, model, title);
+    LogCopy copier(runner_, phone_access(host_.on_pc()), host_.downloads());
+    BuildWindow window(run, model, copier, title);
     code = window.run(*started, std::cout);
     action = window.next();
   }
@@ -967,7 +969,9 @@ int Session::npm_in_window(const fs::path& project, const fs::path& log) {
   std::optional<int> code;
   std::optional<MenuAction> action;
   {
-    BuildWindow window(run, model, "npm " + project.filename().string());
+    LogCopy copier(runner_, phone_access(host_.on_pc()), host_.downloads());
+    BuildWindow window(run, model, copier,
+                       "npm " + project.filename().string());
     code = window.run(*started, std::cout);
     action = window.next();
   }
@@ -1012,7 +1016,8 @@ int Session::follow_in_window(Front& front, WindowRun& run,
   std::error_code error;
   DoxyDocs docs(runner_, phone_access(host_.on_pc()), fs::current_path(error),
                 self_path());
-  BuildWindow window(run, model, std::move(preset), &docs);
+  LogCopy copier(runner_, phone_access(host_.on_pc()), host_.downloads());
+  BuildWindow window(run, model, copier, std::move(preset), &docs);
   const std::optional<int> code = window.run(started, std::cout);
   if (const std::optional<MenuAction> action = window.next()) {
     next_ = model.args_for(*action);

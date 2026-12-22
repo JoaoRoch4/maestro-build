@@ -19,6 +19,8 @@ class FakeControls : public maestro::BuildControls {
   void stop() override { calls.emplace_back("stop"); }
   void pause() override { calls.emplace_back("pause"); }
   void resume() override { calls.emplace_back("resume"); }
+  void copy_log() override { calls.emplace_back("copy-log"); }
+  void copy_error() override { calls.emplace_back("copy-error"); }
   void background() override { calls.emplace_back("background"); }
   void closed(std::string summary) override {
     calls.emplace_back("closed");
@@ -201,4 +203,48 @@ TEST_CASE("a closed tab hands its summary over before it goes", "[buildpage]") {
   }
   REQUIRE(controls.calls == std::vector<std::string>{"closed"});
   CHECK(controls.last_summary.contains("total 1:05"));
+}
+
+TEST_CASE("Copy log: there while it builds and after, its answer shown",
+          "[buildpage]") {
+  FakeControls controls;
+  BuildPage page("android-max", controls);
+  page.append("12:00:00   0:00  ==> clean\n");
+  CHECK(rows_of(drawn(page, 60, 10))[0].contains("Copy log"));
+  press(page, "copy-log");
+  CHECK(controls.calls == std::vector<std::string>{"copy-log"});
+  // It changes nothing of the build.
+  CHECK(page.state() == RunState::kRunning);
+  CHECK(shows(drawn(page, 60, 10), "copying the log"));
+  // The window's answer takes its place; a path too long for the line wraps.
+  page.note(
+      "log copied: "
+      "/storage/emulated/0/Download/buildApk-android-max-20261222-041745.log");
+  const ftxui::Screen copied = drawn(page, 60, 12);
+  CHECK(shows(copied, "log copied:"));
+  CHECK(shows(copied, "20261222-041745.log"));
+  CHECK_FALSE(shows(copied, "copying the log"));
+  CHECK(shows(copied, "==> clean"));
+  // The run over, its log is what is wanted most.
+  page.ended(65, 1);
+  CHECK(label_of(page, "copy-log") == "Copy log");
+}
+
+TEST_CASE("Copy error: only for a run that ended with one", "[buildpage]") {
+  FakeControls controls;
+  BuildPage page("android-max", controls);
+  page.append("12:00:01   0:01  FAILED: src/a.cpp.o\n");
+  // Still building: its block isn't whole yet.
+  CHECK(label_of(page, "copy-error").empty());
+  page.ended(65, 1);
+  CHECK(label_of(page, "copy-error") == "Copy error");
+  // Every button in a phone's width.
+  CHECK(rows_of(drawn(page, 48, 10))[0].contains("Close"));
+  press(page, "copy-error");
+  CHECK(controls.calls == std::vector<std::string>{"copy-error"});
+
+  BuildPage good("android-max", controls);
+  good.append("12:00:01   0:01  -Werror=thread-safety is on\n");
+  good.ended(65, 0);
+  CHECK(label_of(good, "copy-error").empty());
 }

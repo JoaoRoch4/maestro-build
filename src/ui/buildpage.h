@@ -34,6 +34,18 @@ class BuildControls : public MaestroBase {
   virtual void pause() = 0;
   /** Resume: the same build again, from what pause() kept. */
   virtual void resume() = 0;
+  /**
+   * Copy log (the user, 2026-12-22: "cria um botao copiar arquivo de log"):
+   * the run's whole log file into the Download folder, and its text onto the
+   * phone's clipboard (LogCopy), whatever the run is doing; BuildPage::note()
+   * says how it went.
+   */
+  virtual void copy_log() = 0;
+  /**
+   * Copy error (the user, 2026-12-22: "copiar bloco de erro do começo do
+   * erro ao fim"): as copy_log(), from the first error to the log's end.
+   */
+  virtual void copy_error() = 0;
   /** Background: the window goes, the build goes on (maestro tail). */
   virtual void background() = 0;
   /**
@@ -55,8 +67,10 @@ enum class RunState {
  * mais interessante em que o log do build é a sua parte da janela", "tipo
  * o nvtop que janelas internas para os gráficos que não consomem o
  * terminal"): the buttons on top (Stop, Pause or Resume, Lock, Background:
- * "botões em cima para parar, para pausar e tal"), the log's messages
- * under them in the Palette's colors (ScreenLook), and the floor last.
+ * "botões em cima para parar, para pausar e tal"; Copy log and,
+ * for a run that failed, Copy error since 2026-12-22), a note under them when
+ * there is one, the log's messages under them in the Palette's colors
+ * (ScreenLook), and the floor last.
  *
  * Lock (the user: "trancar significa que volta o auto scroll e destrancar
  * eu posso rolar para onde eu quiser"): locked, the log follows its end as
@@ -84,6 +98,9 @@ class BuildPage : public Page {
   void tick(std::int64_t elapsed);
   /** The worker ended after total seconds, with code. */
   void ended(std::int64_t total, int code);
+
+  /** A line under the buttons (where the log's copy is), until the next. */
+  void note(std::string text) { note_ = std::move(text); }
 
   /**
    * Whether the run still holds the window: building, or paused (Resume
@@ -147,6 +164,9 @@ class BuildPage : public Page {
   std::optional<std::int64_t> total_;
   std::optional<int> code_;
   bool locked_ = true;
+  // An error in the log so far (LineColor::starts_error()).
+  bool error_seen_ = false;
+  std::string note_;
   std::size_t top_ = 0;
   // The log's rows in the last frame.
   std::size_t shown_rows_ = 0;

@@ -183,6 +183,8 @@ The phone: Phone (Termux's adb over TLS, rish as the fallback, the port scan), t
 - `src/phone/boost.h`
 - `src/phone/devicesteps.cpp`
 - `src/phone/devicesteps.h`
+- `src/phone/logcopy.cpp`
+- `src/phone/logcopy.h`
 - `src/phone/phone.cpp`
 - `src/phone/phone.h`
 
@@ -319,6 +321,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_devicesteps.cpp`
 - `tests/gtest_doxy.cpp`
 - `tests/gtest_front.cpp`
+- `tests/gtest_logcopy.cpp`
 - `tests/gtest_mcp.cpp`
 - `tests/gtest_npmbuild.cpp`
 - `tests/gtest_phone.cpp`

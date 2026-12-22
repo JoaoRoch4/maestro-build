@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "linecolor.h"
 #include "overloaded.h"
 #include "screenlook.h"
 #include "scrollpage.h"
@@ -73,6 +74,30 @@ std::span<const BuildPage::Button> BuildPage::buttons() {
        .shown = [](const BuildPage&) { return true; },
        .on = [](const BuildPage& page) { return page.locked_; },
        .press = [](BuildPage& page) { page.lock(!page.locked_); }},
+      {.id = "copy-log",
+       .label = [](const BuildPage&) { return std::string("Copy log"); },
+       .shown = [](const BuildPage&) { return true; },
+       .on = [](const BuildPage&) { return false; },
+       .press =
+           [](BuildPage& page) {
+             page.note("copying the log...");
+             page.controls_.copy_log();
+           }},
+      {.id = "copy-error",
+       .label = [](const BuildPage&) { return std::string("Copy error"); },
+       // Once the run is over: its block is whole then, and the row has room
+       // on a phone without Stop and Pause.
+       .shown =
+           [](const BuildPage& page) {
+             return page.state_ == RunState::kEnded &&
+                    (page.error_seen_ || page.code_.value_or(0) != 0);
+           },
+       .on = [](const BuildPage&) { return false; },
+       .press =
+           [](BuildPage& page) {
+             page.note("copying the error...");
+             page.controls_.copy_error();
+           }},
       {.id = "background",
        .label =
            [](const BuildPage& page) {
@@ -88,7 +113,12 @@ std::span<const BuildPage::Button> BuildPage::buttons() {
 
 BuildPage::~BuildPage() { controls_.closed(summary()); }
 
-void BuildPage::append(std::string_view line) { view_.read(line); }
+void BuildPage::append(std::string_view line) {
+  view_.read(line);
+  const std::optional<LineColor::Stamp> stamp = LineColor::split(line);
+  error_seen_ =
+      error_seen_ || LineColor::starts_error(stamp ? stamp->text : line);
+}
 
 void BuildPage::tick(std::int64_t elapsed) { view_.advance(elapsed); }
 
@@ -208,11 +238,19 @@ ftxui::Component BuildPage::make() {
     }
     const std::string floor =
         total_ ? view_.summary(*total_) : view_.floor(view_.elapsed());
+    // In rows as the log's lines are: a file's path is longer than a phone's
+    // line and has no space for a paragraph to break at.
+    ftxui::Elements note;
+    if (!note_.empty()) {
+      note = ScreenLook::rows({{.part = LinePart::kText, .text = note_}},
+                              LineColor::Kind::kPlain, 0, width);
+    }
     ftxui::Elements buttons_row;
     buttons_row.push_back(top->Render());
     buttons_row.push_back(ftxui::filler());
     return ftxui::vbox({
         ftxui::hbox(std::move(buttons_row)),
+        ftxui::vbox(std::move(note)),
         ftxui::separatorLight() | ScreenLook::hint(),
         ftxui::vbox(std::move(visible)) | ftxui::flex | ftxui::reflect(box_),
         ScreenLook::floor(floor),

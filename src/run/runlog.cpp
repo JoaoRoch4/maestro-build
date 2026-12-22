@@ -90,6 +90,27 @@ void RunLog::prune(const fs::path& logs) {
   }
 }
 
+std::expected<fs::path, std::string> RunLog::copy_to(const fs::path& log,
+                                                     const fs::path& folder) {
+  std::ifstream in(log, std::ios::binary);
+  if (!in) {
+    return std::unexpected(std::format("can't read {}", log.string()));
+  }
+  std::error_code error;
+  fs::create_directories(folder, error);
+  fs::path copy = folder / log.filename();
+  // Through streams, not fs::copy_file: that one also copies the file's mode,
+  // which the phone's shared storage doesn't keep.
+  std::ofstream out(copy, std::ios::binary | std::ios::trunc);
+  // An empty log leaves operator<< with nothing to write, a failure to it.
+  if (out && in.peek() != std::ifstream::traits_type::eof()) out << in.rdbuf();
+  out.close();
+  if (!out) {
+    return std::unexpected(std::format("can't write {}", copy.string()));
+  }
+  return copy;
+}
+
 std::string RunLog::clock(std::time_t when) {
   return day(when) + " " + hour(when);
 }

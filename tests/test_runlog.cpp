@@ -156,3 +156,32 @@ TEST_CASE("a log is read as it grows, from an offset", "[runlog]") {
   CHECK(tail.rest() == std::vector<std::string>{"three"});
   CHECK(tail.rest().empty());
 }
+
+TEST_CASE("a log is copied whole, over an earlier copy", "[runlog]") {
+  const Folder folder;
+  const fs::path log =
+      folder.path() / "buildApk-android-max-20261222-041745.log";
+  const fs::path downloads = folder.path() / "shared" / "Download";
+  const auto read = [](const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  // Longer than one read of the stream, and with no newline at its end.
+  std::string text(200'000, 'x');
+  text += "\nlast line";
+  std::ofstream(log, std::ios::binary) << text;
+  const auto copy = RunLog::copy_to(log, downloads);
+  REQUIRE(copy.has_value());
+  CHECK(*copy == downloads / log.filename());
+  CHECK(read(*copy) == text);
+  // Shorter now: nothing of the first copy is left. Empty: a copy too.
+  for (const std::string_view next : {"short\n", ""}) {
+    std::ofstream(log, std::ios::binary | std::ios::trunc) << next;
+    REQUIRE(RunLog::copy_to(log, downloads).has_value());
+    CHECK(read(*copy) == next);
+  }
+  // No log, and a folder that is a file: why, not a copy.
+  CHECK_FALSE(
+      RunLog::copy_to(folder.path() / "none.log", downloads).has_value());
+  CHECK_FALSE(RunLog::copy_to(log, log).has_value());
+}

@@ -4,6 +4,18 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 22 dez 2026
 
+### Os botões Copy log e Copy error na janela do build
+
+Pedidos: "Vai no maestro e cria um botao copiar arquivo de log", "E coloca o arquivo na clipboard" e "E ja poe copiar bloco de erro do começo do erro ao fim".
+
+A janela do build (e a do `maestro self`) tem agora o botão **Copy log**, durante o build e depois dele. Ele copia o arquivo do log inteiro para a pasta Download do celular (`~/Downloads` num PC), com o mesmo nome, e uma linha embaixo dos botões diz onde ficou, ou por que não deu. Dali qualquer app o anexa.
+
+O texto do log também vai para a área de transferência, pronto para colar, pelo `termux-clipboard-set` do Termux:API. O Android passa a cópia de um app para o outro num pacote de no máximo 1 MB, com 2 bytes por letra; por isso um log de mais de 300 KB vai só com o final, e a linha avisa. O arquivo no Download é sempre inteiro.
+
+O **Copy error** aparece quando o build termina com erro. Ele copia só do primeiro erro até o fim do log, também para o Download (`<log>-error.log`) e para a área de transferência. O começo é a linha em que a ferramenta anuncia o erro: o `FAILED:` do ninja (com o arquivo e o comando), o `error:` do clang, do lld e do vcpkg, o `CMake Error`, o `FAILURE:` do Gradle e o `e:` do Kotlin.
+
+Quem copia é a thread que já lê o log, não a da tela, porque a memória compartilhada do Android pode demorar. O pedido fica numa variável separada da do Stop e do Pause: um toque no Copy log logo depois do Stop não apaga o Stop.
+
 ### O maestro compila o TypeScript do ImageBoardHelper, e a aba Projects
 
 Pedido: "Faz o maestro compilar o ts do ibh e cria um menu de projetos ativos". Nas perguntas, você escolheu a aba Projects e "build, check e deploy".

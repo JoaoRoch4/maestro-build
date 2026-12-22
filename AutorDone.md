@@ -20,6 +20,8 @@ Pedido: "Faz a aba background, colocar o maestro em background também". Era o i
 
 O item faz o mesmo que o botão Background da janela: a interface some, o terminal fica livre e o build continua. Digitar `maestro` abre de novo a janela desse build, do começo do log. O build já era um processo à parte, então não há nada para "congelar": a interface pode sair, e a próxima acha o build pelo arquivo `.pid` dele.
 
+Falta uma parte: reabrir a janela só vale para o build de um APK. O de uma biblioteca, o de um projeto TypeScript e o `maestro self` também continuam em segundo plano, mas o `maestro` seguinte abre o menu; o log de cada um diz como foi.
+
 Sem build nenhum, o Background fecha a interface, e o próximo `maestro` abre o menu do começo: as abas que estavam abertas não voltam.
 
 ### A aba Projects só escolhe o projeto

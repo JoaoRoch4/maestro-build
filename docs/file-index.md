@@ -127,6 +127,8 @@ The program: Maestro (main.cpp's instance), the command line (Commands, Options)
 - `src/app/maestro.h`
 - `src/app/mcp.cpp`
 - `src/app/mcp.h`
+- `src/app/npmbuild.cpp`
+- `src/app/npmbuild.h`
 - `src/app/options.cpp`
 - `src/app/options.h`
 - `src/app/queries.cpp`
@@ -282,6 +284,8 @@ The terminal: the FTXUI menu and its model without a terminal (MenuModel), the T
 - `src/ui/page.h`
 - `src/ui/palette.cpp`
 - `src/ui/palette.h`
+- `src/ui/projectspage.cpp`
+- `src/ui/projectspage.h`
 - `src/ui/screenlayout.cpp`
 - `src/ui/screenlayout.h`
 - `src/ui/screenlook.cpp`
@@ -311,6 +315,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_doxy.cpp`
 - `tests/gtest_front.cpp`
 - `tests/gtest_mcp.cpp`
+- `tests/gtest_npmbuild.cpp`
 - `tests/gtest_phone.cpp`
 - `tests/gtest_selfbuild.cpp`
 - `tests/gtest_signstep.cpp`
@@ -334,6 +339,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_onlineclock.cpp`
 - `tests/test_options.cpp`
 - `tests/test_project.cpp`
+- `tests/test_projects.cpp`
 - `tests/test_runlog.cpp`
 - `tests/test_runs.cpp`
 - `tests/test_screenlook.cpp`

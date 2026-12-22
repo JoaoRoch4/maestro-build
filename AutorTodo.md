@@ -16,6 +16,11 @@ Bom trabalho.
 
 ## agora
 
+- Terminar o MCP do maestro com interface (22 dez 2026: "termina o mcp do maestro com interface"): a aba **Mcp** (abaixo, em "interface"), com a lógica também em C++ WebAssembly ("usa c++ webassembly tbm"; perguntado, "só a lógica em wasm") e com o valor de variáveis exposto aos agentes com segurança ("e também para ajudar a expor o valor de variáveis para os agentes com segurança"; perguntado quais, "os dois": as dos MCP e as do maestro). No trabalho, o clangd e o clang-repl ("não esquece do clangd e repl no trabalho").
+  - *(IA, 22 dez 2026: desenho em `docs/superpowers/specs/2026-12-22-aba-mcp-design.md` e plano em `docs/superpowers/plans/2026-12-22-aba-mcp.md`, no branch `claude/mcp-tab`.)*
+
+- Build na nuvem: disparar todos de uma vez em vez de fazer fila (22 dez 2026: "e quando for build na nuvem faz o maestro disparar todos todos de uma vez em vez de fazer fila").
+
 - Fazer o maestro alinhar o APK para 16 e 4 antes de assinar: `zipalign -P 16 4` (20 dez 2026: "faz o maestro alinhar o apk pra 16 4").
   - *(IA, 20 dez 2026: feito no branch `claude/zipalign-16k`; falta a prova nativa (`native maestro self test`) para entrar na `main`.)*
 

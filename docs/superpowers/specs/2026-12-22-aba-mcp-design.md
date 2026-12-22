@@ -25,6 +25,24 @@ Pedido em 2026-12-22 ("termina o mcp do maestro com interface"). O desenho abaix
    - no `maestro mcp` (o servidor), as ferramentas `mcp_list`, `mcp_toggle` e `mcp_log`, que rodam essas palavras como as outras ferramentas dele fazem.
    - `maestro mcp` sem palavra continua sendo o servidor (o `.mcp.json` o chama assim).
 
+5. **A lógica também em WebAssembly** (o usuário, 2026-12-22: "usa c++ webassembly tbm", e, perguntado, "só a lógica em wasm"). O catálogo puro compila com o emcc (Emscripten 7.0.5), e os testes dele rodam no Node. Ele lê o `.mcp.json`, junta as settings, calcula o slug do log e grava a escolha de ligar e desligar. Não há página nem servidor: é a prova de que o código é portável. A tela, o `/proc` e as palavras ficam fora do wasm.
+
+6. **Valores de variáveis para os agentes, com segurança** (o usuário, 2026-12-22: "e também para ajudar a expor o valor de variáveis para os agentes com segurança"; perguntado quais: "os dois"). São dois conjuntos:
+   - as variáveis de ambiente de cada servidor MCP;
+   - as do próprio maestro: o projeto, o preset, a porta do adb, o tema, o build em curso.
+
+   Palavras e ferramentas:
+   - `maestro mcp env <nome>`, com a ferramenta `mcp_env`;
+   - `maestro vars`, com a ferramenta `maestro_vars`.
+
+   **A regra de mascarar roda no módulo WebAssembly:**
+   - O maestro chama o `node` com o módulo compilado sem sistema de arquivos e sem rede (`-sFILESYSTEM=0`). Os pares nome/valor entram pelo stdin, nunca por arquivo nem por argumento.
+   - Mostra o valor inteiro só de uma lista de nomes inofensivos (`PATH`, `HOME`, `LANG`, `TERM`, `PREFIX`, `TMPDIR`, `SHELL`, `USER`…) e das variáveis do maestro marcadas como públicas.
+   - Um nome com cara de segredo (`TOKEN`, `KEY`, `SECRET`, `PASS`, `AUTH`, `COOKIE`, `CREDENTIAL`, sem diferença de maiúsculas) mostra só o tamanho e os 8 primeiros hexadecimais do SHA-256.
+   - O resto mostra os 4 primeiros e os 4 últimos caracteres, o tamanho e o hash. Um valor de menos de 12 caracteres mostra só o tamanho e o hash.
+   - Sem o `node` ou sem o módulo, o maestro recusa mostrar valores (diz só "definida, N caracteres"). Nunca cai para o valor cru.
+   - O SHA-256 é uma implementação própria em C++ puro, no mesmo arquivo da regra, porque o módulo não tem OpenSSL.
+
 ## Não objetivos
 
 - Os conectores do claude.ai (Gmail, Figma, Drive…): não rodam aqui nem deixam log no celular.
@@ -35,7 +53,7 @@ Pedido em 2026-12-22 ("termina o mcp do maestro com interface"). O desenho abaix
 
 - Escrever no `.mcp.json`: ele está no git.
 - Matar o servidor de uma sessão em uso.
-- Mostrar o valor de uma variável de ambiente: pode ser um token.
+- Mostrar o valor cru de uma variável que não esteja na lista de inofensivas: tudo o mais passa pela regra de mascarar (objetivo 6).
 - Apagar uma chave que o usuário pôs à mão no `settings.local.json`: a gravação muda só as duas listas.
 
 ## De onde vem cada dado

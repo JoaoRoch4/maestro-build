@@ -4,7 +4,6 @@
 
 #include <PCH.h>
 
-#include "host.h"
 #include "mainmenu.h"
 #include "runlog.h"
 #include "runs.h"
@@ -20,10 +19,11 @@ constexpr auto kPausedEnds = std::chrono::seconds(30);
 
 }  // namespace
 
-BuildWindow::BuildWindow(WindowRun& source, MenuModel& model,
+BuildWindow::BuildWindow(WindowRun& source, MenuModel& model, LogCopy& copier,
                          std::string preset, DocsControl* docs)
     : source_(source),
       model_(model),
+      copier_(copier),
       preset_(std::move(preset)),
       docs_(docs),
       shell_(ShellHooks{
@@ -121,10 +121,9 @@ void BuildWindow::copy_if_asked() {
     // Resume goes on in the same file: the first one's names it.
     log = first_->log;
   }
-  const auto copy = RunLog::copy_to(log, Host().downloads());
+  std::string note = copier_.copy(log);
   MutexLock lock(mutex_);
-  inbox_.note = copy ? std::format("log copied: {}", copy->string())
-                     : std::format("log not copied: {}", copy.error());
+  inbox_.note = std::move(note);
 }
 
 void BuildWindow::background() {

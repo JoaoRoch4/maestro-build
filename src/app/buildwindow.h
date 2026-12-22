@@ -9,6 +9,7 @@
 #include "buildpage.h"
 #include "docscontrol.h"
 #include "front.h"
+#include "logcopy.h"
 #include "menu_model.h"
 #include "shell.h"
 
@@ -116,11 +117,11 @@ class AdoptedRun : public WindowRun {
 class BuildWindow : public BuildControls {
  public:
   /**
-   * The run (its title preset), the menu's model, and the Doxygen host the
-   * menu's Docs starts (none: no Docs).
+   * The run (its title preset), the menu's model, what Copy log does, and
+   * the Doxygen host the menu's Docs starts (none: no Docs).
    */
-  BuildWindow(WindowRun& run, MenuModel& model, std::string preset,
-              DocsControl* docs = nullptr);
+  BuildWindow(WindowRun& run, MenuModel& model, LogCopy& copier,
+              std::string preset, DocsControl* docs = nullptr);
   ~BuildWindow() override;
   BuildWindow(const BuildWindow&) = delete;
   BuildWindow& operator=(const BuildWindow&) = delete;
@@ -169,7 +170,7 @@ class BuildWindow : public BuildControls {
   void end_worker(bool pausing) MAESTRO_EXCLUDES(mutex_);
   // Resume: the paused worker gone, the same build again (reader).
   void restart() MAESTRO_EXCLUDES(mutex_);
-  // Copy log, when it was asked: the file copied, its note (reader).
+  // Copy log, when it was asked: the log copied, its note (reader).
   void copy_if_asked() MAESTRO_EXCLUDES(mutex_);
   // A request for the reader.
   void ask(Request request) MAESTRO_EXCLUDES(mutex_);
@@ -180,6 +181,7 @@ class BuildWindow : public BuildControls {
 
   WindowRun& source_;
   MenuModel& model_;
+  LogCopy& copier_;
   std::string preset_;
   DocsControl* docs_;
   // The build's tab: the Shell owns it; it can't be closed while it runs,

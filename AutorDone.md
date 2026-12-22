@@ -6,9 +6,11 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ### O botão Copy log na janela do build
 
-Pedido: "Vai no maestro e cria um botao copiar arquivo de log".
+Pedidos: "Vai no maestro e cria um botao copiar arquivo de log" e "E coloca o arquivo na clipboard".
 
-A janela do build (e a do `maestro self`) tem agora o botão **Copy log**, durante o build e depois dele. Ele copia o arquivo do log inteiro para a pasta Download do celular (`~/Downloads` num PC), com o mesmo nome, e uma linha embaixo dos botões diz onde ficou, ou por que não deu. Dali qualquer app o anexa: colar o texto cortava o log no meio.
+A janela do build (e a do `maestro self`) tem agora o botão **Copy log**, durante o build e depois dele. Ele copia o arquivo do log inteiro para a pasta Download do celular (`~/Downloads` num PC), com o mesmo nome, e uma linha embaixo dos botões diz onde ficou, ou por que não deu. Dali qualquer app o anexa.
+
+O texto do log também vai para a área de transferência, pronto para colar, pelo `termux-clipboard-set` do Termux:API. O Android passa a cópia de um app para o outro num pacote de no máximo 1 MB, com 2 bytes por letra; por isso um log de mais de 300 KB vai só com o final, e a linha avisa. O arquivo no Download é sempre inteiro.
 
 Quem copia é a thread que já lê o log, não a da tela, porque a memória compartilhada do Android pode demorar. O pedido fica numa variável separada da do Stop e do Pause: um toque no Copy log logo depois do Stop não apaga o Stop.
 

@@ -36,8 +36,9 @@ class BuildControls : public MaestroBase {
   virtual void resume() = 0;
   /**
    * Copy log (the user, 2026-12-22: "cria um botao copiar arquivo de log"):
-   * the run's whole log file into the Download folder, whatever the run is
-   * doing; BuildPage::note() says how it went.
+   * the run's whole log file into the Download folder, and its text onto the
+   * phone's clipboard (LogCopy), whatever the run is doing; BuildPage::note()
+   * says how it went.
    */
   virtual void copy_log() = 0;
   /** Background: the window goes, the build goes on (maestro tail). */

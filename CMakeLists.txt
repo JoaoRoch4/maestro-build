@@ -116,6 +116,7 @@ add_library(maestro_core STATIC
   src/project/buildcleanup.cpp
   src/project/buildlayout.cpp
   src/project/compiler.cpp
+  src/project/mcpcatalog.cpp
   src/project/packages.cpp
   src/project/presets.cpp
   src/project/project.cpp
@@ -240,6 +241,7 @@ if(MAESTRO_TESTS)
     tests/test_libraries.cpp
     tests/test_linecolor.cpp
     tests/test_mainmenu.cpp
+    tests/test_mcpcatalog.cpp
     tests/test_menu.cpp
     tests/test_messageline.cpp
     tests/test_native.cpp

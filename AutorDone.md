@@ -4,6 +4,14 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 22 dez 2026
 
+### O botão Copy log na janela do build
+
+Pedido: "Vai no maestro e cria um botao copiar arquivo de log".
+
+A janela do build (e a do `maestro self`) tem agora o botão **Copy log**, durante o build e depois dele. Ele copia o arquivo do log inteiro para a pasta Download do celular (`~/Downloads` num PC), com o mesmo nome, e uma linha embaixo dos botões diz onde ficou, ou por que não deu. Dali qualquer app o anexa: colar o texto cortava o log no meio.
+
+Quem copia é a thread que já lê o log, não a da tela, porque a memória compartilhada do Android pode demorar. O pedido fica numa variável separada da do Stop e do Pause: um toque no Copy log logo depois do Stop não apaga o Stop.
+
 ### O maestro compila o TypeScript do ImageBoardHelper, e a aba Projects
 
 Pedido: "Faz o maestro compilar o ts do ibh e cria um menu de projetos ativos". Nas perguntas, você escolheu a aba Projects e "build, check e deploy".

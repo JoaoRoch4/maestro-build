@@ -44,6 +44,11 @@ std::vector<std::pair<std::string, std::string>> Host::missing_environment(
   return {{"PREFIX", std::string(kTermuxPrefix)}};
 }
 
+std::filesystem::path Host::downloads() const {
+  if (termux_) return kSharedDownloads;
+  return std::filesystem::path(home_) / "Downloads";
+}
+
 fs::path Host::config_path() const {
   return config_file(std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME"));
 }

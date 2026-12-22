@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "host.h"
 #include "mainmenu.h"
 #include "runlog.h"
 #include "runs.h"
@@ -107,6 +108,25 @@ void BuildWindow::pause() { ask(Request::kPause); }
 
 void BuildWindow::resume() { ask(Request::kResume); }
 
+void BuildWindow::copy_log() {
+  MutexLock lock(mutex_);
+  copy_asked_ = true;
+}
+
+void BuildWindow::copy_if_asked() {
+  std::filesystem::path log;
+  {
+    MutexLock lock(mutex_);
+    if (!std::exchange(copy_asked_, false) || !first_) return;
+    // Resume goes on in the same file: the first one's names it.
+    log = first_->log;
+  }
+  const auto copy = RunLog::copy_to(log, Host().downloads());
+  MutexLock lock(mutex_);
+  inbox_.note = copy ? std::format("log copied: {}", copy->string())
+                     : std::format("log not copied: {}", copy.error());
+}
+
 void BuildWindow::background() {
   left_ = true;
   shell_.quit();
@@ -200,6 +220,7 @@ void BuildWindow::read(const std::stop_token& stop) {
       request = std::exchange(request_, Request::kNone);
     }
     act(request);
+    copy_if_asked();
     std::optional<Front::Started> run;
     {
       MutexLock lock(mutex_);
@@ -246,6 +267,7 @@ void BuildWindow::drain() {
   if (page_ == nullptr) return;
   for (const std::string& line : taken.lines) page_->append(line);
   page_->tick(taken.elapsed);
+  if (taken.note) page_->note(*std::move(taken.note));
   if (taken.ended) page_->ended(taken.ended->first, taken.ended->second);
 }
 

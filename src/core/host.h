@@ -21,6 +21,10 @@ class Host : public MaestroBase {
   static constexpr std::string_view kTermuxPrefix =
       "/data/data/com.termux/files/usr";
 
+  /** The phone's Download folder, which every app sees. */
+  static constexpr std::string_view kSharedDownloads =
+      "/storage/emulated/0/Download";
+
   /** Termux's home, where its ~/vcpkg and ~/.gradle are. */
   static constexpr std::string_view kTermuxHome =
       "/data/data/com.termux/files/home";
@@ -38,6 +42,12 @@ class Host : public MaestroBase {
   [[nodiscard]] const std::string& home() const MAESTRO_LIFETIMEBOUND {
     return home_;
   }
+  /**
+   * Where a file goes to be picked by another app: the phone's Download
+   * folder (its shared storage, seen from the container too), or
+   * ~/Downloads on a PC.
+   */
+  [[nodiscard]] std::filesystem::path downloads() const;
   /**
    * maestro's own file outside any project (project.h's config_file()):
    * the project it builds and the last build.

@@ -73,6 +73,15 @@ std::span<const BuildPage::Button> BuildPage::buttons() {
        .shown = [](const BuildPage&) { return true; },
        .on = [](const BuildPage& page) { return page.locked_; },
        .press = [](BuildPage& page) { page.lock(!page.locked_); }},
+      {.id = "copy-log",
+       .label = [](const BuildPage&) { return std::string("Copy log"); },
+       .shown = [](const BuildPage&) { return true; },
+       .on = [](const BuildPage&) { return false; },
+       .press =
+           [](BuildPage& page) {
+             page.note("copying the log...");
+             page.controls_.copy_log();
+           }},
       {.id = "background",
        .label =
            [](const BuildPage& page) {
@@ -213,6 +222,9 @@ ftxui::Component BuildPage::make() {
     buttons_row.push_back(ftxui::filler());
     return ftxui::vbox({
         ftxui::hbox(std::move(buttons_row)),
+        // Wrapped: a log's path is longer than a phone's line.
+        note_.empty() ? ftxui::emptyElement()
+                      : ftxui::paragraph(note_) | ScreenLook::hint(),
         ftxui::separatorLight() | ScreenLook::hint(),
         ftxui::vbox(std::move(visible)) | ftxui::flex | ftxui::reflect(box_),
         ScreenLook::floor(floor),

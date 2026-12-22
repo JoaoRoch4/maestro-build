@@ -177,6 +177,7 @@ add_library(
   src/ui/keys.cpp
   src/ui/listpage.cpp
   src/ui/optionspage.cpp
+  src/ui/projectspage.cpp
   src/ui/palette.cpp
   src/ui/mainmenu.cpp
   src/ui/modal.cpp
@@ -253,6 +254,7 @@ if(MAESTRO_TESTS)
     tests/test_ui.cpp
     tests/test_uiwalk.cpp
     tests/test_themes.cpp
+    tests/test_projects.cpp
     tests/test_welcomepage.cpp
   )
   target_link_libraries(maestro_tests PRIVATE ${MAESTRO_TEST_LIBS}

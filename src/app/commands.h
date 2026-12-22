@@ -115,6 +115,8 @@ struct Zips {
  */
 struct Libs {
   std::vector<std::string> names;
+  /** --log: what it prints goes to this file (the build's window reads it). */
+  std::optional<std::string> log;
   bool operator==(const Libs&) const = default;
 };
 

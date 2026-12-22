@@ -135,6 +135,14 @@ class Session : public Reporter {
   // `maestro B` in a TypeScript project (npmbuild.h): its build, check and
   // deploy scripts, only -B and -L; on a terminal, in the build's window.
   int build_npm(const Options& options, const std::filesystem::path& project);
+  // B in a library of the user's (owl-stl, vkl): compiled, in the build's
+  // window on a terminal.
+  int build_library(const Options& options,
+                    const std::filesystem::path& project);
+  // run, started already, in the build's window as title; what the window
+  // chose next in next_ (Build again is B).
+  int follow_child(WindowRun& run, const Front::Started& started,
+                   const std::string& title);
   // That build started by itself on log (maestro B -L <log>), followed in
   // the build's window.
   int npm_in_window(const std::filesystem::path& project,

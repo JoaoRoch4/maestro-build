@@ -101,7 +101,7 @@ std::expected<fs::path, std::string> find_project(const fs::path& start,
   bool passed_self = false;
   while (true) {
     const ProjectKind kind = project_kind(folder);
-    if (kind != ProjectKind::kNone && kind != ProjectKind::kLibrary) {
+    if (kind != ProjectKind::kNone) {
       // equivalent() is false when self doesn't exist: the same inode, so a
       // link or the other side's path to maestro-build is still itself.
       if (!fs::equivalent(folder, self, error)) return folder;
@@ -111,8 +111,9 @@ std::expected<fs::path, std::string> find_project(const fs::path& start,
     folder = folder.parent_path();
   }
   return std::unexpected(std::format(
-      "{} is not in a project: no folder from it up has a CMakePresets.json "
-      "or a package.json with a build script, and a .git{}",
+      "{} is not in a project: no folder from it up has a CMakePresets.json, "
+      "a package.json with a build script or a build.py that fills libs/, and "
+      "a .git{}",
       start.string(),
       passed_self ? std::format(" (maestro's own tree, {}, is no project)",
                                 self.string())

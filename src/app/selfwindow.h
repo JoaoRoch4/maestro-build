@@ -35,6 +35,11 @@ class SelfRun : public WindowRun {
   [[nodiscard]] static SelfRun build_of(Runner& runner,
                                         const std::filesystem::path& maestro);
 
+  /** `maestro libs <name> --log <log>`: a library compiled (librarybuild.h). */
+  [[nodiscard]] static SelfRun libs_of(Runner& runner,
+                                       const std::filesystem::path& maestro,
+                                       const std::string& name);
+
   /** The command that writes log: `<maestro> self <words…> --log <log>`. */
   [[nodiscard]] std::vector<std::string> command(
       const std::filesystem::path& log) const;

@@ -4,15 +4,17 @@
 // 2026-12-22: "Faz maestro compilar o owlstl e vkl na aba projetos e
 // automaticamente se tiver defasado"): outdated by the dates of the sources,
 // a failure not tried again until one changes, one after another. No program
-// runs and nothing is signaled: the runner and the hooks answer.
+// runs: the runner and the hooks answer.
 
 #include <PCH.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include "commands.h"
 #include "librarybuild.h"
 #include "phone.h"
 #include "project.h"
+#include "selfwindow.h"
 
 namespace {
 
@@ -34,24 +36,17 @@ const PhoneAccess kPc{.on_pc = true, .through_native = false};
 // What the hooks see: plain function pointers, so they read these.
 struct LibraryWorld {
   std::string cmdline;
-  std::vector<pid_t> stopped;
 };
 LibraryWorld g_libraries;
 
 LibraryBuild::Hooks hooks() {
-  return {.cmdline_of = [](pid_t) { return g_libraries.cmdline; },
-          .stop =
-              [](pid_t pid) {
-                g_libraries.stopped.push_back(pid);
-                return true;
-              }};
+  return {.cmdline_of = [](pid_t) { return g_libraries.cmdline; }};
 }
 
 class LibraryRunner : public maestro::Runner {
  public:
   std::vector<Argv> argvs;
   std::vector<std::string> folders;
-  std::vector<Argv> started;
   int code = 0;
 
   std::expected<int, std::string> run(const Argv&) override { return 0; }
@@ -66,10 +61,7 @@ class LibraryRunner : public maestro::Runner {
     on_line("libowl.a\n");
     return code;
   }
-  std::expected<pid_t, std::string> start(const Argv& argv) override {
-    started.push_back(argv);
-    return 4242;
-  }
+  std::expected<pid_t, std::string> start(const Argv&) override { return 4242; }
   void sleep(int) override {}
 };
 
@@ -185,7 +177,7 @@ TEST_F(LibraryBuildTest, ByNameWhateverItsState) {
   EXPECT_THAT(unknown.error(), HasSubstr("OwlView is no library"));
 }
 
-TEST_F(LibraryBuildTest, OneBeingCompiledIsLeftAloneUntilStopped) {
+TEST_F(LibraryBuildTest, OneBeingCompiledIsLeftAlone) {
   fs::create_directories(stl_ / "libs");
   std::ofstream(stl_ / "libs" / ".maestro-pid") << "77\n";
   // The pid is another program's by now.
@@ -195,23 +187,23 @@ TEST_F(LibraryBuildTest, OneBeingCompiledIsLeftAloneUntilStopped) {
   EXPECT_EQ(state(stl_), LibraryState::kBuilding);
   EXPECT_EQ(run({stl_}), 0);
   EXPECT_THAT(runner_.argvs, IsEmpty());
-
-  LibraryBuild::stop(stl_, hooks());
-  EXPECT_THAT(g_libraries.stopped, ElementsAre(77));
-  g_libraries.cmdline.clear();
-  // Stopped by hand: not started again by itself.
-  EXPECT_EQ(state(stl_), LibraryState::kFailed);
 }
 
-TEST_F(LibraryBuildTest, TheTabStartsAProcessOfItsOwn) {
-  LibraryRuns runs(runner_, "/bin/maestro", hooks());
+TEST_F(LibraryBuildTest, ItIsAProjectOfItsOwn) {
+  // The Projects tab picks it, and B compiles it in the build's window.
+  EXPECT_EQ(maestro::find_project(stl_), stl_);
+  const maestro::SelfRun run =
+      maestro::SelfRun::libs_of(runner_, "/bin/maestro", "owl-stl");
+  EXPECT_THAT(
+      run.command("/l/w.log"),
+      ElementsAre("/bin/maestro", "libs", "owl-stl", "--log", "/l/w.log"));
+  const auto line =
+      maestro::parse_line(Argv{"libs", "owl-stl", "--log", "/l/w.log"});
+  ASSERT_TRUE(line.has_value());
+  EXPECT_EQ(std::get<maestro::Libs>(line->front()),
+            (maestro::Libs{.names = {"owl-stl"}, .log = "/l/w.log"}));
+  LibraryRuns runs(hooks());
   EXPECT_EQ(runs.state(stl_), LibraryState::kOutdated);
-  EXPECT_FALSE(runs.start({stl_, vkl_}).has_value());
-  EXPECT_THAT(runner_.started,
-              ElementsAre(ElementsAre("/bin/maestro", "libs", "owl-stl",
-                                      "Upper-Level-Vulkan")));
-  // Said at once, before the process wrote its pid.
-  EXPECT_EQ(runs.state(vkl_), LibraryState::kBuilding);
 }
 
 }  // namespace

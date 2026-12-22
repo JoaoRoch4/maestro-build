@@ -11,13 +11,16 @@
 
 namespace maestro {
 
-/** How the Projects tab compiles the libraries; no control: only listed. */
-struct ProjectLibraries {
-  LibraryControl* control = nullptr;
-  /** Whether a build goes on; none: never. */
-  std::function<bool()> busy;
-  /** Why a press did nothing. */
-  std::function<void(const std::string&)> say;
+/** What the Projects tab asks of the menu around it; each may be none. */
+struct ProjectHooks {
+  /** Where the libraries stand; none: their state isn't said. */
+  LibraryControl* libraries = nullptr;
+  /** A project was picked, and maestro.yaml has it. */
+  std::function<void(const std::filesystem::path&)> picked = nullptr;
+  /** maestro's own tree was pressed: the Self tab builds it. */
+  std::function<void()> self = nullptr;
+  /** Why a press picked nothing. */
+  std::function<void(const std::string&)> say = nullptr;
 };
 
 /**
@@ -25,13 +28,11 @@ struct ProjectLibraries {
  * ativos"): the projects in the current one's folder (`~/projects` on the
  * phone), one button each with its kind, the current one marked and one
  * with an APK build going on said so. A press makes it maestro's project
- * (config, maestro.yaml), as `maestro change proj -C` does: the menu's Build
- * builds it next. maestro's own tree is shown but built by the Self tab.
- *
- * owl-stl and vkl (ProjectKind::kLibrary) are compiled here, in the
- * background: by themselves when the tab opens and they are outdated (the
- * user's choice, 2026-12-22, asked when), or by a press, which stops one
- * being compiled. Never beside another build: one heavy job at a time.
+ * (config, maestro.yaml), as `maestro change proj -C` does, and only that:
+ * the menu's Build builds it, in the build's window. Nothing is compiled
+ * from here, owl-stl and vkl included, which the tab did by itself for a day
+ * (the user, 2026-12-22: "nem é para começar a build, é só para selecionar o
+ * projeto mesmo"). maestro's own tree opens the Self tab.
  */
 class ProjectsPage : public ListPage {
  public:
@@ -41,27 +42,23 @@ class ProjectsPage : public ListPage {
    */
   ProjectsPage(std::filesystem::path config, std::filesystem::path fallback,
                std::filesystem::path self = maestro_source(),
-               ProjectLibraries libraries = {});
+               ProjectHooks hooks = {});
 
  protected:
   std::vector<ListItem> items() override;
 
  private:
-  // A library's button, and what it does.
-  ListItem library_item(const KnownProject& known);
-  void press_library(const std::filesystem::path& project);
-  // The outdated ones compiled, unless something is being built.
-  void start_outdated();
-  [[nodiscard]] bool compiling() const;
+  // What known's button says now; building: its APK, as the tab opened.
+  [[nodiscard]] std::string label(const KnownProject& known,
+                                  bool building) const;
+  void pick(const KnownProject& known);
 
   std::filesystem::path config_;
   std::filesystem::path fallback_;
   std::filesystem::path self_;
   /** The project maestro builds, as the last press or the file says. */
   std::string current_;
-  ProjectLibraries libraries_;
-  /** The library projects on the list. */
-  std::vector<std::filesystem::path> library_paths_;
+  ProjectHooks hooks_;
 };
 
 }  // namespace maestro

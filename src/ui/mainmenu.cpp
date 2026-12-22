@@ -13,6 +13,7 @@
 #include "project.h"
 #include "projectspage.h"
 #include "scrollpage.h"
+#include "settings.h"
 #include "shell.h"
 #include "snakepage.h"
 
@@ -398,14 +399,23 @@ void MainMenu::projects() {
       config_file(std::getenv("XDG_CONFIG_HOME"), home),
       std::filesystem::path(home == nullptr ? "" : home) / "projects",
       maestro_source(),
-      ProjectLibraries{
-          .control = model_.libraries(),
-          .busy =
-              [this] { return shell_.build_running() || shell_.other_run(); },
+      ProjectHooks{
+          .libraries = model_.libraries(),
+          .picked =
+              [this](const std::filesystem::path& project) {
+                // Build Config and Build are this project's from now on: the
+                // one before's options (-x) would refuse a build here.
+                const auto settings = load_settings(project / kSettingsFile);
+                const auto options =
+                    settings ? parse_args(settings->args)
+                             : std::expected<Options, std::string>(Options{});
+                model_.apply(options.value_or(Options{}));
+              },
+          .self = [this] { self(); },
           .say =
               [this](const std::string& text) {
                 shell_.show(std::make_unique<MessageModal>(
-                    shell_, "libraries", "Libraries",
+                    shell_, "projects-problem", "Projects",
                     std::vector<std::string>{text}));
               },
       }));

@@ -19,10 +19,8 @@ enum class LibraryState : std::uint8_t {
 };
 
 /**
- * What the Projects tab does to the user's libraries, owl-stl and vkl (the
- * user, 2026-12-22: "Faz maestro compilar o owlstl e vkl na aba projetos e
- * automaticamente se tiver defasado"): the app gives the real one
- * (LibraryRuns), the tests their own.
+ * Where the user's libraries, owl-stl and vkl, stand, as the Projects tab
+ * shows them: the app gives the real one (LibraryRuns), the tests their own.
  */
 class LibraryControl : public MaestroBase {
  public:
@@ -34,14 +32,6 @@ class LibraryControl : public MaestroBase {
   /** Cheap enough for every frame. */
   [[nodiscard]] virtual LibraryState state(
       const std::filesystem::path& project) = 0;
-  /**
-   * These compiled in the background, one after another; why not, when it
-   * couldn't start.
-   */
-  [[nodiscard]] virtual std::optional<std::string> start(
-      const std::vector<std::filesystem::path>& projects) = 0;
-  /** The compile project is part of, ended. */
-  virtual void stop(const std::filesystem::path& project) = 0;
 };
 
 }  // namespace maestro

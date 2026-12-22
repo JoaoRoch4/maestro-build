@@ -446,10 +446,15 @@ class LineParser {
     return std::nullopt;
   }
 
-  // libs [name...]: the libraries' folders, by name.
+  // libs [name...] [--log FILE]: the libraries' folders, by name.
   std::optional<std::string> libs() {
     Libs command;
     while (more() && !is_command(next())) {
+      if (next() == "--log" && index_ + 1 < args_.size()) {
+        ++index_;
+        command.log = args_[index_++];
+        continue;
+      }
       if (next().starts_with('-')) {
         return std::format("{} is not libs': maestro libs [name...]", next());
       }

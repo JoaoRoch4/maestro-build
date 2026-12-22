@@ -22,6 +22,14 @@ O item faz o mesmo que o botão Background da janela: a interface some, o termin
 
 Sem build nenhum, o Background fecha a interface, e o próximo `maestro` abre o menu do começo: as abas que estavam abertas não voltam.
 
+### A aba Projects só escolhe o projeto
+
+Pedido: "aquela aba projetos tá toda bugada também. Ela fala que quando você clica, ela fala que começou a build, sendo que você não vê a build em lugar nenhum. […] E nem é para começar a build, é só para selecionar o projeto mesmo."
+
+O que acontecia: um toque na owl-stl ou no Upper-Level-Vulkan as compilava em segundo plano, sem janela, em vez de escolhê-las, e só abrir a aba já compilava as defasadas. E, depois de trocar de projeto, o Build ainda usava as opções do projeto anterior: um `-x` do OwlView era recusado no ImageBoardHelper, e o maestro saía.
+
+Agora um toque só escolhe: o ✓ muda para ele, e o menu passa a usar as opções salvas desse projeto. Nada compila sozinho. Com a owl-stl ou o vkl escolhido, o **Build** compila a biblioteca na janela do build, com Stop, Pause e o log. O toque no próprio maestro abre a aba Self, que é onde ele se compila.
+
 ### Liberar memória, dentro do maestro
 
 Pedido: "O freememory.py que eu tinha no Termux sumiu. […] já faz aquela lógica de liberar memória em C++ mesmo dentro do maestro."
@@ -38,7 +46,9 @@ Para liberar a memória sem compilar: `maestro step free-memory`. Com `--browser
 
 Pedido: "Faz maestro compilar o owlstl e vkl na aba projetos e automaticamente se tiver defasado". Perguntado quando, a escolha foi "Ao abrir a aba Projects".
 
-A aba mostra as duas com o estado: em dia, defasada, compilando ou não terminou. Ao abrir, ela compila as defasadas em segundo plano, uma depois da outra, se nenhum build estiver rodando. Um toque compila na hora, ou para a que está compilando. No terminal é `maestro libs` (as defasadas) ou `maestro libs owl-stl` (essa, sempre).
+(No mesmo dia a aba deixou de compilar: agora ela só escolhe o projeto, e o Build é que compila; veja acima.)
+
+A aba mostra as duas com o estado: em dia, defasada, compilando ou não terminou. No terminal é `maestro libs` (as defasadas) ou `maestro libs owl-stl` (essa, sempre).
 
 "Defasada" quer dizer que algum arquivo de código mudou depois do último build que deu certo. O maestro compara as datas dos arquivos, então vê até uma edição sem commit. Uma que falhou, ou que você parou, só volta sozinha quando o código mudar. O log fica em `libs/maestro-build.log`.
 

@@ -72,6 +72,8 @@ class Session : public Reporter {
   int run_one(const Zips& command);
   // libs [name...]: owl-stl and vkl into their libs/ (LibraryBuild).
   int run_one(const Libs& command);
+  // shaders [-c] [path...]: GLSL, HLSL and Slang to SPIR-V (ShaderBuild).
+  int run_one(const Shaders& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
   // The newest run's log as it grows (tail -F), its lines painted on a

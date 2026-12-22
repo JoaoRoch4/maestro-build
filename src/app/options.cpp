@@ -628,6 +628,10 @@ std::string usage_text() {
   maestro libs [NAME...]        compile the libraries beside the project
                                 (owl-stl, Upper-Level-Vulkan) into their
                                 libs/: these, or the outdated ones
+  maestro shaders [-c] [PATH...]
+                                compile the project's .glsl, .hlsl and .slang
+                                (or these folders' and files) to SPIR-V, in
+                                spv/ beside each: what changed, or all (-c)
   maestro self [WORDS]          rebuild maestro from its sources (logged in its
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu

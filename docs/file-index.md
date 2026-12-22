@@ -73,6 +73,8 @@ Intent and decisions (design.md, in Portuguese), the LLVM 23 plan, and this inde
 Prompts left by cloud sessions for the local Claude Code; each goes with the commit that closes it.
 
 - `docs/handoff/2026-12-05-maestro-mcp.md`
+- `docs/handoff/2026-12-09-build-window-doxy.md`
+- `docs/handoff/2026-12-22-shaders.md`
 - `docs/handoff/llvm23-local.md`
 
 ## maestromcp/
@@ -148,6 +150,8 @@ The program: Maestro (main.cpp's instance), the command line (Commands, Options)
 - `src/app/selfwindow.h`
 - `src/app/session.cpp`
 - `src/app/session.h`
+- `src/app/shaderbuild.cpp`
+- `src/app/shaderbuild.h`
 - `src/app/testrun.cpp`
 - `src/app/testrun.h`
 
@@ -333,6 +337,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_npmbuild.cpp`
 - `tests/gtest_phone.cpp`
 - `tests/gtest_selfbuild.cpp`
+- `tests/gtest_shaderbuild.cpp`
 - `tests/gtest_signstep.cpp`
 - `tests/gtest_testrun.cpp`
 - `tests/gtest_vcpkgstep.cpp`

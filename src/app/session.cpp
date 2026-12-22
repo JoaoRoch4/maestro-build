@@ -38,6 +38,7 @@
 #include "selfbuild.h"
 #include "selfwindow.h"
 #include "settings.h"
+#include "shaderbuild.h"
 #include "signstep.h"
 #include "target.h"
 #include "testrun.h"
@@ -630,6 +631,21 @@ int Session::run_one(const Libs& command) {
   if (command.log) log.open(*command.log, std::ios::app);
   std::ostream& out = command.log ? log : std::cout;
   return LibraryBuild(runner_, phone_access(host_.on_pc()), out).run(*chosen);
+}
+
+int Session::run_one(const Shaders& command) {
+  std::vector<fs::path> paths;
+  for (const std::string& path : command.paths) {
+    // As typed: from the folder maestro was called in.
+    paths.push_back((start_ / path).lexically_normal());
+  }
+  if (paths.empty()) {
+    auto project = enter_project();
+    if (!project) return fail(project.error());
+    paths.push_back(*project);
+  }
+  return ShaderBuild(runner_, phone_access(host_.on_pc()), std::cout)
+      .run(paths, command.again);
 }
 
 int Session::run_one(const Doxy& command) {

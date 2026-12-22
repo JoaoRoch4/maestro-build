@@ -23,6 +23,11 @@ The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) 
 - `vcpkg-configuration.json`
 - `vcpkg.json`
 
+## .claude/skills/typescript/
+The project skill for TypeScript: maestro's src/ts and the build of a TypeScript project (npm build, check, deploy).
+
+- `.claude/skills/typescript/SKILL.md`
+
 ## .github/
 The cloud: maestro.yml builds and tests maestro as a Linux program (preset fedora, clang 23) on Ubuntu arm64 and keeps its executable; typescript.yml checks src/ts; llvm-apt.sh adds apt.llvm.org, apt-install.sh installs and caches the Ubuntu packages, prune-caches.sh keeps the caches small, vcpkg-commit is the phone's vcpkg.
 

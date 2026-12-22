@@ -100,6 +100,7 @@ add_library(maestro_core STATIC
   src/app/options.cpp
   src/app/reporter.cpp
   src/app/selfbuild.cpp
+  src/app/npmbuild.cpp
   src/checks/astdump.cpp
   src/checks/cppchecks.cpp
   src/checks/lintstep.cpp
@@ -269,6 +270,7 @@ if(MAESTRO_TESTS)
     tests/gtest_mcp.cpp
     tests/gtest_phone.cpp
     tests/gtest_selfbuild.cpp
+    tests/gtest_npmbuild.cpp
     tests/gtest_signstep.cpp
     tests/gtest_codeindexstep.cpp
     tests/gtest_testrun.cpp

@@ -4,6 +4,14 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 22 dez 2026
 
+### A owl-stl e o vkl na aba Projects
+
+Pedido: "Faz maestro compilar o owlstl e vkl na aba projetos e automaticamente se tiver defasado". Perguntado quando, a escolha foi "Ao abrir a aba Projects".
+
+A aba mostra as duas com o estado: em dia, defasada, compilando ou não terminou. Ao abrir, ela compila as defasadas em segundo plano, uma depois da outra, se nenhum build estiver rodando. Um toque compila na hora, ou para a que está compilando. No terminal é `maestro libs` (as defasadas) ou `maestro libs owl-stl` (essa, sempre).
+
+"Defasada" quer dizer que algum arquivo de código mudou depois do último build que deu certo. O maestro compara as datas dos arquivos, então vê até uma edição sem commit. Uma que falhou, ou que você parou, só volta sozinha quando o código mudar. O log fica em `libs/maestro-build.log`.
+
 ### Os botões Copy log e Copy error na janela do build
 
 Pedidos: "Vai no maestro e cria um botao copiar arquivo de log", "E coloca o arquivo na clipboard" e "E ja poe copiar bloco de erro do começo do erro ao fim".

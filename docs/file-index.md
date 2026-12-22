@@ -128,6 +128,8 @@ The program: Maestro (main.cpp's instance), the command line (Commands, Options)
 - `src/app/commands.h`
 - `src/app/doxyhost.cpp`
 - `src/app/doxyhost.h`
+- `src/app/librarybuild.cpp`
+- `src/app/librarybuild.h`
 - `src/app/maestro.cpp`
 - `src/app/maestro.h`
 - `src/app/mcp.cpp`
@@ -271,6 +273,7 @@ The terminal: the FTXUI menu and its model without a terminal (MenuModel), the T
 - `src/ui/frameclock.h`
 - `src/ui/keys.cpp`
 - `src/ui/keys.h`
+- `src/ui/librarycontrol.h`
 - `src/ui/linecolor.cpp`
 - `src/ui/linecolor.h`
 - `src/ui/listpage.cpp`
@@ -321,6 +324,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_devicesteps.cpp`
 - `tests/gtest_doxy.cpp`
 - `tests/gtest_front.cpp`
+- `tests/gtest_librarybuild.cpp`
 - `tests/gtest_logcopy.cpp`
 - `tests/gtest_mcp.cpp`
 - `tests/gtest_npmbuild.cpp`

@@ -623,6 +623,9 @@ std::string usage_text() {
   maestro doxy close            stop serving it
   maestro zips [letters]        only the APK's yt-dlp and gallery-dl zips, made
                                 by make, in the build dir the letters pick
+  maestro libs [NAME...]        compile the libraries beside the project
+                                (owl-stl, Upper-Level-Vulkan) into their
+                                libs/: these, or the outdated ones
   maestro self [WORDS]          rebuild maestro from its sources (logged in its
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu

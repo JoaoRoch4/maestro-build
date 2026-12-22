@@ -8,6 +8,7 @@
 #include "commands.h"
 #include "front.h"
 #include "host.h"
+#include "librarybuild.h"
 #include "options.h"
 #include "process.h"
 #include "reporter.h"
@@ -69,6 +70,8 @@ class Session : public Reporter {
   // host <html> is the server itself.
   int run_one(const Doxy& command);
   int run_one(const Zips& command);
+  // libs [name...]: owl-stl and vkl into their libs/ (LibraryBuild).
+  int run_one(const Libs& command);
 
   int build(const std::vector<std::string>& args, bool repeated);
   // The newest run's log as it grows (tail -F), its lines painted on a
@@ -162,6 +165,8 @@ class Session : public Reporter {
   Ui& ui_;
   Runner& runner_;
   std::filesystem::path start_;
+  // What the menus' Projects tab compiles the libraries with.
+  LibraryRuns libraries_;
   // The words the build's window's menu chose once the run had ended
   // (Build again, Tail…): run_line() runs them after the line's command.
   std::optional<std::vector<std::string>> next_;

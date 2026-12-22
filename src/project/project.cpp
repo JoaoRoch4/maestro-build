@@ -50,6 +50,11 @@ ProjectKind project_kind(const fs::path& folder) {
   if (package && package->scripts && package->scripts->contains("build")) {
     return ProjectKind::kNpm;
   }
+  if (fs::exists(folder / "CMakeLists.txt", error)) {
+    std::ifstream in(folder / "build.py");
+    const std::string script{std::istreambuf_iterator<char>(in), {}};
+    if (script.contains("\"libs\"")) return ProjectKind::kLibrary;
+  }
   return ProjectKind::kNone;
 }
 
@@ -95,7 +100,8 @@ std::expected<fs::path, std::string> find_project(const fs::path& start,
   }
   bool passed_self = false;
   while (true) {
-    if (project_kind(folder) != ProjectKind::kNone) {
+    const ProjectKind kind = project_kind(folder);
+    if (kind != ProjectKind::kNone && kind != ProjectKind::kLibrary) {
       // equivalent() is false when self doesn't exist: the same inode, so a
       // link or the other side's path to maestro-build is still itself.
       if (!fs::equivalent(folder, self, error)) return folder;

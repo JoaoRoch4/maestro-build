@@ -29,6 +29,7 @@ constexpr std::string_view kSelf = "self";
 // The Doxygen HTML's host (Doxy).
 constexpr std::string_view kDoxy = "doxy";
 constexpr std::string_view kZips = "zips";
+constexpr std::string_view kLibsWord = "libs";
 constexpr std::string_view kDoxyUsage = "doxy [open | close]";
 
 // doxy's words: its action, and whether a folder follows it (host's).
@@ -238,6 +239,7 @@ class LineParser {
         {kSelf, &LineParser::self},
         {kDoxy, &LineParser::doxy},
         {kZips, &LineParser::zips},
+        {kLibsWord, &LineParser::libs},
     });
     return kCommandWords;
   }
@@ -438,6 +440,19 @@ class LineParser {
       if (waits_for_value(arg) && more()) {
         command.args.push_back(args_[index_++]);
       }
+    }
+    commands_.emplace_back(std::move(command));
+    return std::nullopt;
+  }
+
+  // libs [name...]: the libraries' folders, by name.
+  std::optional<std::string> libs() {
+    Libs command;
+    while (more() && !is_command(next())) {
+      if (next().starts_with('-')) {
+        return std::format("{} is not libs': maestro libs [name...]", next());
+      }
+      command.names.push_back(args_[index_++]);
     }
     commands_.emplace_back(std::move(command));
     return std::nullopt;

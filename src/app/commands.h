@@ -108,6 +108,15 @@ struct Zips {
   bool operator==(const Zips&) const = default;
 };
 
+/**
+ * owl-stl and vkl compiled into their libs/ (LibraryBuild): `libs [name…]`,
+ * the named ones, or the outdated ones without a name.
+ */
+struct Libs {
+  std::vector<std::string> names;
+  bool operator==(const Libs&) const = default;
+};
+
 /** What `doxy` does with the project's Doxygen HTML. */
 enum class DoxyAction {
   kOpen,  /**< open (the default): the host up, then the Firefox on it. */
@@ -128,7 +137,7 @@ struct Doxy {
 };
 
 using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple,
-                             RunTests, StepRun, Doxy, Zips>;
+                             RunTests, StepRun, Doxy, Zips, Libs>;
 
 /**
  * The commands of one line, in order; each runs when the one before it

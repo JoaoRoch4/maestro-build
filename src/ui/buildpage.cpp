@@ -238,14 +238,19 @@ ftxui::Component BuildPage::make() {
     }
     const std::string floor =
         total_ ? view_.summary(*total_) : view_.floor(view_.elapsed());
+    // In rows as the log's lines are: a file's path is longer than a phone's
+    // line and has no space for a paragraph to break at.
+    ftxui::Elements note;
+    if (!note_.empty()) {
+      note = ScreenLook::rows({{.part = LinePart::kText, .text = note_}},
+                              LineColor::Kind::kPlain, 0, width);
+    }
     ftxui::Elements buttons_row;
     buttons_row.push_back(top->Render());
     buttons_row.push_back(ftxui::filler());
     return ftxui::vbox({
         ftxui::hbox(std::move(buttons_row)),
-        // Wrapped: a log's path is longer than a phone's line.
-        note_.empty() ? ftxui::emptyElement()
-                      : ftxui::paragraph(note_) | ScreenLook::hint(),
+        ftxui::vbox(std::move(note)),
         ftxui::separatorLight() | ScreenLook::hint(),
         ftxui::vbox(std::move(visible)) | ftxui::flex | ftxui::reflect(box_),
         ScreenLook::floor(floor),

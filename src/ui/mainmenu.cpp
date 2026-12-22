@@ -383,7 +383,19 @@ void MainMenu::projects() {
   const char* home = std::getenv("HOME");
   shell_.open(std::make_unique<ProjectsPage>(
       config_file(std::getenv("XDG_CONFIG_HOME"), home),
-      std::filesystem::path(home == nullptr ? "" : home) / "projects"));
+      std::filesystem::path(home == nullptr ? "" : home) / "projects",
+      maestro_source(),
+      ProjectLibraries{
+          .control = model_.libraries(),
+          .busy =
+              [this] { return shell_.build_running() || shell_.other_run(); },
+          .say =
+              [this](const std::string& text) {
+                shell_.show(std::make_unique<MessageModal>(
+                    shell_, "libraries", "Libraries",
+                    std::vector<std::string>{text}));
+              },
+      }));
 }
 
 void MainMenu::help() { shell_.open(std::make_unique<HelpPage>(shell_)); }

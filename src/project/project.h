@@ -41,13 +41,18 @@ enum class ProjectKind : std::uint8_t {
   kCMake, /**< A CMakePresets.json and a .git: the app's (OwlView). */
   /** A package.json with a build script and a .git: the userscript's. */
   kNpm,
+  /**
+   * A build.py that fills libs/, a CMakeLists.txt and a .git: a library of
+   * the user's (owl-stl, vkl), built by `maestro libs`, never the project.
+   */
+  kLibrary,
   /** maestro's own tree: built by `maestro self`, never the project. */
   kMaestro,
 };
 
 /**
- * folder's kind: kCMake, kNpm or kNone (a package.json without a .git is a
- * package inside a project, as OwlView's src/ts; one that doesn't parse is
+ * folder's kind: kCMake, kNpm, kLibrary or kNone (a package.json without a .git
+ * is a package inside a project, as OwlView's src/ts; one that doesn't parse is
  * no project). Never kMaestro: known_projects() tells that one.
  */
 [[nodiscard]] ProjectKind project_kind(const std::filesystem::path& folder);
@@ -74,7 +79,7 @@ struct KnownProject {
     const std::filesystem::path& self = maestro_source());
 
 /**
- * The project folder at or above start: the first one project_kind() knows
+ * The project folder at or above start: the first kCMake or kNpm one
  * (a CMakePresets.json, or a package.json with a build script, and a .git: a
  * folder, or a worktree's file), passing over
  * self, maestro's own tree, which has both but is no project to build (the

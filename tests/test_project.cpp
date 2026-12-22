@@ -354,6 +354,15 @@ TEST_CASE("self: the step self, the words after it for the new binary",
         Commands{StepRun{.name = "self", .args = {"B", "-x"}}});
 }
 
+TEST_CASE("libs: the libraries' names up to the next command", "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::Libs;
+  CHECK(line({"libs"}) == Commands{Libs{}});
+  CHECK(line({"libs", "owl-stl", "B", "-x"}) ==
+        Commands{Libs{.names = {"owl-stl"}}, maestro::Build{.args = {"-x"}}});
+  CHECK(line_error({"libs", "-x"}).starts_with("-x is not libs'"));
+}
+
 TEST_CASE("zips: the APK's two zips alone, with the build's letters",
           "[commands]") {
   using Commands = std::vector<Command>;

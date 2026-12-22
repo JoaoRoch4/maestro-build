@@ -110,7 +110,10 @@ int boost_step(Runner& runner, bool on_pc, const fs::path& root,
 }  // namespace
 
 Session::Session(Host host, Ui& ui, Runner& runner)
-    : host_(std::move(host)), ui_(ui), runner_(runner) {
+    : host_(std::move(host)),
+      ui_(ui),
+      runner_(runner),
+      libraries_(runner, self_path()) {
   std::error_code error;
   start_ = fs::current_path(error);
 }
@@ -169,6 +172,7 @@ Session::from_menu() {
   }
   auto start = parse_args(settings->args);
   MenuModel model(start ? *start : Options{}, host_.on_pc());
+  model.set_libraries(&libraries_);
   // The menu on the Ui's input thread; meanwhile, what needs no answer.
   std::future<std::optional<MenuAction>> answer = ui_.menu(model);
   stop_idle_kotlin();
@@ -581,6 +585,23 @@ int Session::run_one(const Zips& command) {
   return 0;
 }
 
+int Session::run_one(const Libs& command) {
+  auto config = load_config(host_.config_path());
+  if (!config) return fail(config.error());
+  // As the Projects tab: the folder of the project maestro builds.
+  const fs::path folder = config->project.empty()
+                              ? fs::path(host_.home()) / "projects"
+                              : fs::path(config->project).parent_path();
+  const auto chosen = LibraryBuild::choose(folder, command.names);
+  if (!chosen) return fail(chosen.error());
+  if (chosen->empty()) {
+    std::println("libs: nothing outdated in {}", folder.string());
+    return 0;
+  }
+  return LibraryBuild(runner_, phone_access(host_.on_pc()), std::cout)
+      .run(*chosen);
+}
+
 int Session::run_one(const Doxy& command) {
   // The host itself needs no project: what it serves is its argument.
   if (command.action == DoxyAction::kHost) {
@@ -904,6 +925,7 @@ int Session::self_in_window(const SelfChoice& choice, bool other_binary,
     }
   }
   MenuModel model(start, host_.on_pc());
+  model.set_libraries(&libraries_);
   std::string title = "self";
   for (const std::string& word : words) title += " " + word;
   ui_.hand_over();
@@ -965,6 +987,7 @@ int Session::npm_in_window(const fs::path& project, const fs::path& log) {
   const std::expected<Front::Started, std::string> started = run.start(log);
   if (!started) return fail(started.error());
   MenuModel model(Options{}, host_.on_pc());
+  model.set_libraries(&libraries_);
   ui_.hand_over();
   std::optional<int> code;
   std::optional<MenuAction> action;
@@ -1011,6 +1034,7 @@ int Session::follow_in_window(Front& front, WindowRun& run,
                               const Options& options, std::string preset,
                               const Front::Started& started) {
   MenuModel model(options, host_.on_pc());
+  model.set_libraries(&libraries_);
   // The menu's Docs: the project's Doxygen host (build() entered the
   // project: it is the current folder).
   std::error_code error;

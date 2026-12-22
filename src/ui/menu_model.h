@@ -9,6 +9,7 @@
 #include <PCH.h>
 
 #include "attributes.h"
+#include "librarycontrol.h"
 #include "maestrobase.h"
 #include "options.h"
 
@@ -61,6 +62,13 @@ class MenuModel : public MaestroBase {
   /** Every entry as options set it; what they don't name, cleared. */
   void apply(const Options& options);
 
+  /**
+   * What the Projects tab compiles owl-stl and vkl with, outliving the
+   * model; null (the default, the tests'): it only lists them.
+   */
+  void set_libraries(LibraryControl* libraries) { libraries_ = libraries; }
+  [[nodiscard]] LibraryControl* libraries() const { return libraries_; }
+
   /** Whether maestro runs on a PC (its options differ). */
   [[nodiscard]] bool on_pc() const { return on_pc_; }
 
@@ -89,6 +97,7 @@ class MenuModel : public MaestroBase {
  private:
   std::vector<MenuEntry> entries_;
   bool on_pc_;
+  LibraryControl* libraries_ = nullptr;
 };
 
 }  // namespace maestro

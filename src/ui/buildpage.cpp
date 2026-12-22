@@ -25,7 +25,7 @@ std::size_t span_of(int min, int max) {
 }  // namespace
 
 BuildPage::BuildPage(std::string preset, BuildControls& controls)
-    : Page("build", std::format("Build {}", preset)),
+    : Page(std::string(kId), std::format("Build {}", preset)),
       controls_(controls),
       view_([this] { return columns(); }, /*colored=*/false,
             [this] { return height(); }) {}

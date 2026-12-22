@@ -54,6 +54,7 @@ constexpr auto kWords = std::to_array<NamedWord>({
     {"--help", Word::kHelp},
     {"usage", Word::kUsage},
     {"tail", Word::kTail},
+    {"window", Word::kWindow},
     {"stop", Word::kStop},
     {"unfreeze", Word::kUnfreeze},
     {"mcp", Word::kMcp},

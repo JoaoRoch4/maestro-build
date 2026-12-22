@@ -122,6 +122,8 @@ class Session : public Reporter {
   // window again, following the same worker, in place of a fresh menu.
   // nullopt when there is none to open (or no terminal for the window).
   std::optional<int> reopen_running();
+  // `maestro window`: reopen_running(), an error when there is none.
+  int window();
   /** What `maestro self`'s own words chose (test, proot-fedora, --log). */
   struct SelfChoice {
     bool tests = false;

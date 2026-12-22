@@ -14,6 +14,7 @@
 #include "codeindexstep.h"
 #include "devicesteps.h"
 #include "doxyhost.h"
+#include "freememory.h"
 #include "front.h"
 #include "gradlestep.h"
 #include "jobs.h"
@@ -74,6 +75,29 @@ SelfPreset self_preset(bool proot) {
 // The steps boost [--browsers-on], unboost and unfreeze (Boost), in the
 // project at root. Without adb or Shizuku there is no boost, and the build
 // goes on: never a failure.
+// -M: the background apps closed (FreeMemory) through the phone's shell. False
+// (no adb nor Shizuku) stops the build.
+bool free_memory_step(Runner& runner, bool on_pc, const fs::path& root,
+                      bool browsers_on) {
+  const PhoneAccess access = phone_access(on_pc);
+  Alerts alerts(runner, access, std::cout);
+  Adb adb(runner, access, alerts, std::cout, {});
+  const std::optional<PhoneShell> shell = phone_shell(runner, adb, alerts);
+  if (!shell) {
+    std::cout << "\nmaestro: no adb or Shizuku to close the background apps "
+                 "with (build without -M, or turn one on)\n";
+    alerts.no_access("Não deu para liberar a memória.");
+    return false;
+  }
+  std::vector<std::string> own;
+  if (auto packages = read_packages(root)) own.push_back(packages->app);
+  FreeMemory(
+      *shell, std::move(own), [] { return available_mb(); },
+      [&runner](int seconds) { runner.sleep(seconds); })
+      .run(browsers_on, std::cout);
+  return true;
+}
+
 int boost_step(Runner& runner, bool on_pc, const fs::path& root,
                std::string_view name, bool browsers_on) {
   const PhoneAccess access = phone_access(on_pc);
@@ -258,6 +282,8 @@ int Session::run_one(const Simple& command) {
       return mcp();
     case Word::kClock:
       return clock();
+    case Word::kWindow:
+      return window();
   }
   auto project = enter_project();
   if (!project) return fail(project.error());
@@ -324,10 +350,11 @@ int Session::run_one(const StepRun& command) {
     if (!command.args.empty() && !on) {
       return fail(std::format("{}: {}", command.args.front(), kUsage));
     }
-    const PhoneAccess access = phone_access(host_.on_pc());
-    const bool ok = command.name == "battery"
-                        ? Battery(runner_, access, std::cout).check(on)
-                        : FreeMemory(runner_, access, std::cout).run(on);
+    const bool on_pc = host_.on_pc();
+    const bool ok =
+        command.name == "battery"
+            ? Battery(runner_, phone_access(on_pc), std::cout).check(on)
+            : free_memory_step(runner_, on_pc, *project, on);
     std::cout.flush();
     return ok ? 0 : 1;
   }
@@ -941,6 +968,11 @@ int Session::self_in_window(const SelfChoice& choice, bool other_binary,
   ui_.take_back();
   std::optional<std::vector<std::string>> next;
   if (action) next = model.args_for(*action);
+  // Build again here is this rebuild, not the project's last build.
+  if (action == MenuAction::kAgain) {
+    next = words;
+    next->insert(next->begin(), "self");
+  }
   // Left running (Background): `maestro tail` doesn't follow it, its log
   // does.
   if (!code) {
@@ -1001,6 +1033,8 @@ int Session::npm_in_window(const fs::path& project, const fs::path& log) {
   std::cout.flush();
   ui_.take_back();
   if (action) next_ = model.args_for(*action);
+  // Build again here is this one: `again` keeps the APK's builds only.
+  if (action == MenuAction::kAgain) next_ = {"B"};
   // Left running (Background): its log is where it goes on.
   if (!code) {
     std::cout << std::format("{}'s build goes on: its log is {}\n",
@@ -1047,6 +1081,11 @@ int Session::follow_in_window(Front& front, WindowRun& run,
     next_ = model.args_for(*action);
   }
   return front.after(code, started, std::cout);
+}
+
+int Session::window() {
+  if (const std::optional<int> code = reopen_running()) return *code;
+  return fail("no build runs here, or this isn't a terminal: maestro tail");
 }
 
 std::optional<int> Session::reopen_running() {

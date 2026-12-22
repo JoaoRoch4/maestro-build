@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "buildconfig.h"
+#include "buildpage.h"
 #include "custombuild.h"
 #include "modal.h"
 #include "optionspage.h"
@@ -199,10 +200,12 @@ std::vector<ListItem> MainMenu::items() {
        "",
        {},
        [](MainMenu& menu) { menu.self(); }},
-      {"background", "Background", ItemKind::kExec,
-       "Hides the interface and frees the terminal; a running build goes on "
-       "behind it. Typing maestro again comes back to this one instead of "
-       "starting another."},
+      {"background",
+       "Background",
+       ItemKind::kExec,
+       "",
+       {},
+       [](MainMenu& menu) { menu.shell_.background(); }},
       {"presets", "Presets", ItemKind::kSubmenu,
        "The build's presets, made in Build Config.", kPresetChoices},
       {"process", "Process", ItemKind::kTab,
@@ -317,6 +320,16 @@ void MainMenu::open_later(const Row& row) {
 }
 
 void MainMenu::build() {
+  // With the build's window here, building, paused or ended, Build only goes
+  // back to it (the user, 2026-12-22: "quando você clica na aba Build, era só
+  // para ela retornar para a janela de Build ... acabou"). Build again, or
+  // Retry, runs it once more.
+  if (shell_.focus_tab(BuildPage::kId)) return;
+  // One that runs outside this maestro's windows: its window, opened.
+  if (shell_.other_run()) {
+    shell_.finish(MenuAction::kWindow);
+    return;
+  }
   // A build that can't run says why instead of starting.
   if (auto problem = model_.problem()) {
     shell_.show(std::make_unique<MessageModal>(

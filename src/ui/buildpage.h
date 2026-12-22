@@ -85,6 +85,9 @@ enum class RunState {
  */
 class BuildPage : public Page {
  public:
+  /** Its tab's id, by which the menu's Build finds it. */
+  static constexpr std::string_view kId = "build";
+
   /** The build's window: preset names it; controls act on the build. */
   BuildPage(std::string preset, BuildControls& controls);
   /** Hands the summary to controls (closed()): the page's last word. */

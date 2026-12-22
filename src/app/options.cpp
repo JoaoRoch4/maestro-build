@@ -613,6 +613,8 @@ std::string usage_text() {
   maestro gh                    gh's version against its latest, GitHub's
                                 branch against here, the branch's last runs
   maestro tail                  follow the newest run's log (Ctrl+C)
+  maestro window                the running build's window again, as maestro
+                                alone opens it
   maestro stop                  stop the newest run
   maestro unfreeze              only undo a dead run's boost
   maestro clock                 the system's hour against the internet's (the
@@ -674,7 +676,7 @@ std::string help_text() {
       "Build the APK from the sources and update it on the phone, or with\n"
       "termux build the app for Termux:X11. Alone, it shows a menu.\n\n"
       "commands: build (B), test, bc (buildcloud), again, change proj, gh,\n"
-      "tail, stop, unfreeze, pair, self, mcp, help, usage\n\n"
+      "tail, window, stop, unfreeze, pair, self, mcp, help, usage\n\n"
       "the build's options:\n";
   for (const OptionSpec& spec : kOptions) {
     std::string names = display_name(spec);

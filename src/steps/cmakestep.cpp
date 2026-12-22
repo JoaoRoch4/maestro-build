@@ -36,6 +36,9 @@ bool failed(std::ostream& out, std::string_view why) {
   return false;
 }
 
+// In the build dir, dated as the CMakePresets.json of its last good configure.
+constexpr std::string_view kConfigureStamp = ".maestro-configured";
+
 }  // namespace
 
 CMakeStep::CMakeStep(Runner& runner, fs::path root, const Presets& presets,
@@ -135,13 +138,21 @@ bool CMakeStep::clean(bool asked, std::ostream& out) {
 
 bool CMakeStep::configure(std::ostream& out) {
   std::error_code error;
+  // The presets as the last good configure read them: the stamp has their
+  // date. The cache's own date is not enough, since CMake leaves the file
+  // alone when no value changed: after a preset's edit that changes none,
+  // every build configured again (2026-12-22, the user: "mesmo que você não
+  // tenha mexido em nada").
+  const fs::path stamp = root_ / target_.build_dir / kConfigureStamp;
+  const auto presets = fs::last_write_time(root_ / "CMakePresets.json", error);
+  const bool known = !error;
+  const auto stamped = fs::last_write_time(stamp, error);
+  const bool same_presets = known && !error && stamped == presets;
   const fs::path cache = root_ / target_.cache();
   const fs::path ninja = root_ / target_.build_dir / "build.ninja";
   const auto configured = fs::last_write_time(cache, error);
-  const bool fresh =
-      !error && fs::exists(ninja, error) &&
-      configured >= fs::last_write_time(root_ / "CMakePresets.json", error) &&
-      !error;
+  const bool fresh = !error && fs::exists(ninja, error) && known &&
+                     (same_presets || configured >= presets);
   if (fresh) {
     out << std::format(
         "\n==> configure: {}/ is configured (ninja reruns CMake when a "
@@ -158,6 +169,12 @@ bool CMakeStep::configure(std::ostream& out) {
     if (!code || *code != 0) {
       return failed(out,
                     std::format("cmake --preset {} failed", target_.preset));
+    }
+    if (known) {
+      // Without a stamp the next build only configures again.
+      std::error_code ignored;
+      std::ofstream(stamp, std::ios::app).close();
+      fs::last_write_time(stamp, presets, ignored);
     }
     return true;
   });

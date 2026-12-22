@@ -125,6 +125,44 @@ TEST_F(CMakeStepTest, ConfigureSkipsOnlyAFinishedOne) {
   EXPECT_TRUE(out.str().contains("is configured"));
 }
 
+TEST_F(CMakeStepTest, APresetsEditConfiguresOnce) {
+  // CMake leaves CMakeCache.txt, and its date, alone when no value changed:
+  // the cache stays older than the edited presets for good (2026-12-22).
+  write("build/build-no-op/CMakeCache.txt", "");
+  write("build/build-no-op/build.ninja", "");
+  const auto edited =
+      fs::file_time_type::clock::now() + std::chrono::minutes(1);
+  fs::last_write_time(root_ / "CMakePresets.json", edited);
+  const Presets read = presets();
+  const Argv cmake = {"cmake", "--preset", "android"};
+  std::ostringstream out;
+  EXPECT_CALL(runner_, stream(cmake, _)).Times(2).WillRepeatedly(says({}));
+  EXPECT_TRUE(step(read).configure(out));
+  EXPECT_FALSE(out.str().contains("is configured"));
+  EXPECT_TRUE(step(read).configure(out));
+  EXPECT_TRUE(out.str().contains("is configured"));
+  // Another edit: once more.
+  fs::last_write_time(root_ / "CMakePresets.json",
+                      edited + std::chrono::minutes(1));
+  EXPECT_TRUE(step(read).configure(out));
+  EXPECT_TRUE(step(read).configure(out));
+}
+
+TEST_F(CMakeStepTest, AFailedConfigureLeavesNoStamp) {
+  write("build/build-no-op/CMakeCache.txt", "");
+  write("build/build-no-op/build.ninja", "");
+  fs::last_write_time(
+      root_ / "CMakePresets.json",
+      fs::file_time_type::clock::now() + std::chrono::minutes(1));
+  const Presets read = presets();
+  std::ostringstream out;
+  EXPECT_CALL(runner_, stream(_, _))
+      .Times(2)
+      .WillRepeatedly(says({"CMake Error\n"}, 1));
+  EXPECT_FALSE(step(read).configure(out));
+  EXPECT_FALSE(step(read).configure(out));
+}
+
 TEST_F(CMakeStepTest, ZipsBuildOnlyTheirTwoTargets) {
   // The user, 2026-12-20: "Faz o maestro compilar o gallerydl e ytpdl com o
   // make": the two targets alone, in a configured build dir.

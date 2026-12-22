@@ -54,8 +54,8 @@ class CMakeStep : public MaestroBase {
   bool clean(bool asked, std::ostream& out);
   /**
    * cmake --preset, when no configure has finished yet (a cache and a
-   * build.ninja) or CMakePresets.json is newer than the cache. False when
-   * it failed.
+   * build.ninja) or CMakePresets.json changed since the last good one: its
+   * date is on a stamp in the build dir. False when it failed.
    */
   bool configure(std::ostream& out);
   /**

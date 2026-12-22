@@ -14,6 +14,11 @@ project(maestro VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# No C++ module here, so nothing scans for them. CMake scans every C++20
+# source by default, and a scanned source never enters a unity block: until
+# 2026-12-22 cmake/unity.cmake's blocks were listed and none compiled (the
+# user: "Faz a compilação do maestro usar unity").
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
 # The thread-safety analysis as errors (src/core/attributes.h).

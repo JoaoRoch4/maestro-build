@@ -46,6 +46,14 @@ function(maestro_unity)
     return()
   endif()
   foreach(target IN LISTS ARGN)
+    # CMake leaves a source scanned for C++ modules out of its block, saying
+    # nothing: the blocks were listed and never compiled until 2026-12-22.
+    get_target_property(scanned ${target} CXX_SCAN_FOR_MODULES)
+    if(scanned OR scanned STREQUAL "scanned-NOTFOUND")
+      message(FATAL_ERROR "${target} is scanned for C++ modules, so CMake "
+              "would compile none of its unity blocks: "
+              "CMAKE_CXX_SCAN_FOR_MODULES must be OFF (CMakeLists.txt)")
+    endif()
     get_target_property(sources ${target} SOURCES)
     set(files)
     foreach(source IN LISTS sources)
@@ -58,7 +66,9 @@ function(maestro_unity)
     list(SORT files)
 
     # Each file's block, in path order: a new block at a new folder, or when
-    # the file would take the block past its budget.
+    # the file would take the block past its budget. Numbered from 1 in each
+    # folder, so a file added to one never renames, and recompiles, the
+    # blocks of the next.
     set(groups)
     set(block 0)
     set(folder "")
@@ -72,6 +82,9 @@ function(maestro_unity)
         continue()
       endif()
       math(EXPR total "${bytes} + ${size}")
+      if(NOT dir STREQUAL folder)
+        set(block 0)
+      endif()
       if(NOT dir STREQUAL folder OR total GREATER MAESTRO_UNITY_BYTES
          OR members GREATER_EQUAL MAESTRO_UNITY_MEMBERS)
         math(EXPR block "${block} + 1")

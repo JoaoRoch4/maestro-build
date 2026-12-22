@@ -13,7 +13,9 @@
 #include <gtest/gtest.h>
 
 #include "npmbuild.h"
+#include "options.h"
 #include "phone.h"
+#include "selfwindow.h"
 
 namespace {
 
@@ -144,6 +146,31 @@ TEST_F(NpmBuildTest, NoPackageIsAFailure) {
   EXPECT_EQ(build.run(log), 127);
   EXPECT_TRUE(runner_.argvs.empty());
   EXPECT_THAT(read_file(log), HasSubstr("no build script"));
+}
+
+// Its letters are the APK's: only the run's own ones are left (-B, -L).
+TEST(NpmLettersTest, OnlyBackgroundAndTheLogFile) {
+  const auto refusal = [](std::vector<std::string> args) {
+    auto parsed = maestro::parse_args(args);
+    EXPECT_TRUE(parsed.has_value());
+    return maestro::npm_refusal(*parsed);
+  };
+  EXPECT_FALSE(refusal({}).has_value());
+  EXPECT_FALSE(refusal({"-B"}).has_value());
+  EXPECT_FALSE(refusal({"-L", "/tmp/x.log"}).has_value());
+  const std::optional<std::string> max = refusal({"-x", "-C"});
+  ASSERT_TRUE(max.has_value());
+  EXPECT_THAT(*max, HasSubstr("max-optimization"));
+  EXPECT_THAT(*max, HasSubstr("check"));
+  EXPECT_THAT(*max, HasSubstr("build, check and deploy"));
+}
+
+// The window's child: maestro B on the window's log.
+TEST(NpmRunTest, TheWindowRunsBOnItsLog) {
+  NpmRunner runner;
+  const auto run = maestro::SelfRun::build_of(runner, "/bin/maestro");
+  EXPECT_THAT(run.command("/p/logs/npm-1.log"),
+              ElementsAre("/bin/maestro", "B", "-L", "/p/logs/npm-1.log"));
 }
 
 }  // namespace

@@ -8,6 +8,7 @@
 #include <PCH.h>
 
 #include "maestrobase.h"
+#include "options.h"
 #include "phone.h"
 #include "process.h"
 
@@ -48,6 +49,12 @@ class NpmBuild : public MaestroBase {
   std::filesystem::path project_;
   std::ostream& out_;
 };
+
+/**
+ * Why `maestro B` refuses options in a TypeScript project: every one but -B
+ * (background) and -L (the log file) is the APK's. None when there is none.
+ */
+[[nodiscard]] std::optional<std::string> npm_refusal(const Options& options);
 
 }  // namespace maestro
 

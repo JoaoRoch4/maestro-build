@@ -22,6 +22,7 @@
 #include "lintstep.h"
 #include "mcp.h"
 #include "menu_model.h"
+#include "npmbuild.h"
 #include "onlineclock.h"
 #include "options.h"
 #include "packages.h"
@@ -510,6 +511,11 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   Options& options = *parsed;
   auto project = enter_project();
   if (!project) return fail(project.error());
+  // A TypeScript project (the userscript's): its npm scripts, not an APK.
+  if (project_kind(*project) == ProjectKind::kNpm) {
+    record(*project, compose_args(options));
+    return build_npm(options, *project);
+  }
   if (auto error = check(options, host_.on_pc())) return fail(*error);
   const std::vector<std::string> words = compose_args(options);
   if (repeated) {
@@ -926,6 +932,55 @@ int Session::self_in_window(const SelfChoice& choice, bool other_binary,
   // the menu's choice; the menu with neither.
   if (args.empty() && next) args = std::move(*next);
   return open_new(self, std::move(args));
+}
+
+int Session::build_npm(const Options& options, const fs::path& project) {
+  if (auto refused = npm_refusal(options)) return fail(*refused);
+  NpmBuild build(runner_, phone_access(host_.on_pc()), project, std::cout);
+  const std::optional<std::string> given = options.value("log-file");
+  const fs::path log =
+      given ? fs::path(*given) : build.log_path(std::time(nullptr));
+  // -L: the window's own child (or a caller that chose the log): the chain
+  // here, its lines on the output and in the log.
+  if (!given && options.has("background")) {
+    auto started =
+        runner_.start(SelfRun::build_of(runner_, self_path()).command(log));
+    if (!started) return fail(started.error());
+    std::cout << std::format("maestro: {}'s build goes on; its log is {}\n",
+                             project.filename().string(), log.string());
+    return 0;
+  }
+  if (!given && LineColor::wanted() && ui_.interactive()) {
+    return npm_in_window(project, log);
+  }
+  std::cout << std::format("maestro B: {} (log {})\n", project.string(),
+                           log.string());
+  return build.run(log);
+}
+
+int Session::npm_in_window(const fs::path& project, const fs::path& log) {
+  SelfRun run = SelfRun::build_of(runner_, self_path());
+  const std::expected<Front::Started, std::string> started = run.start(log);
+  if (!started) return fail(started.error());
+  MenuModel model(Options{}, host_.on_pc());
+  ui_.hand_over();
+  std::optional<int> code;
+  std::optional<MenuAction> action;
+  {
+    BuildWindow window(run, model, "npm " + project.filename().string());
+    code = window.run(*started, std::cout);
+    action = window.next();
+  }
+  std::cout.flush();
+  ui_.take_back();
+  if (action) next_ = model.args_for(*action);
+  // Left running (Background): its log is where it goes on.
+  if (!code) {
+    std::cout << std::format("{}'s build goes on: its log is {}\n",
+                             project.filename().string(), log.string());
+    return 0;
+  }
+  return *code;
 }
 
 int Session::open_new(const fs::path& self, std::vector<std::string> args) {

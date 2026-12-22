@@ -14,6 +14,7 @@
 #include "codeindexstep.h"
 #include "devicesteps.h"
 #include "doxyhost.h"
+#include "freememory.h"
 #include "front.h"
 #include "gradlestep.h"
 #include "jobs.h"
@@ -74,6 +75,29 @@ SelfPreset self_preset(bool proot) {
 // The steps boost [--browsers-on], unboost and unfreeze (Boost), in the
 // project at root. Without adb or Shizuku there is no boost, and the build
 // goes on: never a failure.
+// -M: the background apps closed (FreeMemory) through the phone's shell. False
+// (no adb nor Shizuku) stops the build.
+bool free_memory_step(Runner& runner, bool on_pc, const fs::path& root,
+                      bool browsers_on) {
+  const PhoneAccess access = phone_access(on_pc);
+  Alerts alerts(runner, access, std::cout);
+  Adb adb(runner, access, alerts, std::cout, {});
+  const std::optional<PhoneShell> shell = phone_shell(runner, adb, alerts);
+  if (!shell) {
+    std::cout << "\nmaestro: no adb or Shizuku to close the background apps "
+                 "with (build without -M, or turn one on)\n";
+    alerts.no_access("Não deu para liberar a memória.");
+    return false;
+  }
+  std::vector<std::string> own;
+  if (auto packages = read_packages(root)) own.push_back(packages->app);
+  FreeMemory(
+      *shell, std::move(own), [] { return available_mb(); },
+      [&runner](int seconds) { runner.sleep(seconds); })
+      .run(browsers_on, std::cout);
+  return true;
+}
+
 int boost_step(Runner& runner, bool on_pc, const fs::path& root,
                std::string_view name, bool browsers_on) {
   const PhoneAccess access = phone_access(on_pc);
@@ -110,10 +134,7 @@ int boost_step(Runner& runner, bool on_pc, const fs::path& root,
 }  // namespace
 
 Session::Session(Host host, Ui& ui, Runner& runner)
-    : host_(std::move(host)),
-      ui_(ui),
-      runner_(runner),
-      libraries_(runner, self_path()) {
+    : host_(std::move(host)), ui_(ui), runner_(runner), libraries_() {
   std::error_code error;
   start_ = fs::current_path(error);
 }
@@ -258,6 +279,8 @@ int Session::run_one(const Simple& command) {
       return mcp();
     case Word::kClock:
       return clock();
+    case Word::kWindow:
+      return window();
   }
   auto project = enter_project();
   if (!project) return fail(project.error());
@@ -324,10 +347,11 @@ int Session::run_one(const StepRun& command) {
     if (!command.args.empty() && !on) {
       return fail(std::format("{}: {}", command.args.front(), kUsage));
     }
-    const PhoneAccess access = phone_access(host_.on_pc());
-    const bool ok = command.name == "battery"
-                        ? Battery(runner_, access, std::cout).check(on)
-                        : FreeMemory(runner_, access, std::cout).run(on);
+    const bool on_pc = host_.on_pc();
+    const bool ok =
+        command.name == "battery"
+            ? Battery(runner_, phone_access(on_pc), std::cout).check(on)
+            : free_memory_step(runner_, on_pc, *project, on);
     std::cout.flush();
     return ok ? 0 : 1;
   }
@@ -521,6 +545,10 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
     record(*project, compose_args(options));
     return build_npm(options, *project);
   }
+  if (project_kind(*project) == ProjectKind::kLibrary) {
+    record(*project, compose_args(options));
+    return build_library(options, *project);
+  }
   if (auto error = check(options, host_.on_pc())) return fail(*error);
   const std::vector<std::string> words = compose_args(options);
   if (repeated) {
@@ -598,8 +626,10 @@ int Session::run_one(const Libs& command) {
     std::println("libs: nothing outdated in {}", folder.string());
     return 0;
   }
-  return LibraryBuild(runner_, phone_access(host_.on_pc()), std::cout)
-      .run(*chosen);
+  std::ofstream log;
+  if (command.log) log.open(*command.log, std::ios::app);
+  std::ostream& out = command.log ? log : std::cout;
+  return LibraryBuild(runner_, phone_access(host_.on_pc()), out).run(*chosen);
 }
 
 int Session::run_one(const Doxy& command) {
@@ -941,6 +971,11 @@ int Session::self_in_window(const SelfChoice& choice, bool other_binary,
   ui_.take_back();
   std::optional<std::vector<std::string>> next;
   if (action) next = model.args_for(*action);
+  // Build again here is this rebuild, not the project's last build.
+  if (action == MenuAction::kAgain) {
+    next = words;
+    next->insert(next->begin(), "self");
+  }
   // Left running (Background): `maestro tail` doesn't follow it, its log
   // does.
   if (!code) {
@@ -986,6 +1021,37 @@ int Session::npm_in_window(const fs::path& project, const fs::path& log) {
   SelfRun run = SelfRun::build_of(runner_, self_path());
   const std::expected<Front::Started, std::string> started = run.start(log);
   if (!started) return fail(started.error());
+  return follow_child(run, *started, "npm " + project.filename().string());
+}
+
+int Session::build_library(const Options& options, const fs::path& project) {
+  if (auto refused = npm_refusal(options, "a library compiles it")) {
+    return fail(*refused);
+  }
+  const std::string name = project.filename().string();
+  const bool window = LineColor::wanted() && ui_.interactive();
+  if (!window && !options.has("background")) {
+    return run_one(Libs{.names = {name}, .log = options.value("log-file")});
+  }
+  // The window's log, from nothing: the library's own one starts over too.
+  const fs::path log = options.value("log-file")
+                           ? fs::path(*options.value("log-file"))
+                           : project / "libs" / "maestro-window.log";
+  std::error_code error;
+  if (!options.value("log-file")) fs::remove(log, error);
+  SelfRun run = SelfRun::libs_of(runner_, self_path(), name);
+  const std::expected<Front::Started, std::string> started = run.start(log);
+  if (!started) return fail(started.error());
+  if (options.has("background")) {
+    std::cout << std::format("maestro: {}'s build goes on; its log is {}\n",
+                             name, log.string());
+    return 0;
+  }
+  return follow_child(run, *started, name);
+}
+
+int Session::follow_child(WindowRun& run, const Front::Started& started,
+                          const std::string& title) {
   MenuModel model(Options{}, host_.on_pc());
   model.set_libraries(&libraries_);
   ui_.hand_over();
@@ -993,18 +1059,19 @@ int Session::npm_in_window(const fs::path& project, const fs::path& log) {
   std::optional<MenuAction> action;
   {
     LogCopy copier(runner_, phone_access(host_.on_pc()), host_.downloads());
-    BuildWindow window(run, model, copier,
-                       "npm " + project.filename().string());
-    code = window.run(*started, std::cout);
+    BuildWindow window(run, model, copier, title);
+    code = window.run(started, std::cout);
     action = window.next();
   }
   std::cout.flush();
   ui_.take_back();
   if (action) next_ = model.args_for(*action);
+  // Build again here is this one: `again` keeps the APK's builds only.
+  if (action == MenuAction::kAgain) next_ = {"B"};
   // Left running (Background): its log is where it goes on.
   if (!code) {
-    std::cout << std::format("{}'s build goes on: its log is {}\n",
-                             project.filename().string(), log.string());
+    std::cout << std::format("{}'s build goes on: its log is {}\n", title,
+                             started.log.string());
     return 0;
   }
   return *code;
@@ -1049,13 +1116,25 @@ int Session::follow_in_window(Front& front, WindowRun& run,
   return front.after(code, started, std::cout);
 }
 
+int Session::window() {
+  if (const std::optional<int> code = reopen_running()) return *code;
+  return fail("no build runs here, or this isn't a terminal: maestro tail");
+}
+
 std::optional<int> Session::reopen_running() {
   // The window needs a terminal; elsewhere (an agent, a pipe) the menu's own
   // refusal says what to do.
   if (!ui_.interactive() || !LineColor::wanted()) return std::nullopt;
-  auto project = enter_project();
-  if (!project) return std::nullopt;
+  // Where the menu ran first: the Projects tab may have picked another
+  // project since, and the build to go back to is still that one's.
+  std::error_code error;
+  std::expected<fs::path, std::string> project = fs::current_path(error);
   std::optional<Runs::Going> going = Runs().going();
+  if (!going) {
+    project = enter_project();
+    if (!project) return std::nullopt;
+    going = Runs().going();
+  }
   if (!going) return std::nullopt;
   auto options = parse_args(going->words);
   if (!options) {

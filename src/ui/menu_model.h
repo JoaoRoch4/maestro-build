@@ -38,6 +38,7 @@ enum class MenuAction {
   kSelfTest,
   kSelfProot,
   kSelfProotTest,
+  kWindow, /**< The window of the build that runs (`maestro window`). */
   kQuit
 };
 

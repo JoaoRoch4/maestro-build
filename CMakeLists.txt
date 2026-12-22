@@ -112,6 +112,7 @@ add_library(maestro_core STATIC
   src/core/settings.cpp
   src/phone/boost.cpp
   src/phone/devicesteps.cpp
+  src/phone/freememory.cpp
   src/phone/logcopy.cpp
   src/phone/phone.cpp
   src/project/buildcleanup.cpp
@@ -269,6 +270,7 @@ if(MAESTRO_TESTS)
     tests/gtest_cloudstep.cpp
     tests/gtest_cmakestep.cpp
     tests/gtest_devicesteps.cpp
+    tests/gtest_freememory.cpp
     tests/gtest_doxy.cpp
     tests/gtest_front.cpp
     tests/gtest_logcopy.cpp

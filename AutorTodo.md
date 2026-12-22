@@ -62,8 +62,6 @@ Cada flecha representa um botão, e o próximo botão deve estar embaixo, fazend
 
 - \> **Exec** // submenu. Tipo tail, stop, pause, Retry, Append.
 
-- \> **Background** // oculta a UI e deixa o terminal livre. Digitar maestro não cria outra instância: volta para a que foi ocupada. Inclusive, se estiver rolando um build, ele também fica em segundo plano, sem ocupar o terminal.
-
 - \> **Presets** // submenu. Podem ser criados na janela de Build Config.
 
 - \> **Process** // aba. Aparece mostrando se algum processo ou daemon estiver aberto. Com JVM, Gradle, CMake, clang, LLVM, Maven, ninja, Java, Python etc.: todos os processos que a compilação demanda têm que aparecer aqui, e o app tem que rastrear estes processos e ter o handle deles. E, voltando em Exec, lá vai ter uma opção de matar todos os subprocessos e daemons. Isso é muito importante, principalmente porque o Termux pode ter, por exemplo, o vcpkg aberto em um terminal que nem existe mais, ou o Termux fechado mesmo e ainda ter alguma coisa aberta de fundo consumindo a RAM e o processador do celular; então também no Exit todos esses processos que a build criou têm que ser destruídos e liberar a memória. Por isso eu aconselho que haja uma arquitetura de subprocessos invocada pelo maestro, e, se o maestro fechar, todos esses subprocessos também devem fechar junto. Por exemplo, o CreateProcess do Windows. Aliás, vocês têm que lembrar que esse executável tem que ser portado tanto para Linux quanto para Windows, e para o proot também. E funcionar no dnf, apt, apk (do Alpine). Mas o compilador, para o maestro, vai ser o LLVM, até no Windows.

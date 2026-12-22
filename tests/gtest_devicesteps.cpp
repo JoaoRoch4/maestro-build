@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// The battery's check, FreeMemory.py's arguments and run-termux.sh's
-// command against a fake Runner (test_buildapk.py's parts of them, in C++).
+// The battery's check and run-termux.sh's command against a fake Runner (test_buildapk.py's parts of them, in C++).
 
 #include <PCH.h>
 
@@ -10,7 +9,6 @@
 
 using maestro::Battery;
 using maestro::Captured;
-using maestro::FreeMemory;
 using maestro::PhoneAccess;
 using maestro::Runner;
 using maestro::TermuxX11;
@@ -57,28 +55,6 @@ TEST(BatteryTest, HotStopsUnlessForced) {
   // Without Termux:API, nothing to go by: the build starts.
   EXPECT_TRUE(battery.check(false));
   EXPECT_THAT(out.str(), HasSubstr("termux-battery-status gave 1"));
-}
-
-TEST(FreeMemoryTest, BrowsersOnKeepsTheBrowsersAndYoutube) {
-  const Argv plain = FreeMemory::command(false);
-  ASSERT_EQ(plain.size(), 1U);
-  EXPECT_TRUE(plain[0].ends_with("/home/.local/bin/FreeMemory.py"));
-  const Argv kept = FreeMemory::command(true);
-  for (const char* package :
-       {"org.mozilla.firefox", "org.mozilla.fenix", "com.android.chrome",
-        "com.google.android.youtube",
-        "com.google.android.apps.youtube.music"}) {
-    EXPECT_NE(std::ranges::find(kept, package), kept.end()) << package;
-  }
-  EXPECT_EQ(std::ranges::count(kept, "--keep"), 7);
-}
-
-TEST(FreeMemoryTest, AFailureStops) {
-  StrictMock<FakeRunner> runner;
-  EXPECT_CALL(runner, stream(_, _)).WillOnce(Return(2));
-  std::ostringstream out;
-  EXPECT_FALSE(FreeMemory(runner, kContainer, out).run(false));
-  EXPECT_THAT(out.str(), HasSubstr("FreeMemory.py failed (2)"));
 }
 
 TEST(TermuxX11Test, TheProjectsScriptOnTheBuildDir) {

@@ -25,6 +25,11 @@ SelfRun SelfRun::build_of(Runner& runner, const fs::path& maestro) {
   return {runner, {maestro.string(), "B"}, "-L"};
 }
 
+SelfRun SelfRun::libs_of(Runner& runner, const fs::path& maestro,
+                         const std::string& name) {
+  return {runner, {maestro.string(), "libs", name}, "--log"};
+}
+
 std::vector<std::string> SelfRun::command(const fs::path& log) const {
   std::vector<std::string> argv = head_;
   argv.insert(argv.end(), {log_option_, log.string()});

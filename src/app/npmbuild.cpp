@@ -25,7 +25,8 @@ fs::path NpmBuild::log_path(std::time_t now) const {
          std::format("npm-{}.log", std::string_view(stamp.data(), size));
 }
 
-std::optional<std::string> npm_refusal(const Options& options) {
+std::optional<std::string> npm_refusal(const Options& options,
+                                       std::string_view what) {
   // A run's own options: the rest are the APK's.
   constexpr auto kOwn =
       std::to_array<std::string_view>({"background", "log-file"});
@@ -36,10 +37,7 @@ std::optional<std::string> npm_refusal(const Options& options) {
     named += (named.empty() ? "" : ", ") + display_name(spec);
   }
   if (named.empty()) return std::nullopt;
-  return std::format(
-      "maestro B in a TypeScript project runs its build, check and deploy "
-      "scripts: only -B and -L, not {}",
-      named);
+  return std::format("maestro B in {}: only -B and -L, not {}", what, named);
 }
 
 int NpmBuild::run(const fs::path& log) {

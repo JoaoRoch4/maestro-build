@@ -43,7 +43,7 @@ enum class ProjectKind : std::uint8_t {
   kNpm,
   /**
    * A build.py that fills libs/, a CMakeLists.txt and a .git: a library of
-   * the user's (owl-stl, vkl), built by `maestro libs`, never the project.
+   * the user's (owl-stl, vkl), compiled by it (`maestro libs`).
    */
   kLibrary,
   /** maestro's own tree: built by `maestro self`, never the project. */
@@ -79,12 +79,11 @@ struct KnownProject {
     const std::filesystem::path& self = maestro_source());
 
 /**
- * The project folder at or above start: the first kCMake or kNpm one
- * (a CMakePresets.json, or a package.json with a build script, and a .git: a
- * folder, or a worktree's file), passing over
- * self, maestro's own tree, which has both but is no project to build (the
- * tests name another). A folder with presets and no .git is passed over too.
- * The error says where it looked.
+ * The project folder at or above start: the first kCMake, kNpm or
+ * kLibrary one (project_kind(); its .git a folder, or a worktree's file),
+ * passing over self, maestro's own tree, which has both but is no project to
+ * build (the tests name another). A folder with presets and no .git is passed
+ * over too. The error says where it looked.
  */
 [[nodiscard]] std::expected<std::filesystem::path, std::string> find_project(
     const std::filesystem::path& start,

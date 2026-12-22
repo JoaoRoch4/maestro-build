@@ -70,6 +70,12 @@ struct ShellHooks {
    * another maestro's (Runs::running()). None: never.
    */
   std::function<bool()> other_run;
+  /**
+   * What the menu's Background does: the build's window leaves its worker
+   * building and gives the terminal back. None: Shell::quit(), nothing runs
+   * that a leaving maestro would end.
+   */
+  std::function<void()> background = nullptr;
 
   /** A terminal's: its size, the steady clock, no build running yet. */
   static ShellHooks terminal();
@@ -96,6 +102,8 @@ class Shell : public MaestroBase {
   void push_menu(std::unique_ptr<ListPage> submenu);
   /** A tab, and the keys to it; one with the same id is shown instead. */
   void open(std::unique_ptr<Page> tab);
+  /** The open tab with this id shown, with the keys; false for none. */
+  bool focus_tab(std::string_view id);
   /** A modal over everything, with the keys until it closes. */
   void show(std::unique_ptr<Modal> modal);
   /** The top modal goes. */
@@ -116,6 +124,11 @@ class Shell : public MaestroBase {
   void finish(MenuAction action) MAESTRO_EXCLUDES(app_mutex_);
   /** Ends the loop as Exit's OK does. */
   void quit() MAESTRO_EXCLUDES(app_mutex_);
+  /**
+   * The terminal back to the user, whatever builds going on (the menu's
+   * Background: ShellHooks::background).
+   */
+  void background();
   /** Destroys the pages closed so far (none of their code is running). */
   void settle();
 

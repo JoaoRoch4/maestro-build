@@ -36,29 +36,11 @@ maestro::Control control(const std::vector<maestro::Control>& controls,
 
 using maestro::LibraryState;
 
-// The libraries' states as the test sets them, and what the tab asked.
+// Every library's state as the test sets it.
 class FakeLibraries : public maestro::LibraryControl {
  public:
-  std::map<std::string, LibraryState> states;
-  std::vector<std::string> calls;
-
-  LibraryState state(const fs::path& project) override {
-    return states.at(project.filename().string());
-  }
-  std::optional<std::string> start(
-      const std::vector<fs::path>& projects) override {
-    std::string call = "start";
-    for (const fs::path& project : projects) {
-      call += " " + project.filename().string();
-      states[project.filename().string()] = LibraryState::kBuilding;
-    }
-    calls.push_back(call);
-    return std::nullopt;
-  }
-  void stop(const fs::path& project) override {
-    calls.push_back("stop " + project.filename().string());
-    states[project.filename().string()] = LibraryState::kFailed;
-  }
+  LibraryState now = LibraryState::kOutdated;
+  LibraryState state(const fs::path& /*project*/) override { return now; }
 };
 
 fs::path library(const fs::path& folder) {
@@ -117,74 +99,41 @@ TEST_CASE("Projects: the ones beside the current, a press picks one",
   fs::remove_all(root);
 }
 
-TEST_CASE("Projects: outdated libraries compile when the tab opens",
-          "[projects]") {
+TEST_CASE("Projects: a press only picks, a library too", "[projects]") {
+  // The user, 2026-12-22: "nem é para começar a build, é só para selecionar
+  // o projeto mesmo".
   const fs::path root = fs::temp_directory_path() /
                         std::format("maestro-test-libraries-{}", ::getpid());
   fs::remove_all(root);
   const fs::path owl = project(root / "projects" / "OwlView", false);
-  library(root / "projects" / "owl-stl");
-  library(root / "projects" / "Upper-Level-Vulkan");
+  const fs::path self = project(root / "projects" / "maestro-build", false);
+  const fs::path stl = library(root / "projects" / "owl-stl");
   const fs::path file = root / "config" / "maestro.yaml";
   maestro::Config config;
   config.project = owl.string();
   REQUIRE_FALSE(maestro::save_config(file, config).has_value());
 
   FakeLibraries libraries;
-  bool busy = false;
-  std::vector<std::string> said;
-  const maestro::ProjectLibraries how{
-      .control = &libraries,
-      .busy = [&busy] { return busy; },
-      .say = [&said](const std::string& text) { said.push_back(text); }};
-  const auto open = [&] {
-    return maestro::ProjectsPage(file, root, root / "none", how);
-  };
+  std::vector<fs::path> picked;
+  int selfs = 0;
+  maestro::ProjectsPage page(
+      file, root, self,
+      {.libraries = &libraries,
+       .picked = [&picked](const fs::path& path) { picked.push_back(path); },
+       .self = [&selfs] { ++selfs; }});
   constexpr std::string_view kStl = "project-owl-stl";
+  CHECK(control(page.controls(), kStl).label.contains("outdated"));
+  CHECK_FALSE(control(page.controls(), kStl).label.contains("✓"));
 
-  // Only the outdated one, in the background; one tried and failed waits
-  // for a press.
-  libraries.states = {{"owl-stl", LibraryState::kOutdated},
-                      {"Upper-Level-Vulkan", LibraryState::kFailed}};
-  {
-    maestro::ProjectsPage page = open();
-    CHECK(control(page.controls(), kStl).label.contains("compiling"));
-    CHECK(control(page.controls(), "project-Upper-Level-Vulkan")
-              .label.contains("not finished"));
-    CHECK(libraries.calls == std::vector<std::string>{"start owl-stl"});
-    // The other one waits for it, and the press says so.
-    control(page.controls(), "project-Upper-Level-Vulkan").press();
-    CHECK(libraries.calls.size() == 1);
-    CHECK(said.size() == 1);
-    // A press on the one compiling stops it; the next tries again.
-    control(page.controls(), kStl).press();
-    control(page.controls(), kStl).press();
-    CHECK(libraries.calls == std::vector<std::string>{"start owl-stl",
-                                                      "stop owl-stl",
-                                                      "start owl-stl"});
-  }
+  control(page.controls(), kStl).press();
+  CHECK(control(page.controls(), kStl).label.contains("✓"));
+  CHECK_FALSE(control(page.controls(), "project-OwlView").label.contains("✓"));
+  CHECK(picked == std::vector<fs::path>{stl});
+  CHECK(maestro::load_config(file)->project == stl.string());
 
-  // A press never makes a library the project maestro builds.
-  const auto saved = maestro::load_config(file);
-  REQUIRE(saved.has_value());
-  CHECK(saved->project == owl.string());
-
-  // Beside a build nothing starts, and nothing does when all is up to date.
-  libraries.calls.clear();
-  libraries.states = {{"owl-stl", LibraryState::kOutdated},
-                      {"Upper-Level-Vulkan", LibraryState::kBuilt}};
-  busy = true;
-  {
-    maestro::ProjectsPage page = open();
-    CHECK(control(page.controls(), kStl).label.contains("outdated"));
-    CHECK(libraries.calls.empty());
-  }
-  busy = false;
-  libraries.states["owl-stl"] = LibraryState::kBuilt;
-  {
-    maestro::ProjectsPage page = open();
-    CHECK(control(page.controls(), kStl).label.contains("up to date"));
-    CHECK(libraries.calls.empty());
-  }
+  // maestro's own tree opens the Self tab; the project stays.
+  control(page.controls(), "project-maestro-build").press();
+  CHECK(selfs == 1);
+  CHECK(maestro::load_config(file)->project == stl.string());
   fs::remove_all(root);
 }

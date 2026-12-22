@@ -52,6 +52,9 @@ class MainMenu : public ListPage {
 
   [[nodiscard]] bool closable() const override { return false; }
 
+  /** How the last build ended, when one ends while the menu shows. */
+  void set_previous(PreviousBuild previous) { previous_ = previous; }
+
   /**
    * The first item's label (AutorTodo.md): "Build again" after a build
    * without errors; "Retry" after one that failed when the code changed

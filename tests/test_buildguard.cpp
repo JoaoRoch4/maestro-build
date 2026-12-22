@@ -2,10 +2,11 @@
 
 // One build at a time (the user, 2026-12-18: "corrige ele interomper a
 // build ou iniciar duas builds por que clicou na aba build", "ou clicando
-// em build na janela antiga em custom build"): every Build in the windows
-// (the menu's, Build Config's, Custom Build's, Again) waits while a build
-// runs, in this window or left in the background, and says why; what only
-// follows or ends that build (Tail, Stop) still goes when it's another's.
+// em build na janela antiga em custom build"): the menu's Build goes back to
+// the build there is; the others (Build Config's, Custom Build's, Again)
+// wait while one runs, in this window or left in the background, and say
+// why; what only follows or ends that build (Tail, Stop) still goes when
+// it's another's.
 
 #include <PCH.h>
 
@@ -87,35 +88,91 @@ TEST_CASE("the menu's Build starts a build when none runs", "[buildguard]") {
   CHECK(modal_id(shell).empty());
 }
 
-TEST_CASE("the menu's Build waits for the window's build", "[buildguard]") {
+TEST_CASE("the menu's Build goes back to the window's build", "[buildguard]") {
+  // The user, 2026-12-22: "quando você clica na aba Build, era só para ela
+  // retornar para a janela de Build ... acabou": building, paused or ended,
+  // it neither starts another, nor leaves maestro, nor asks anything.
   Running running{.here = true};
+  FakeControls controls;
   Shell shell(hooks_of(running));
   MenuModel model(Options{}, true);
   shell.set_menu(std::make_unique<MainMenu>(shell, model));
+  auto window = std::make_unique<BuildPage>("android", controls);
+  BuildPage& build = *window;
+  shell.open(std::move(window));
+  const auto goes_back = [&] {
+    // From another tab, the keys in the menu.
+    shell.open(std::make_unique<BuildConfigPage>(shell, model));
+    shell.apply(maestro::FocusMenu{});
+    REQUIRE(press(shell.menu().controls(), "build"));
+    CHECK(shell.active_tab() == &build);
+    CHECK(shell.focus() == maestro::Window::kTabs);
+    CHECK(modal_id(shell).empty());
+    CHECK_FALSE(shell.done());
+  };
+  goes_back();
+  REQUIRE(press(build.controls(), "pause"));
+  goes_back();
+  build.ended(3, 1);
+  running.here = false;
+  goes_back();
+  // Its tab closed, there is no window to go back to: Build builds.
+  shell.close_tab();
+  shell.settle();
   REQUIRE(press(shell.menu().controls(), "build"));
-  CHECK_FALSE(shell.outcome().has_value());
-  CHECK_FALSE(shell.done());
-  CHECK(modal_id(shell) == "build-running");
-  // Exit still asks first, and its OK is the way out.
-  shell.close_modal();
-  shell.quit();
-  CHECK(shell.outcome() == MenuAction::kQuit);
+  CHECK(shell.outcome() == MenuAction::kBuild);
 }
 
-TEST_CASE("a build in the background: Build and Again wait, Tail and Stop go",
+TEST_CASE("after a run, the menu's first item runs it once more",
           "[buildguard]") {
+  Running running;
+  Shell shell(hooks_of(running));
+  MenuModel model(Options{}, true);
+  auto menu = std::make_unique<MainMenu>(shell, model);
+  MainMenu& items = *menu;
+  shell.set_menu(std::move(menu));
+  CHECK_FALSE(press(shell.menu().controls(), "again"));
+  items.set_previous({.result = maestro::BuildSucceeded{}});
+  REQUIRE(press(shell.menu().controls(), "again"));
+  CHECK(shell.outcome() == MenuAction::kAgain);
+}
+
+TEST_CASE("the menu's Background gives the terminal back", "[buildguard]") {
+  Running running{.here = true};
+  int left = 0;
+  ShellHooks hooks = hooks_of(running);
+  hooks.background = [&left] { ++left; };
+  Shell shell(std::move(hooks));
+  MenuModel model(Options{}, true);
+  shell.set_menu(std::make_unique<MainMenu>(shell, model));
+  REQUIRE(press(shell.menu().controls(), "background"));
+  // The window's own way out, which leaves the build going.
+  CHECK(left == 1);
+  CHECK(modal_id(shell).empty());
+  // With no build's window, maestro just leaves.
+  Shell plain(hooks_of(running));
+  plain.set_menu(std::make_unique<MainMenu>(plain, model));
+  REQUIRE(press(plain.menu().controls(), "background"));
+  CHECK(plain.outcome() == MenuAction::kQuit);
+}
+
+TEST_CASE(
+    "a build in the background: Build opens it, Again waits, Tail and "
+    "Stop go",
+    "[buildguard]") {
   Running running{.other = true};
   {
     Shell shell(hooks_of(running));
     MenuModel model(Options{}, true);
     shell.set_menu(std::make_unique<MainMenu>(shell, model));
-    REQUIRE(press(shell.menu().controls(), "build"));
-    CHECK_FALSE(shell.outcome().has_value());
-    CHECK(modal_id(shell) == "another-run");
-    shell.close_modal();
     shell.finish(MenuAction::kAgain);
     CHECK_FALSE(shell.outcome().has_value());
     CHECK(modal_id(shell) == "another-run");
+    shell.close_modal();
+    REQUIRE(press(shell.menu().controls(), "build"));
+    CHECK(shell.outcome() == MenuAction::kWindow);
+    CHECK(model.args_for(MenuAction::kWindow) ==
+          std::vector<std::string>{"window"});
   }
   // Following it, or ending it, is what the message offers.
   for (const MenuAction action : {MenuAction::kTail, MenuAction::kStop}) {

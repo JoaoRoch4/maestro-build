@@ -15,6 +15,8 @@
 
 namespace maestro {
 
+class MainMenu;
+
 /**
  * What the window runs, apart from how it shows it: a build's worker
  * (FrontRun) or maestro rebuilding itself (SelfRun, selfwindow.h; the user,
@@ -193,6 +195,8 @@ class BuildWindow : public BuildControls {
   // that it outlives the Shell, which ends the page (and calls closed())
   // when it goes.
   BuildPage* page_ = nullptr;
+  // The menu, the Shell's for as long as it lives: told how the run ended.
+  MainMenu* menu_ = nullptr;
   // What the page's summary said when it went (closed()).
   std::string closed_summary_;
   Shell shell_;

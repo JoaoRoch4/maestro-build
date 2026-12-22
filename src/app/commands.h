@@ -72,6 +72,7 @@ enum class Word {
   kHelpAdb,  /**< help adb: how maestro reaches the phone, and adb by hand. */
   kUsage,    /**< usage: the commands, their letters and examples. */
   kTail,     /**< tail: follows the newest run's log (buildApk.py's -T). */
+  kWindow,   /**< window: the running build's window, opened again. */
   kStop,     /**< stop: stops the newest run (-K). */
   kUnfreeze, /**< unfreeze: only undoes a dead run's boost (-u). */
   kMcp,      /**< mcp: maestro's MCP server on stdio (mcp.h). */
@@ -114,6 +115,8 @@ struct Zips {
  */
 struct Libs {
   std::vector<std::string> names;
+  /** --log: what it prints goes to this file (the build's window reads it). */
+  std::optional<std::string> log;
   bool operator==(const Libs&) const = default;
 };
 

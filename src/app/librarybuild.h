@@ -31,7 +31,6 @@ class LibraryBuild : public MaestroBase {
   /** What it asks of the system; the tests give their own. */
   struct Hooks {
     std::string (*cmdline_of)(pid_t pid); /**< /proc/<pid>/cmdline. */
-    bool (*stop)(pid_t pid);              /**< Its group sent a SIGTERM. */
   };
   /** The real ones. */
   static Hooks system_hooks();
@@ -53,13 +52,6 @@ class LibraryBuild : public MaestroBase {
 
   [[nodiscard]] static LibraryState state(const std::filesystem::path& project,
                                           const Hooks& hooks = system_hooks());
-
-  /**
-   * The compile of project ended. Not tried again by itself until a source
-   * changes (kFailed).
-   */
-  static void stop(const std::filesystem::path& project,
-                   const Hooks& hooks = system_hooks());
 
   /**
    * The libraries in folder that names name, or without names the outdated
@@ -86,18 +78,14 @@ class LibraryBuild : public MaestroBase {
   Hooks hooks_;
 };
 
-/** The Projects tab's: `maestro libs <names>` as a process of its own. */
+/** The Projects tab's: each library's state. */
 class LibraryRuns : public LibraryControl {
  public:
-  /** maestro: this program. */
-  LibraryRuns(Runner& runner, std::filesystem::path maestro,
-              LibraryBuild::Hooks hooks = LibraryBuild::system_hooks());
+  explicit LibraryRuns(
+      LibraryBuild::Hooks hooks = LibraryBuild::system_hooks());
 
   [[nodiscard]] LibraryState state(
       const std::filesystem::path& project) override;
-  [[nodiscard]] std::optional<std::string> start(
-      const std::vector<std::filesystem::path>& projects) override;
-  void stop(const std::filesystem::path& project) override;
 
  private:
   /** A state and when it was read: the sources aren't walked every frame. */
@@ -106,8 +94,6 @@ class LibraryRuns : public LibraryControl {
     std::chrono::steady_clock::time_point at;
   };
 
-  Runner& runner_;
-  std::filesystem::path maestro_;
   LibraryBuild::Hooks hooks_;
   std::map<std::filesystem::path, Known> known_;
 };

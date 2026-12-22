@@ -35,6 +35,8 @@ BuildWindow::BuildWindow(WindowRun& source, MenuModel& model, LogCopy& copier,
           // Another run's worker (one left in the background before): the
           // next Build waits for it too, once this one has ended.
           .other_run = [] { return Runs().running().has_value(); },
+          // The menu's Background is the page's button.
+          .background = [this] { background(); },
       }) {}
 
 BuildWindow::~BuildWindow() = default;
@@ -47,8 +49,10 @@ std::optional<int> BuildWindow::run(const Front::Started& started,
     first_ = started;
     run_ = started;
   }
-  shell_.set_menu(
-      std::make_unique<MainMenu>(shell_, model_, PreviousBuild{}, docs_));
+  auto menu =
+      std::make_unique<MainMenu>(shell_, model_, PreviousBuild{}, docs_);
+  menu_ = menu.get();
+  shell_.set_menu(std::move(menu));
   auto page = std::make_unique<BuildPage>(preset_, *this);
   page_ = page.get();
   shell_.open(std::move(page));
@@ -268,6 +272,15 @@ void BuildWindow::drain() {
     Inbox next;
     next.elapsed = inbox_.elapsed;
     taken = std::exchange(inbox_, std::move(next));
+  }
+  if (taken.ended && menu_ != nullptr) {
+    // Build goes back to this run, so the menu's first item is what runs it
+    // once more: Build again, or Retry. After a failure Retry shows whether
+    // or not the code changed: a download or a full disk fails too.
+    menu_->set_previous(
+        {.result = taken.ended->second == 0
+                       ? BuildResult(BuildSucceeded{})
+                       : BuildResult(BuildFailed{.code_changed = true})});
   }
   // The tab closed: the run had ended, nothing more to show.
   if (page_ == nullptr) return;

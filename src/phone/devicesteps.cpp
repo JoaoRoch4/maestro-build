@@ -4,9 +4,6 @@
 
 #include <PCH.h>
 
-#include "boost.h"
-#include "host.h"
-
 namespace maestro {
 
 namespace {
@@ -77,38 +74,6 @@ bool Battery::check(bool force) {
     return false;
   }
   return true;
-}
-
-FreeMemory::FreeMemory(Runner& runner, PhoneAccess access, std::ostream& out)
-    : runner_(runner), access_(access), out_(out) {}
-
-std::vector<std::string> FreeMemory::command(bool browsers_on) {
-  std::vector<std::string> argv = {
-      std::format("{}/.local/bin/FreeMemory.py", Host::kTermuxHome)};
-  if (browsers_on) {
-    // Every Firefox and Chrome, then YouTube and YouTube Music: what the
-    // boost spares with -w (FreeMemory.py spares what plays sound itself).
-    std::vector<std::string_view> kept(Boost::kAlwaysFreeze.begin(),
-                                       Boost::kAlwaysFreeze.end());
-    kept.push_back("com.android.chrome");
-    kept.insert(kept.end(), Boost::kBrowsersOnAlso.begin(),
-                Boost::kBrowsersOnAlso.end());
-    for (const std::string_view package : kept) {
-      argv.emplace_back("--keep");
-      argv.emplace_back(package);
-    }
-  }
-  return argv;
-}
-
-bool FreeMemory::run(bool browsers_on) {
-  return step(out_, "free memory", [&] {
-    const int code =
-        shown(runner_, termux(access_, command(browsers_on)), out_);
-    if (code == 0) return true;
-    out_ << std::format("\nmaestro: FreeMemory.py failed ({})\n", code);
-    return false;
-  });
 }
 
 TermuxX11::TermuxX11(Runner& runner, PhoneAccess access, std::ostream& out)

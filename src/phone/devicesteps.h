@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // The phone's small steps around a build: the battery's temperature before
-// it, the background apps closed (-M), and a Termux build opened on
-// Termux:X11 (battery.py, freememory.py and x11.py, in C++).
+// it, and a Termux build opened on Termux:X11 (battery.py and x11.py, in
+// C++). The background apps closed (-M) are freememory.h's.
 
 #ifndef MAESTRO_DEVICESTEPS_H
 #define MAESTRO_DEVICESTEPS_H
@@ -29,25 +29,6 @@ class Battery : public MaestroBase {
   std::optional<double> celsius();
   /** False when the phone is hot, unless forced. */
   bool check(bool force);
-
- private:
-  Runner& runner_;
-  PhoneAccess access_;
-  std::ostream& out_;
-};
-
-/**
- * --free-memory (-M, 2026-11-16): FreeMemory.py (an installed tool,
- * Termux's ~/.local/bin) closes the background apps before the build. With
- * -w the browsers, YouTube and YouTube Music are spared too.
- */
-class FreeMemory : public MaestroBase {
- public:
-  FreeMemory(Runner& runner, PhoneAccess access, std::ostream& out);
-  /** FreeMemory.py's arguments: one --keep per app -w spares. */
-  static std::vector<std::string> command(bool browsers_on);
-  /** The step `free memory`; false when the tool failed. */
-  bool run(bool browsers_on);
 
  private:
   Runner& runner_;

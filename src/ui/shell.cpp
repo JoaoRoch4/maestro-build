@@ -100,16 +100,20 @@ void Shell::push_menu(std::unique_ptr<ListPage> submenu) {
 }
 
 void Shell::open(std::unique_ptr<Page> tab) {
-  auto same = std::ranges::find_if(
-      tabs_, [&tab](const auto& open) { return open->id() == tab->id(); });
-  if (same != tabs_.end()) {
-    active_tab_ = static_cast<std::size_t>(same - tabs_.begin());
-  } else {
-    view_->Add(tab->component());
-    tabs_.push_back(std::move(tab));
-    active_tab_ = tabs_.size() - 1;
-  }
+  if (focus_tab(tab->id())) return;
+  view_->Add(tab->component());
+  tabs_.push_back(std::move(tab));
+  active_tab_ = tabs_.size() - 1;
   focus_ = Window::kTabs;
+}
+
+bool Shell::focus_tab(std::string_view id) {
+  const auto found = std::ranges::find_if(
+      tabs_, [id](const auto& open) { return open->id() == id; });
+  if (found == tabs_.end()) return false;
+  active_tab_ = static_cast<std::size_t>(found - tabs_.begin());
+  focus_ = Window::kTabs;
+  return true;
 }
 
 void Shell::show(std::unique_ptr<Modal> modal) {
@@ -322,6 +326,14 @@ void Shell::finish(MenuAction action) {
 }
 
 void Shell::quit() { finish(MenuAction::kQuit); }
+
+void Shell::background() {
+  if (!hooks_.background) {
+    quit();
+    return;
+  }
+  hooks_.background();
+}
 
 // What they see.
 

@@ -96,6 +96,7 @@ std::optional<std::vector<std::string>> MenuModel::args_for(
       {.action = MenuAction::kSelfTest, .words = "self test"},
       {.action = MenuAction::kSelfProot, .words = "self proot-fedora"},
       {.action = MenuAction::kSelfProotTest, .words = "self proot-fedora test"},
+      {.action = MenuAction::kWindow, .words = "window"},
   });
   if (action == MenuAction::kBuild) return args();
   const auto found =

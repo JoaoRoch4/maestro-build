@@ -69,12 +69,6 @@ std::optional<pid_t> builder(const fs::path& project,
 LibraryBuild::Hooks LibraryBuild::system_hooks() {
   return {
       .cmdline_of = &Runs::proc_cmdline,
-      .stop =
-          [](pid_t pid) {
-            // Its group has cmake, ninja and clang; only when it leads one.
-            return ::getpgid(pid) == pid ? ::killpg(pid, SIGTERM) == 0
-                                         : ::kill(pid, SIGTERM) == 0;
-          },
   };
 }
 
@@ -111,14 +105,6 @@ LibraryState LibraryBuild::state(const fs::path& project, const Hooks& hooks) {
   if (marked(project, kBuiltMark, newest)) return LibraryState::kBuilt;
   if (marked(project, kTriedMark, newest)) return LibraryState::kFailed;
   return LibraryState::kOutdated;
-}
-
-void LibraryBuild::stop(const fs::path& project, const Hooks& hooks) {
-  const std::optional<pid_t> pid = builder(project, hooks);
-  if (!pid) return;
-  // One still waiting its turn wasn't tried yet, but is stopped too.
-  mark(project, kTriedMark, newest_source(project));
-  static_cast<void>(hooks.stop(*pid));  // Gone meanwhile: ended all the same.
 }
 
 std::expected<std::vector<fs::path>, std::string> LibraryBuild::choose(
@@ -203,9 +189,7 @@ int LibraryBuild::build(const fs::path& project) {
   return code;
 }
 
-LibraryRuns::LibraryRuns(Runner& runner, fs::path maestro,
-                         LibraryBuild::Hooks hooks)
-    : runner_(runner), maestro_(std::move(maestro)), hooks_(hooks) {}
+LibraryRuns::LibraryRuns(LibraryBuild::Hooks hooks) : hooks_(hooks) {}
 
 LibraryState LibraryRuns::state(const fs::path& project) {
   const auto now = std::chrono::steady_clock::now();
@@ -216,27 +200,6 @@ LibraryState LibraryRuns::state(const fs::path& project) {
   const LibraryState state = LibraryBuild::state(project, hooks_);
   known_[project] = {.state = state, .at = now};
   return state;
-}
-
-std::optional<std::string> LibraryRuns::start(
-    const std::vector<fs::path>& projects) {
-  std::vector<std::string> argv = {maestro_.string(), "libs"};
-  for (const fs::path& project : projects) {
-    argv.push_back(project.filename().string());
-  }
-  const std::expected<pid_t, std::string> started = runner_.start(argv);
-  if (!started) return started.error();
-  // Said at once: the process writes its pid a moment later.
-  for (const fs::path& project : projects) {
-    known_[project] = {.state = LibraryState::kBuilding,
-                       .at = std::chrono::steady_clock::now()};
-  }
-  return std::nullopt;
-}
-
-void LibraryRuns::stop(const fs::path& project) {
-  LibraryBuild::stop(project, hooks_);
-  known_.clear();
 }
 
 }  // namespace maestro

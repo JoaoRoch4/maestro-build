@@ -4,11 +4,53 @@ As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa s
 
 ## 22 dez 2026
 
+### O Build do menu só volta para a janela do build
+
+Pedido: "conserta o bug do maestro, que quando você clica na aba Build, era só para ela retornar para a janela de Build. […] ela é só para voltar para a janela de build, acabou."
+
+O que acontecia: com o build rodando, o Build do menu mostrava um aviso; depois que o build acabava, ele fechava a janela e começava outro build. Se esse outro não pudesse começar, o maestro saía com o erro.
+
+Agora, se existe a aba do build (rodando, pausado ou já terminado), o Build só mostra essa aba. Se o build roda fora desta janela (você o deixou em segundo plano, ou outro terminal o começou), o Build abre a janela dele; é o mesmo que o comando novo `maestro window`. Só quando não existe build nenhum, ou depois de fechar a aba do que terminou no ❌, ele começa um.
+
+Para compilar de novo sem fechar a aba, o primeiro item do menu aparece quando o build termina: **Build again** se deu certo, **Retry** se falhou.
+
+### O Background do menu
+
+Pedido: "Faz a aba background, colocar o maestro em background também". Era o item da lista: "oculta a UI e deixa o terminal livre. Digitar maestro não cria outra instância: volta para a que foi ocupada. Inclusive, se estiver rolando um build, ele também fica em segundo plano, sem ocupar o terminal."
+
+O item faz o mesmo que o botão Background da janela: a interface some, o terminal fica livre e o build continua. Digitar `maestro` abre de novo a janela desse build, do começo do log. O build já era um processo à parte, então não há nada para "congelar": a interface pode sair, e a próxima acha o build pelo arquivo `.pid` dele.
+
+Falta uma parte: reabrir a janela só vale para o build de um APK. O de uma biblioteca, o de um projeto TypeScript e o `maestro self` também continuam em segundo plano, mas o `maestro` seguinte abre o menu; o log de cada um diz como foi.
+
+Sem build nenhum, o Background fecha a interface, e o próximo `maestro` abre o menu do começo: as abas que estavam abertas não voltam.
+
+### A aba Projects só escolhe o projeto
+
+Pedido: "aquela aba projetos tá toda bugada também. Ela fala que quando você clica, ela fala que começou a build, sendo que você não vê a build em lugar nenhum. […] E nem é para começar a build, é só para selecionar o projeto mesmo."
+
+O que acontecia: um toque na owl-stl ou no Upper-Level-Vulkan as compilava em segundo plano, sem janela, em vez de escolhê-las, e só abrir a aba já compilava as defasadas. E, depois de trocar de projeto, o Build ainda usava as opções do projeto anterior: um `-x` do OwlView era recusado no ImageBoardHelper, e o maestro saía.
+
+Agora um toque só escolhe: o ✓ muda para ele, e o menu passa a usar as opções salvas desse projeto. Nada compila sozinho. Com a owl-stl ou o vkl escolhido, o **Build** compila a biblioteca na janela do build, com Stop, Pause e o log. O toque no próprio maestro abre a aba Self, que é onde ele se compila.
+
+### Liberar memória, dentro do maestro
+
+Pedido: "O freememory.py que eu tinha no Termux sumiu. […] já faz aquela lógica de liberar memória em C++ mesmo dentro do maestro."
+
+O `-M` não chama mais o `FreeMemory.py`. O próprio maestro fala com o Android pelo adb (ou pelo Shizuku) e segue as mesmas regras do script:
+
+- **Fecha** (`am force-stop`) os seus apps que estão rodando, o Chrome, o YouTube e o YouTube Music.
+- **Encerra só em segundo plano** (`am kill`) os outros, inclusive os do sistema. O e-mail entra aqui e nunca é fechado de vez, porque um app fechado assim não recebe mais notificação até você abri-lo.
+- **Nunca toca** no Termux, no Shizuku, no Claude, na VPN, nas senhas, nos mensageiros, na tela inicial, no teclado, no que está tocando som, no núcleo do sistema e no app do projeto.
+
+Para liberar a memória sem compilar: `maestro step free-memory`. Com `--browsers-on`, os navegadores e o YouTube ficam.
+
 ### A owl-stl e o vkl na aba Projects
 
 Pedido: "Faz maestro compilar o owlstl e vkl na aba projetos e automaticamente se tiver defasado". Perguntado quando, a escolha foi "Ao abrir a aba Projects".
 
-A aba mostra as duas com o estado: em dia, defasada, compilando ou não terminou. Ao abrir, ela compila as defasadas em segundo plano, uma depois da outra, se nenhum build estiver rodando. Um toque compila na hora, ou para a que está compilando. No terminal é `maestro libs` (as defasadas) ou `maestro libs owl-stl` (essa, sempre).
+(No mesmo dia a aba deixou de compilar: agora ela só escolhe o projeto, e o Build é que compila; veja acima.)
+
+A aba mostra as duas com o estado: em dia, defasada, compilando ou não terminou. No terminal é `maestro libs` (as defasadas) ou `maestro libs owl-stl` (essa, sempre).
 
 "Defasada" quer dizer que algum arquivo de código mudou depois do último build que deu certo. O maestro compara as datas dos arquivos, então vê até uma edição sem commit. Uma que falhou, ou que você parou, só volta sozinha quando o código mudar. O log fica em `libs/maestro-build.log`.
 

@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "buildconfig.h"
+#include "buildpage.h"
 #include "custombuild.h"
 #include "modal.h"
 #include "optionspage.h"
@@ -12,6 +13,7 @@
 #include "project.h"
 #include "projectspage.h"
 #include "scrollpage.h"
+#include "settings.h"
 #include "shell.h"
 #include "snakepage.h"
 
@@ -199,10 +201,12 @@ std::vector<ListItem> MainMenu::items() {
        "",
        {},
        [](MainMenu& menu) { menu.self(); }},
-      {"background", "Background", ItemKind::kExec,
-       "Hides the interface and frees the terminal; a running build goes on "
-       "behind it. Typing maestro again comes back to this one instead of "
-       "starting another."},
+      {"background",
+       "Background",
+       ItemKind::kExec,
+       "",
+       {},
+       [](MainMenu& menu) { menu.shell_.background(); }},
       {"presets", "Presets", ItemKind::kSubmenu,
        "The build's presets, made in Build Config.", kPresetChoices},
       {"process", "Process", ItemKind::kTab,
@@ -317,6 +321,16 @@ void MainMenu::open_later(const Row& row) {
 }
 
 void MainMenu::build() {
+  // With the build's window here, building, paused or ended, Build only goes
+  // back to it (the user, 2026-12-22: "quando você clica na aba Build, era só
+  // para ela retornar para a janela de Build ... acabou"). Build again, or
+  // Retry, runs it once more.
+  if (shell_.focus_tab(BuildPage::kId)) return;
+  // One that runs outside this maestro's windows: its window, opened.
+  if (shell_.other_run()) {
+    shell_.finish(MenuAction::kWindow);
+    return;
+  }
   // A build that can't run says why instead of starting.
   if (auto problem = model_.problem()) {
     shell_.show(std::make_unique<MessageModal>(
@@ -385,14 +399,23 @@ void MainMenu::projects() {
       config_file(std::getenv("XDG_CONFIG_HOME"), home),
       std::filesystem::path(home == nullptr ? "" : home) / "projects",
       maestro_source(),
-      ProjectLibraries{
-          .control = model_.libraries(),
-          .busy =
-              [this] { return shell_.build_running() || shell_.other_run(); },
+      ProjectHooks{
+          .libraries = model_.libraries(),
+          .picked =
+              [this](const std::filesystem::path& project) {
+                // Build Config and Build are this project's from now on: the
+                // one before's options (-x) would refuse a build here.
+                const auto settings = load_settings(project / kSettingsFile);
+                const auto options =
+                    settings ? parse_args(settings->args)
+                             : std::expected<Options, std::string>(Options{});
+                model_.apply(options.value_or(Options{}));
+              },
+          .self = [this] { self(); },
           .say =
               [this](const std::string& text) {
                 shell_.show(std::make_unique<MessageModal>(
-                    shell_, "libraries", "Libraries",
+                    shell_, "projects-problem", "Projects",
                     std::vector<std::string>{text}));
               },
       }));

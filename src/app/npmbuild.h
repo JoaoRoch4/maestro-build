@@ -50,11 +50,16 @@ class NpmBuild : public MaestroBase {
   std::ostream& out_;
 };
 
+/** What B does in a TypeScript project, as npm_refusal() says it. */
+inline constexpr std::string_view kNpmBuild =
+    "a TypeScript project runs its build, check and deploy scripts";
+
 /**
  * Why `maestro B` refuses options in a TypeScript project: every one but -B
  * (background) and -L (the log file) is the APK's. None when there is none.
  */
-[[nodiscard]] std::optional<std::string> npm_refusal(const Options& options);
+[[nodiscard]] std::optional<std::string> npm_refusal(
+    const Options& options, std::string_view what = kNpmBuild);
 
 }  // namespace maestro
 

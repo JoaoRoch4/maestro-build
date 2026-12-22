@@ -23,7 +23,7 @@ constexpr auto kKindWords = std::to_array<KindWords>({
     {ProjectKind::kCMake, "APK (CMake)"},
     {ProjectKind::kNpm, "TypeScript (npm: build, check, deploy)"},
     {ProjectKind::kLibrary, "library (.a, in its libs/)"},
-    {ProjectKind::kMaestro, "maestro itself: the Self tab"},
+    {ProjectKind::kMaestro, "maestro itself: opens the Self tab"},
 });
 
 std::string_view words_of(ProjectKind kind) {
@@ -39,10 +39,9 @@ struct StateWords {
 
 constexpr auto kStateWords = std::to_array<StateWords>({
     {LibraryState::kBuilt, "up to date"},
-    {LibraryState::kOutdated, "outdated: a press compiles it"},
-    {LibraryState::kBuilding, "compiling: a press stops it"},
-    {LibraryState::kFailed,
-     "not finished: libs/maestro-build.log; a press tries again"},
+    {LibraryState::kOutdated, "outdated"},
+    {LibraryState::kBuilding, "compiling"},
+    {LibraryState::kFailed, "not finished: libs/maestro-build.log"},
 });
 
 std::string_view words_of(LibraryState state) {
@@ -53,63 +52,45 @@ std::string_view words_of(LibraryState state) {
 }  // namespace
 
 ProjectsPage::ProjectsPage(fs::path config, fs::path fallback, fs::path self,
-                           ProjectLibraries libraries)
+                           ProjectHooks hooks)
     : ListPage("projects", "Projects"),
       config_(std::move(config)),
       fallback_(std::move(fallback)),
       self_(std::move(self)),
-      libraries_(std::move(libraries)) {}
+      hooks_(std::move(hooks)) {}
 
-bool ProjectsPage::compiling() const {
-  return std::ranges::any_of(library_paths_, [this](const fs::path& path) {
-    return libraries_.control->state(path) == LibraryState::kBuilding;
-  });
-}
-
-void ProjectsPage::start_outdated() {
-  if (libraries_.control == nullptr || compiling()) return;
-  if (libraries_.busy && libraries_.busy()) return;
-  std::vector<fs::path> outdated;
-  for (const fs::path& path : library_paths_) {
-    if (libraries_.control->state(path) == LibraryState::kOutdated) {
-      outdated.push_back(path);
-    }
+std::string ProjectsPage::label(const KnownProject& known,
+                                bool building) const {
+  std::string label = std::format("{}  {}", known.name, words_of(known.kind));
+  if (known.kind == ProjectKind::kLibrary && hooks_.libraries != nullptr) {
+    label += " · ";
+    label += words_of(hooks_.libraries->state(known.path));
   }
-  // One that doesn't start stays "outdated"; a press says why.
-  if (!outdated.empty()) static_cast<void>(libraries_.control->start(outdated));
+  if (building) label += " · building";
+  if (known.path.string() == current_) label += "  ✓";
+  return label;
 }
 
-void ProjectsPage::press_library(const fs::path& project) {
-  if (libraries_.control == nullptr) return;
-  if (libraries_.control->state(project) == LibraryState::kBuilding) {
-    libraries_.control->stop(project);
+void ProjectsPage::pick(const KnownProject& known) {
+  if (known.kind == ProjectKind::kMaestro) {
+    if (hooks_.self) hooks_.self();
     return;
   }
-  const bool busy = compiling() || (libraries_.busy && libraries_.busy());
-  const std::optional<std::string> refused =
-      busy ? std::optional<std::string>(
-                 "Another build is running: this one can start after it.")
-           : libraries_.control->start({project});
-  if (refused && libraries_.say) libraries_.say(*refused);
-}
-
-ListItem ProjectsPage::library_item(const KnownProject& known) {
-  return {
-      .id = "project-" + known.name,
-      .label =
-          [this, known] {
-            std::string label =
-                std::format("{}  {}", known.name, words_of(known.kind));
-            if (libraries_.control != nullptr) {
-              label += " · ";
-              label += words_of(libraries_.control->state(known.path));
-            }
-            return label;
-          },
-      .kind = "exec",
-      .shown = nullptr,
-      .press = [this, known] { press_library(known.path); },
-  };
+  std::expected<Config, std::string> config = load_config(config_);
+  std::optional<std::string> problem;
+  if (config) {
+    config->project = known.path.string();
+    problem = save_config(config_, *config);
+  } else {
+    problem = config.error();
+  }
+  // The mark moves only once the file holds it.
+  if (problem) {
+    if (hooks_.say) hooks_.say(*problem);
+    return;
+  }
+  current_ = known.path.string();
+  if (hooks_.picked) hooks_.picked(known.path);
 }
 
 std::vector<ListItem> ProjectsPage::items() {
@@ -118,41 +99,18 @@ std::vector<ListItem> ProjectsPage::items() {
   const fs::path folder =
       current_.empty() ? fallback_ : fs::path(current_).parent_path();
   std::vector<ListItem> items;
-  library_paths_.clear();
-  bool app_building = false;
   for (const KnownProject& known : known_projects(folder, self_)) {
-    if (known.kind == ProjectKind::kLibrary) {
-      library_paths_.push_back(known.path);
-      items.push_back(library_item(known));
-      continue;
-    }
     // Asked here, not at every frame: it reads /proc.
     const bool building = known.kind == ProjectKind::kCMake &&
                           Runs(known.path / Runs::kLogs).running().has_value();
-    app_building = app_building || building;
     items.push_back({
         .id = "project-" + known.name,
-        .label =
-            [this, known, building] {
-              return std::format("{}  {}{}{}", known.name, words_of(known.kind),
-                                 building ? " · building" : "",
-                                 known.path.string() == current_ ? "  ✓" : "");
-            },
+        .label = [this, known, building] { return label(known, building); },
         .kind = "exec",
         .shown = nullptr,
-        .press =
-            [this, known] {
-              if (known.kind == ProjectKind::kMaestro) return;
-              std::expected<Config, std::string> config = load_config(config_);
-              if (!config) return;
-              config->project = known.path.string();
-              // The mark moves only once the file holds it.
-              if (!save_config(config_, *config)) current_ = config->project;
-            },
+        .press = [this, known] { pick(known); },
     });
   }
-  // The list is made once, when the tab opens.
-  if (!app_building) start_outdated();
   return items;
 }
 

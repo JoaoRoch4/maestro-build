@@ -75,6 +75,14 @@ class LineColor : public MaestroBase {
    */
   static Kind kind(std::string_view text);
 
+  /**
+   * Whether an error's block begins at a line's text: ninja's `FAILED: `
+   * (the file and its command, before what the compiler said), a compiler's
+   * or a linker's `error: `, CMake's, Gradle's and Kotlin's own. Narrower
+   * than kind(), which colors every line that talks of an error.
+   */
+  static bool starts_error(std::string_view text);
+
   /** A duration as m:ss, or h:mm:ss from an hour on. */
   static std::string length(std::int64_t seconds);
 

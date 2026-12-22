@@ -20,7 +20,7 @@ namespace maestro {
 class LogCopy : public MaestroBase {
  public:
   /**
-   * How much text goes to the clipboard, the log's end: Android hands it from
+   * How much text goes to the clipboard: Android hands it from
    * one app to another in a transaction of at most 1 MB, two bytes a
    * character, and past that Termux:API fails without a word.
    */
@@ -35,9 +35,24 @@ class LogCopy : public MaestroBase {
    */
   std::string copy(const std::filesystem::path& log);
 
+  /**
+   * The same with the error alone (the user, 2026-12-22: "copiar bloco de
+   * erro do começo do erro ao fim"): the log from where its first error
+   * begins (LineColor::starts_error(), else the first line that talks of
+   * one) to its end, as `<log>-error.log`.
+   */
+  std::string copy_error(const std::filesystem::path& log);
+
+  /** That block of log's text; nullopt when it has no error. */
+  static std::optional<std::string> error_block(std::string_view text);
+
  private:
+  // Which part of a text too long for the clipboard goes there: a log's end,
+  // an error's beginning.
+  enum class Part { kFirst, kLast };
+
   // copy, in downloads, on the clipboard: what to say of it.
-  std::string to_clipboard(const std::filesystem::path& copy);
+  std::string to_clipboard(const std::filesystem::path& copy, Part part);
 
   Runner& runner_;
   PhoneAccess access_;

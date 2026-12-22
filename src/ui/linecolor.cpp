@@ -134,6 +134,17 @@ LineColor::Kind LineColor::kind(std::string_view text) {
   return Kind::kPlain;
 }
 
+bool LineColor::starts_error(std::string_view text) {
+  // "e: " is Kotlin's compiler; "error: " alone is clang's driver and vcpkg.
+  static constexpr auto kStarts = std::to_array<std::string_view>(
+      {"FAILED: ", "error: ", "CMake Error", "FAILURE: ", "e: "});
+  return std::ranges::any_of(kStarts,
+                             [text](std::string_view start) {
+                               return text.starts_with(start);
+                             }) ||
+         text.contains(" error: ");
+}
+
 std::string LineColor::day(const Date& date) {
   return std::format("{:02}/{:02}/{:04}", date.day, date.month, date.year);
 }

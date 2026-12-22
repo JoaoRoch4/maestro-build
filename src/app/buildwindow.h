@@ -145,12 +145,16 @@ class BuildWindow : public BuildControls {
   void pause() override;
   void resume() override;
   void copy_log() override;
+  void copy_error() override;
   void background() override;
   void closed(std::string summary) override;
 
  private:
   /** What a button asked the reader to do. */
   enum class Request { kNone, kStop, kPause, kResume };
+
+  /** What a copy button asks of the LogCopy; null for nothing asked. */
+  using CopyOf = std::string (LogCopy::*)(const std::filesystem::path& log);
 
   /** What the reader found that the page hasn't shown yet. */
   struct Inbox {
@@ -170,7 +174,7 @@ class BuildWindow : public BuildControls {
   void end_worker(bool pausing) MAESTRO_EXCLUDES(mutex_);
   // Resume: the paused worker gone, the same build again (reader).
   void restart() MAESTRO_EXCLUDES(mutex_);
-  // Copy log, when it was asked: the log copied, its note (reader).
+  // Copy log or Copy error, when asked: it copied, its note (reader).
   void copy_if_asked() MAESTRO_EXCLUDES(mutex_);
   // A request for the reader.
   void ask(Request request) MAESTRO_EXCLUDES(mutex_);
@@ -206,8 +210,9 @@ class BuildWindow : public BuildControls {
   std::optional<int> code_ MAESTRO_GUARDED_BY(mutex_);
   Request request_ MAESTRO_GUARDED_BY(mutex_) = Request::kNone;
   bool paused_ MAESTRO_GUARDED_BY(mutex_) = false;
-  // Copy log asked, apart from request_: neither takes the other's place.
-  bool copy_asked_ MAESTRO_GUARDED_BY(mutex_) = false;
+  // Copy log or Copy error asked (what copies it), apart from request_:
+  // neither takes the other's place.
+  CopyOf copy_asked_ MAESTRO_GUARDED_BY(mutex_) = nullptr;
   Inbox inbox_ MAESTRO_GUARDED_BY(mutex_);
 };
 

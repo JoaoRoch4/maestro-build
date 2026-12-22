@@ -70,6 +70,7 @@ class FakeControls : public maestro::BuildControls {
   void pause() override {}
   void resume() override {}
   void copy_log() override {}
+  void copy_error() override {}
   void background() override {}
   void closed(std::string /*summary*/) override {}
 };

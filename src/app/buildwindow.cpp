@@ -110,18 +110,25 @@ void BuildWindow::resume() { ask(Request::kResume); }
 
 void BuildWindow::copy_log() {
   MutexLock lock(mutex_);
-  copy_asked_ = true;
+  copy_asked_ = &LogCopy::copy;
+}
+
+void BuildWindow::copy_error() {
+  MutexLock lock(mutex_);
+  copy_asked_ = &LogCopy::copy_error;
 }
 
 void BuildWindow::copy_if_asked() {
+  CopyOf copy = nullptr;
   std::filesystem::path log;
   {
     MutexLock lock(mutex_);
-    if (!std::exchange(copy_asked_, false) || !first_) return;
+    copy = std::exchange(copy_asked_, nullptr);
+    if (copy == nullptr || !first_) return;
     // Resume goes on in the same file: the first one's names it.
     log = first_->log;
   }
-  std::string note = copier_.copy(log);
+  std::string note = (copier_.*copy)(log);
   MutexLock lock(mutex_);
   inbox_.note = std::move(note);
 }

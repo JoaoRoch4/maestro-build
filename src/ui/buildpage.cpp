@@ -4,6 +4,7 @@
 
 #include <PCH.h>
 
+#include "linecolor.h"
 #include "overloaded.h"
 #include "screenlook.h"
 #include "scrollpage.h"
@@ -82,6 +83,21 @@ std::span<const BuildPage::Button> BuildPage::buttons() {
              page.note("copying the log...");
              page.controls_.copy_log();
            }},
+      {.id = "copy-error",
+       .label = [](const BuildPage&) { return std::string("Copy error"); },
+       // Once the run is over: its block is whole then, and the row has room
+       // on a phone without Stop and Pause.
+       .shown =
+           [](const BuildPage& page) {
+             return page.state_ == RunState::kEnded &&
+                    (page.error_seen_ || page.code_.value_or(0) != 0);
+           },
+       .on = [](const BuildPage&) { return false; },
+       .press =
+           [](BuildPage& page) {
+             page.note("copying the error...");
+             page.controls_.copy_error();
+           }},
       {.id = "background",
        .label =
            [](const BuildPage& page) {
@@ -97,7 +113,12 @@ std::span<const BuildPage::Button> BuildPage::buttons() {
 
 BuildPage::~BuildPage() { controls_.closed(summary()); }
 
-void BuildPage::append(std::string_view line) { view_.read(line); }
+void BuildPage::append(std::string_view line) {
+  view_.read(line);
+  const std::optional<LineColor::Stamp> stamp = LineColor::split(line);
+  error_seen_ =
+      error_seen_ || LineColor::starts_error(stamp ? stamp->text : line);
+}
 
 void BuildPage::tick(std::int64_t elapsed) { view_.advance(elapsed); }
 

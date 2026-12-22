@@ -107,6 +107,18 @@ Até a etapa 3, nenhum build do maestro faz o boost, e cada execução diz isso 
 
 O usuário: "Faz o maestro compilar o gallerydl e ytpdl com o make". O OwlView passou a fazer os dois zips do APK com o `make` (o Makefile do próprio yt-dlp, `make yt-dlp-extra`, e o `android/gallerydl/Makefile` do OwlView), e o `maestro zips [letras]` refaz só esses dois, sem compilar o app: as letras escolhem a pasta como num build (`-D`, `-X`, `-A` as três), o `CMakeStep::zips` configura a pasta se ela ainda não tem um configure e roda `cmake --build --preset <preset> --target ytdlp_zipapp gallerydl_zip` (pelo `native` no celular). O `-g` é recusado: o APK da nuvem faz os zips dele. Conferido no PC com o OwlView: `maestro zips -D` em 5 s.
 
+### `maestro shaders`: GLSL, HLSL e Slang em SPIR-V (2026-12-22)
+
+O usuário: "Faz o maestro compilar glsl hlsl e slang". Um shader é o programa que roda na GPU; o SPIR-V é o binário que o Vulkan lê, e as três linguagens viram o mesmo SPIR-V. O `maestro shaders [-c] [caminho…]` (`ShaderBuild`, `src/app/shaderbuild.h`) compila os `.glsl`, `.hlsl` e `.slang` do projeto lembrado, ou das pastas e dos arquivos da linha (de qualquer projeto, relativos à pasta de onde o maestro foi chamado).
+
+- **As regras são as do `vkc`** do Upper-Level-Vulkan, para os dois lerem a mesma pasta: o estágio vai no nome (`blur.comp.glsl`, `tone.frag.hlsl`), o do Slang vem do `[shader("...")]`, e a saída é `spv/<nome completo>.spv` ao lado do fonte, para o Vulkan 1.3. O `.cmd` de cada `.spv` não é o do `vkc`: quem compila depois do outro compila tudo uma vez.
+- **Só o que mudou:** o fonte, um arquivo incluído ou importado (a lista que o próprio compilador escreve, em `<nome>.spv.d`), o comando ou a versão do compilador (`<nome>.spv.cmd`). O `-c` recompila tudo. A lista segue a sintaxe do make, mas só o glslang e o slangc escrevem `\ ` num nome com espaço; o glslc e o dxc deixam o espaço solto, e por isso um pedaço que não é arquivo se junta ao seguinte até ser um.
+- **Sem dependência nova:** os compiladores são programas, numa tabela (`kCompilers`), e vale o primeiro da linguagem que responder: GLSL com o glslang ou o glslc (o `shaderc` que o Termux já tem); HLSL com o dxc, o glslang ou o glslc; Slang só com o slangc. O `$VKC_GLSLANG`, o `$VKC_DXC` e o `$VKC_SLANGC` apontam outro. Com um `spirv-val` no PATH, cada `.spv` também é conferido. O dxc roda duas vezes: com o `-MF` ele escreve a lista e não o `.spv`.
+- **Ficam de fora:** um `.glsl` ou `.hlsl` sem estágio no nome (é um include) e um `.slang` que só tem `module x;` (é importado pelos outros); as pastas `build*`, `deps`, `external`, `third_party`, `node_modules`, `vcpkg_installed`, `libs`, `logs`, `spv` e as escondidas; e os `.frag` e `.vert` sem `.glsl`, que no OwlView são do `qsb` do Qt. Pedidos pelo nome, esses últimos compilam.
+- **Um que falha não para os outros:** ele perde o `.spv` antigo, para ninguém carregar o velho, e o comando termina com 1.
+- Roda do lado em que o maestro está, sem o `native`: o SPIR-V não depende da máquina. No Termux, com o PATH dele.
+- O `B` não chama os shaders, e eles não estão no menu nem no `maestro mcp`: o usuário não pediu.
+
 ### Projetos TypeScript e a aba Projects (2026-12-22)
 
 O usuário: "Faz o maestro compilar o ts do ibh e cria um menu de projetos ativos"; nas perguntas, "Aba Projects" e "build, check e deploy".

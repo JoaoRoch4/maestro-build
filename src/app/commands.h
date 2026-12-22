@@ -120,6 +120,18 @@ struct Libs {
   bool operator==(const Libs&) const = default;
 };
 
+/**
+ * The project's GLSL, HLSL and Slang to SPIR-V (ShaderBuild; the user,
+ * 2026-12-22: "Faz o maestro compilar glsl hlsl e slang"): `shaders [-c]
+ * [path…]`, the paths being folders and files of any project.
+ */
+struct Shaders {
+  std::vector<std::string> paths;
+  /** -c: even what is current. */
+  bool again = false;
+  bool operator==(const Shaders&) const = default;
+};
+
 /** What `doxy` does with the project's Doxygen HTML. */
 enum class DoxyAction {
   kOpen,  /**< open (the default): the host up, then the Firefox on it. */
@@ -140,7 +152,7 @@ struct Doxy {
 };
 
 using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple,
-                             RunTests, StepRun, Doxy, Zips, Libs>;
+                             RunTests, StepRun, Doxy, Zips, Libs, Shaders>;
 
 /**
  * The commands of one line, in order; each runs when the one before it

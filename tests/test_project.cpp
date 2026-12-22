@@ -363,6 +363,19 @@ TEST_CASE("libs: the libraries' names up to the next command", "[commands]") {
   CHECK(line_error({"libs", "-x"}).starts_with("-x is not libs'"));
 }
 
+TEST_CASE("shaders: its paths and -c up to the next command", "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::Shaders;
+  CHECK(line({"shaders"}) == Commands{Shaders{}});
+  CHECK(line({"shaders", "-c", "src/fx", "blur.comp.glsl", "B", "-x"}) ==
+        Commands{Shaders{.paths = {"src/fx", "blur.comp.glsl"}, .again = true},
+                 maestro::Build{.args = {"-x"}}});
+  // The folder most projects have: a path here, not the command again.
+  CHECK(line({"shaders", "shaders"}) ==
+        Commands{Shaders{.paths = {"shaders"}}});
+  CHECK(line_error({"shaders", "-x"}).starts_with("-x is not shaders'"));
+}
+
 TEST_CASE("zips: the APK's two zips alone, with the build's letters",
           "[commands]") {
   using Commands = std::vector<Command>;

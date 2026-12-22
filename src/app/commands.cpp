@@ -30,6 +30,7 @@ constexpr std::string_view kSelf = "self";
 constexpr std::string_view kDoxy = "doxy";
 constexpr std::string_view kZips = "zips";
 constexpr std::string_view kLibsWord = "libs";
+constexpr std::string_view kShadersWord = "shaders";
 constexpr std::string_view kDoxyUsage = "doxy [open | close]";
 
 // doxy's words: its action, and whether a folder follows it (host's).
@@ -241,6 +242,7 @@ class LineParser {
         {kDoxy, &LineParser::doxy},
         {kZips, &LineParser::zips},
         {kLibsWord, &LineParser::libs},
+        {kShadersWord, &LineParser::shaders},
     });
     return kCommandWords;
   }
@@ -459,6 +461,26 @@ class LineParser {
         return std::format("{} is not libs': maestro libs [name...]", next());
       }
       command.names.push_back(args_[index_++]);
+    }
+    commands_.emplace_back(std::move(command));
+    return std::nullopt;
+  }
+
+  // shaders [-c] [path...]: folders and files, by their paths.
+  std::optional<std::string> shaders() {
+    Shaders command;
+    // The word again is a folder of that name: nobody asks for it twice.
+    while (more() && (next() == kShadersWord || !is_command(next()))) {
+      const std::string& arg = args_[index_++];
+      if (arg == "-c" || arg == "--clean") {
+        command.again = true;
+        continue;
+      }
+      if (arg.starts_with('-')) {
+        return std::format("{} is not shaders': maestro shaders [-c] [path...]",
+                           arg);
+      }
+      command.paths.push_back(arg);
     }
     commands_.emplace_back(std::move(command));
     return std::nullopt;

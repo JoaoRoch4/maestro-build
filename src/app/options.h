@@ -94,6 +94,14 @@ std::vector<std::string> compose_args(const Options& options,
                                       Spelling spelling = Spelling::kWords);
 
 /**
+ * What a build leaves for the next one (the menu's start, `again`): its
+ * options without --clean, which is asked for one build. Remembered, it made
+ * every later build start from nothing (the user, 2026-12-23: "toda vez que
+ * eu vou compilar, ele compila do zero").
+ */
+[[nodiscard]] Options for_next_build(Options options);
+
+/**
  * cli.py's CommandLine.check(): the first rule the options break, in its
  * words; nullopt when they go together. Like it, --preview turns --termux on.
  */

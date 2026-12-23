@@ -316,6 +316,13 @@ TEST_CASE("the composed arguments give the same options back", "[options]") {
   CHECK(parsed(args) == options);
 }
 
+TEST_CASE("a clean build isn't what the next one repeats", "[options]") {
+  // Only --clean goes: the rest is the user's way of building.
+  CHECK(maestro::for_next_build(parsed({"-xc", "-j", "2"})) ==
+        parsed({"-x", "-j", "2"}));
+  CHECK(maestro::for_next_build(parsed({"-xf"})) == parsed({"-xf"}));
+}
+
 TEST_CASE("the worker gets the options, without maestro's own", "[options]") {
   // -T is the front's (the tests after the build): the worker never runs
   // it.

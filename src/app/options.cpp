@@ -417,6 +417,11 @@ std::vector<std::string> compose_args(const Options& options,
   return args;
 }
 
+Options for_next_build(Options options) {
+  options.set("clean", false);
+  return options;
+}
+
 namespace {
 
 // --ast, --ir or --asm: the compiler's outputs, not an APK.

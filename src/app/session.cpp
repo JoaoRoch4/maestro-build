@@ -194,7 +194,7 @@ Session::from_menu() {
         "no terminal for the menu: give maestro a command (maestro usage)");
   }
   auto start = parse_args(settings->args);
-  MenuModel model(start ? *start : Options{}, host_.on_pc());
+  MenuModel model(for_next_build(start ? *start : Options{}), host_.on_pc());
   model.set_libraries(&libraries_);
   // The menu on the Ui's input thread; meanwhile, what needs no answer.
   std::future<std::optional<MenuAction>> answer = ui_.menu(model);
@@ -546,15 +546,16 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
   auto parsed = parse_args(args);
   if (!parsed) return fail(parsed.error());
   Options& options = *parsed;
+  if (repeated) options = for_next_build(options);
   auto project = enter_project();
   if (!project) return fail(project.error());
   // A TypeScript project (the userscript's): its npm scripts, not an APK.
   if (project_kind(*project) == ProjectKind::kNpm) {
-    record(*project, compose_args(options));
+    record(*project, compose_args(for_next_build(options)));
     return build_npm(options, *project);
   }
   if (project_kind(*project) == ProjectKind::kLibrary) {
-    record(*project, compose_args(options));
+    record(*project, compose_args(for_next_build(options)));
     return build_library(options, *project);
   }
   if (auto error = check(options, host_.on_pc())) return fail(*error);
@@ -563,7 +564,7 @@ int Session::build(const std::vector<std::string>& args, bool repeated) {
     std::println("maestro: again: maestro {}",
                  words.empty() ? "build" : shell_join(words));
   }
-  record(*project, words);
+  record(*project, compose_args(for_next_build(options)));
   move_build_dirs(*project);
   // Just before the steps, on the file clock: what they sign is newer.
   const fs::file_time_type started = fs::file_time_type::clock::now();
@@ -990,7 +991,7 @@ int Session::self_in_window(const SelfChoice& choice, bool other_binary,
       if (auto parsed = parse_args(settings->args)) start = *parsed;
     }
   }
-  MenuModel model(start, host_.on_pc());
+  MenuModel model(for_next_build(start), host_.on_pc());
   model.set_libraries(&libraries_);
   std::string title = "self";
   for (const std::string& word : words) title += " " + word;
@@ -1136,7 +1137,7 @@ int Session::in_window(Front& front, const Options& options,
 int Session::follow_in_window(Front& front, WindowRun& run,
                               const Options& options, std::string preset,
                               const Front::Started& started) {
-  MenuModel model(options, host_.on_pc());
+  MenuModel model(for_next_build(options), host_.on_pc());
   model.set_libraries(&libraries_);
   // The menu's Docs: the project's Doxygen host (build() entered the
   // project: it is the current folder).

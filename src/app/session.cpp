@@ -299,7 +299,7 @@ int Session::run_one(const StepRun& command) {
       "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
       "--log-only] | boost [--browsers-on] | unboost | unfreeze | battery "
       "[--force] | free-memory [--browsers-on] | x11 <preset> [--preview] | "
-      "lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
+      "sounds | lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
       "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
       "<preset>:<variant>...";
   if (command.name == "worker") return worker(command.args);
@@ -341,6 +341,12 @@ int Session::run_one(const StepRun& command) {
     const bool ok = LintStep::pyright(runner_, *project, std::cout);
     std::cout.flush();
     return ok ? 0 : 1;
+  }
+  if (command.name == "sounds") {
+    // Every build asks; a project without any hears nothing of it.
+    if (SoundBuild::sources(*project).empty()) return 0;
+    return SoundBuild(runner_, phone_access(host_.on_pc()), std::cout)
+        .run({*project}, false);
   }
   if (command.name == "battery" || command.name == "free-memory") {
     const std::string_view flag =

@@ -636,7 +636,8 @@ std::string usage_text() {
                                 compile the .mp3, .wav, .flac, .m4a and .ogg
                                 of the project's sounds folders (or these) to
                                 .opus beside each, the silence at the ends
-                                cut: what changed, or all (-c)
+                                cut: what changed, or all (-c); a build does
+                                it first
   maestro self [WORDS]          rebuild maestro from its sources (logged in its
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu

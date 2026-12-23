@@ -127,8 +127,9 @@ O usuário: "Faz o marstro compilar os sons". O OwlView guarda os sons da interf
 - **O que ele faz**, com o `ffmpeg` (um programa; o maestro não ganha biblioteca): corta o silêncio das duas pontas, amostra por amostra, para o som sair junto com o toque; deixa um ou dois canais a 48 kHz, em 96 kbit/s; tira as tags. A intensidade fica como está: é o app que nivela.
 - **Só o que mudou,** pela data; o `-c` refaz tudo. O mesmo som dá sempre os mesmos bytes, então refazer não aparece no git.
 - **Um que falha mantém o `.opus` antigo** (ele é do repositório do app, e o áudio original pode não estar lá), os outros seguem e o comando termina com 1. Dois sons com o mesmo nome (`click.mp3` e `click.wav`) são um erro.
-- Um som novo no OwlView ainda pede o `sounds.qrc`, o endereço e a linha do `kSounds`: `docs/voltar.md` de lá.
-- O `B` não o chama, e ele não está no menu nem no `maestro mcp`, como o `shaders`.
+- Um som novo entra no app sozinho, mas só toca quando o código o chama (o endereço e a linha do `kSounds`): `docs/voltar.md` do OwlView.
+- **O `B` o roda antes de compilar** (o usuário, no mesmo dia: "faz o maestro B chamar o maestro sounds e empacotar no app"): o passo `maestro step sounds`, uma vez por execução, para todos os alvos. O CMake do OwlView põe na `libsounds.a` todo `.opus` da pasta. Um som que falha para o build antes de compilar; sem áudio nenhum na pasta, o passo não diz nada. O `-k` (só as verificações) e o `-g` (o APK da nuvem, feito do commit) não o rodam.
+- Ele não está no menu nem no `maestro mcp`, como o `shaders`.
 
 ### Projetos TypeScript e a aba Projects (2026-12-22)
 

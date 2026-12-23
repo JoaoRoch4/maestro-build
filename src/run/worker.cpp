@@ -173,6 +173,10 @@ std::expected<void, WorkerStop> Worker::steps() {
 
 std::expected<void, WorkerStop> Worker::boosted() {
   if (options_.has("check-only")) return lint(targets_.front());
+  // Once for every target, before the first: the build packs the .opus files
+  // (the user, 2026-12-23: "faz o maestro B chamar o maestro sounds e
+  // empacotar no app").
+  if (auto done = step({"sounds"}); !done) return done;
   for (const Target& each : targets_) {
     if (auto done = build(each); !done) return done;
   }

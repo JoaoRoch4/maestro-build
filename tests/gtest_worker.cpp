@@ -78,8 +78,8 @@ TEST(WorkerTest, ABuildBoostsBuildsUnboostsThenInstalls) {
   Recorder runner;
   std::ostringstream out;
   EXPECT_THAT(steps_of({"-x"}, runner, out),
-              ElementsAre("battery", "boost", "target android-max", "unboost",
-                          "sign android-max",
+              ElementsAre("battery", "boost", "sounds", "target android-max",
+                          "unboost", "sign android-max",
                           "install android-max --no-prompt --open"));
   // Each step's lines go to the log.
   EXPECT_THAT(out.str(), HasSubstr("did target android-max\n"));
@@ -90,7 +90,7 @@ TEST(WorkerTest, TheOptionsReachTheirSteps) {
   std::ostringstream out;
   EXPECT_THAT(steps_of({"-cvfMwnj2", "-P", "5555"}, runner, out),
               ElementsAre("battery --force", "free-memory --browsers-on",
-                          "boost --browsers-on",
+                          "boost --browsers-on", "sounds",
                           "target android --clean --jobs 2 --verbose",
                           "unboost", "sign android"));
 }
@@ -99,7 +99,7 @@ TEST(WorkerTest, ThePortGoesToTheInstall) {
   Recorder runner;
   std::ostringstream out;
   EXPECT_THAT(steps_of({"-br", "-P", "5555"}, runner, out),
-              ElementsAre("battery", "target android", "sign android",
+              ElementsAre("battery", "sounds", "target android", "sign android",
                           "install android --port 5555 --no-prompt"));
 }
 
@@ -108,14 +108,15 @@ TEST(WorkerTest, AllBuildsEveryOneThenChecksThenInstallsInsideTheBoost) {
   std::ostringstream out;
   EXPECT_THAT(
       steps_of({"-AC"}, runner, out),
-      ElementsAre(
-          "battery", "boost", "target android-max", "target android-debug",
-          "target android-relwithdebinfo", "gradle-stop android-max",
-          "lint android-max --check --qml", "lint android-debug --check --qml",
-          "lint android-relwithdebinfo --check --qml", "sign android-max",
-          "install android-max --no-prompt", "sign android-debug",
-          "install android-debug --no-prompt", "sign android-relwithdebinfo",
-          "install android-relwithdebinfo --no-prompt", "unboost"));
+      ElementsAre("battery", "boost", "sounds", "target android-max",
+                  "target android-debug", "target android-relwithdebinfo",
+                  "gradle-stop android-max", "lint android-max --check --qml",
+                  "lint android-debug --check --qml",
+                  "lint android-relwithdebinfo --check --qml",
+                  "sign android-max", "install android-max --no-prompt",
+                  "sign android-debug", "install android-debug --no-prompt",
+                  "sign android-relwithdebinfo",
+                  "install android-relwithdebinfo --no-prompt", "unboost"));
 }
 
 // -xXD: one build per letter, all inside the boost, then each signed and
@@ -127,17 +128,18 @@ TEST(WorkerTest, AQueueBuildsEachAndOpensNone) {
   std::ostringstream out;
   EXPECT_THAT(
       steps_of({"-xXD"}, runner, out),
-      ElementsAre(
-          "battery", "boost", "target android-max", "target android-debug",
-          "target android-relwithdebinfo", "unboost", "sign android-max",
-          "install android-max --no-prompt", "sign android-debug",
-          "install android-debug --no-prompt", "sign android-relwithdebinfo",
-          "install android-relwithdebinfo --no-prompt"));
+      ElementsAre("battery", "boost", "sounds", "target android-max",
+                  "target android-debug", "target android-relwithdebinfo",
+                  "unboost", "sign android-max",
+                  "install android-max --no-prompt", "sign android-debug",
+                  "install android-debug --no-prompt",
+                  "sign android-relwithdebinfo",
+                  "install android-relwithdebinfo --no-prompt"));
   // Termux:X11's queue: built, none opened on X11.
   Recorder termux;
-  EXPECT_THAT(
-      steps_of({"-txDb"}, termux, out),
-      ElementsAre("battery", "target termux-max", "target termux-debug"));
+  EXPECT_THAT(steps_of({"-txDb"}, termux, out),
+              ElementsAre("battery", "sounds", "target termux-max",
+                          "target termux-debug"));
 }
 
 TEST(WorkerTest, CheckOnlyChecksBoostedAndNothingElse) {
@@ -154,7 +156,7 @@ TEST(WorkerTest, TermuxOpensOnX11) {
   Recorder runner;
   std::ostringstream out;
   EXPECT_THAT(steps_of({"-p", "-b"}, runner, out),
-              ElementsAre("battery", "target termux-preview",
+              ElementsAre("battery", "sounds", "target termux-preview",
                           "x11 termux-preview --preview"));
 }
 
@@ -170,8 +172,8 @@ TEST(WorkerTest, AFailedBuildStillUndoesTheBoost) {
   EXPECT_FALSE(done.error().interrupted);
   EXPECT_EQ(done.error().message,
             "maestro step target android-max failed (see above)");
-  EXPECT_THAT(runner.calls,
-              ElementsAre("battery", "boost", "target android-max", "unboost"));
+  EXPECT_THAT(runner.calls, ElementsAre("battery", "boost", "sounds",
+                                        "target android-max", "unboost"));
 }
 
 TEST(WorkerTest, AStopEndsTheStepsAndStillUndoesTheBoost) {
@@ -187,8 +189,8 @@ TEST(WorkerTest, AStopEndsTheStepsAndStillUndoesTheBoost) {
   const auto done = worker.steps();
   ASSERT_FALSE(done.has_value());
   EXPECT_TRUE(done.error().interrupted);
-  EXPECT_THAT(runner.calls,
-              ElementsAre("battery", "boost", "target android-max", "unboost"));
+  EXPECT_THAT(runner.calls, ElementsAre("battery", "boost", "sounds",
+                                        "target android-max", "unboost"));
   // The daemons stop even after a stop.
   worker.stop_daemons();
   EXPECT_EQ(runner.calls.back(), "gradle-stop android-max");
@@ -202,7 +204,17 @@ TEST(WorkerTest, OnThePcNoBatteryNorBoost) {
                 "/bin/maestro", true, out);
   ASSERT_TRUE(worker.steps().has_value());
   EXPECT_THAT(runner.calls,
-              ElementsAre("target pc-android", "sign pc-android"));
+              ElementsAre("sounds", "target pc-android", "sign pc-android"));
+}
+
+// The sounds first: one that fails stops the run before anything is built
+// (the user, 2026-12-23: "faz o maestro B chamar o maestro sounds").
+TEST(WorkerTest, ASoundThatFailsStopsTheBuild) {
+  Recorder runner;
+  runner.failing.insert("sounds");
+  std::ostringstream out;
+  EXPECT_THAT(steps_of({"-x"}, runner, out),
+              ElementsAre("battery", "boost", "sounds", "unboost"));
 }
 
 TEST(WorkerTest, TheCloudsBuildMustBeThere) {

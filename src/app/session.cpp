@@ -40,6 +40,7 @@
 #include "settings.h"
 #include "shaderbuild.h"
 #include "signstep.h"
+#include "soundbuild.h"
 #include "target.h"
 #include "testrun.h"
 #include "vcpkgstep.h"
@@ -633,19 +634,32 @@ int Session::run_one(const Libs& command) {
   return LibraryBuild(runner_, phone_access(host_.on_pc()), out).run(*chosen);
 }
 
-int Session::run_one(const Shaders& command) {
+std::expected<std::vector<fs::path>, std::string> Session::source_paths(
+    const std::vector<std::string>& typed) {
   std::vector<fs::path> paths;
-  for (const std::string& path : command.paths) {
-    // As typed: from the folder maestro was called in.
+  for (const std::string& path : typed) {
     paths.push_back((start_ / path).lexically_normal());
   }
   if (paths.empty()) {
     auto project = enter_project();
-    if (!project) return fail(project.error());
+    if (!project) return std::unexpected(project.error());
     paths.push_back(*project);
   }
+  return paths;
+}
+
+int Session::run_one(const Shaders& command) {
+  const auto paths = source_paths(command.paths);
+  if (!paths) return fail(paths.error());
   return ShaderBuild(runner_, phone_access(host_.on_pc()), std::cout)
-      .run(paths, command.again);
+      .run(*paths, command.again);
+}
+
+int Session::run_one(const Sounds& command) {
+  const auto paths = source_paths(command.paths);
+  if (!paths) return fail(paths.error());
+  return SoundBuild(runner_, phone_access(host_.on_pc()), std::cout)
+      .run(*paths, command.again);
 }
 
 int Session::run_one(const Doxy& command) {

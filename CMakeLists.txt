@@ -108,6 +108,8 @@ add_library(maestro_core STATIC
   src/app/npmbuild.cpp
   src/app/librarybuild.cpp
   src/app/shaderbuild.cpp
+  src/app/soundbuild.cpp
+  src/app/sourcetree.cpp
   src/checks/astdump.cpp
   src/checks/cppchecks.cpp
   src/checks/lintstep.cpp
@@ -286,6 +288,7 @@ if(MAESTRO_TESTS)
     tests/gtest_npmbuild.cpp
     tests/gtest_librarybuild.cpp
     tests/gtest_shaderbuild.cpp
+    tests/gtest_soundbuild.cpp
     tests/gtest_signstep.cpp
     tests/gtest_codeindexstep.cpp
     tests/gtest_testrun.cpp

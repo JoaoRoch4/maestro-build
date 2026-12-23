@@ -376,6 +376,17 @@ TEST_CASE("shaders: its paths and -c up to the next command", "[commands]") {
   CHECK(line_error({"shaders", "-x"}).starts_with("-x is not shaders'"));
 }
 
+TEST_CASE("sounds: its paths and -c, as shaders", "[commands]") {
+  using Commands = std::vector<Command>;
+  using maestro::Sounds;
+  CHECK(line({"sounds"}) == Commands{Sounds{}});
+  CHECK(line({"sounds", "-c", "sounds", "click.mp3", "B", "-x"}) ==
+        Commands{Sounds{.paths = {"sounds", "click.mp3"}, .again = true},
+                 maestro::Build{.args = {"-x"}}});
+  CHECK(line({"shaders", "sounds"}) == Commands{maestro::Shaders{}, Sounds{}});
+  CHECK(line_error({"sounds", "-x"}).starts_with("-x is not sounds'"));
+}
+
 TEST_CASE("zips: the APK's two zips alone, with the build's letters",
           "[commands]") {
   using Commands = std::vector<Command>;

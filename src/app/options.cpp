@@ -632,6 +632,11 @@ std::string usage_text() {
                                 compile the project's .glsl, .hlsl and .slang
                                 (or these folders' and files) to SPIR-V, in
                                 spv/ beside each: what changed, or all (-c)
+  maestro sounds [-c] [PATH...]
+                                compile the .mp3, .wav, .flac, .m4a and .ogg
+                                of the project's sounds folders (or these) to
+                                .opus beside each, the silence at the ends
+                                cut: what changed, or all (-c)
   maestro self [WORDS]          rebuild maestro from its sources (logged in its
                                 logs/self-<date>.log), install it and open the
                                 new one, with WORDS (self B -x); the menu

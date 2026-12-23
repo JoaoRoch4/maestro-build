@@ -46,8 +46,7 @@ class ShaderBuild : public MaestroBase {
   ShaderBuild(Runner& runner, PhoneAccess access, std::ostream& out);
 
   /**
-   * The shaders under folder, sorted: no build folder, dependency, hidden
-   * folder or link is entered.
+   * The shaders under folder that are the project's own (own_files()).
    */
   [[nodiscard]] static std::vector<std::filesystem::path> sources(
       const std::filesystem::path& folder);

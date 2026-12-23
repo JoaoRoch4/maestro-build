@@ -237,6 +237,8 @@ The build's steps, each a *Step run as `maestro step <name>`: vcpkg, CMake, Grad
 - `src/steps/apkoutput.h`
 - `src/steps/cloudstep.cpp`
 - `src/steps/cloudstep.h`
+- `src/steps/buildreasons.cpp`
+- `src/steps/buildreasons.h`
 - `src/steps/cmakestep.cpp`
 - `src/steps/cmakestep.h`
 - `src/steps/codeindexstep.cpp`
@@ -329,6 +331,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_boost.cpp`
 - `tests/gtest_checks.cpp`
 - `tests/gtest_cloudstep.cpp`
+- `tests/gtest_buildreasons.cpp`
 - `tests/gtest_cmakestep.cpp`
 - `tests/gtest_codeindexstep.cpp`
 - `tests/gtest_devicesteps.cpp`

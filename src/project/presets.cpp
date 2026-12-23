@@ -164,6 +164,13 @@ std::expected<Presets::Preset, std::string> Presets::merged(
   return result;
 }
 
+std::vector<std::string> Presets::names() const {
+  std::vector<std::string> names;
+  names.reserve(presets_.size());
+  for (const auto& [name, preset] : presets_) names.push_back(name);
+  return names;
+}
+
 std::expected<Presets::Resolved, std::string> Presets::resolve(
     const std::string& preset, const Env& env) const {
   auto found = merged(preset, 0);

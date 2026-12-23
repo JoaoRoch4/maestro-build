@@ -79,10 +79,6 @@ struct Target {
   /** For Termux:X11 (a termux preset; built here only since 2026-12-06). */
   bool is_termux() const { return preset.starts_with("termux"); }
   std::string cache() const { return build_dir + "/CMakeCache.txt"; }
-  std::string vcpkg_installed() const { return build_dir + "/vcpkg_installed"; }
-  std::string vcpkg_stamp() const {
-    return vcpkg_installed() + "/.buildApk-installed";
-  }
   /** What Gradle made: assembleRelease's unsigned APK, or assembleDebug's. */
   std::string unsigned_apk() const;
   /** unsigned_apk() after zipalign, before apksigner. */

@@ -4,6 +4,8 @@
 
 #include <PCH.h>
 
+#include "buildcleanup.h"
+
 namespace maestro {
 
 namespace fs = std::filesystem;
@@ -68,8 +70,13 @@ std::expected<VcpkgStep::Plan, std::string> VcpkgStep::plan(
       .overlay_triplets = {},
       .overlay_ports = {},
       .environment = resolved->environment,
-      .installed = root_ / *resolved->binary_dir / "vcpkg_installed",
+      .installed = root_ / *resolved->binary_dir / kInstalled,
+      .own = root_ / *resolved->binary_dir / kInstalled,
   };
+  if (const auto found = cache.find("VCPKG_INSTALLED_DIR");
+      found != cache.end() && !found->second.empty()) {
+    plan.installed = root_ / found->second;
+  }
   // A CMake list: the project's triplets/ and Termux's ~/vcpkg-triplets.
   if (const auto found = cache.find("VCPKG_OVERLAY_TRIPLETS");
       found != cache.end()) {
@@ -142,6 +149,56 @@ bool VcpkgStep::current(const Plan& plan) const {
   });
 }
 
+std::vector<fs::path> VcpkgStep::copies(const Plan& plan,
+                                        const Presets::Env& env) const {
+  if (plan.installed == plan.own) return {};
+  std::set<fs::path> found;
+  for (const std::string& name : presets_.names()) {
+    const auto other = presets_.resolve(name, env);
+    if (!other || !other->binary_dir) continue;
+    const auto dir = other->cache.find("VCPKG_INSTALLED_DIR");
+    if (dir == other->cache.end() || root_ / dir->second != plan.installed) {
+      continue;
+    }
+    const fs::path copy = root_ / *other->binary_dir / kInstalled;
+    std::error_code error;
+    if (copy != plan.installed && fs::is_directory(copy, error)) {
+      found.insert(copy);
+    }
+  }
+  return {found.begin(), found.end()};
+}
+
+void VcpkgStep::adopt(const Plan& plan, std::ostream& out) {
+  std::error_code error;
+  if (plan.installed == plan.own || fs::exists(plan.installed, error) ||
+      !fs::is_directory(plan.own, error)) {
+    return;
+  }
+  fs::create_directories(plan.installed.parent_path(), error);
+  fs::rename(plan.own, plan.installed, error);
+  // A failure (another disk) only means an install from the archives.
+  if (!error) {
+    out << std::format("\nvcpkg: {} is {} now, one for every build\n",
+                       plan.own.string(), plan.installed.string());
+  }
+}
+
+void VcpkgStep::drop_copies(const Plan& plan, const Presets::Env& env,
+                            std::ostream& out) const {
+  for (const fs::path& copy : copies(plan, env)) {
+    const std::uintmax_t bytes = BuildCleanup::size_of(copy);
+    std::error_code error;
+    fs::remove_all(copy, error);
+    out << (error ? std::format("vcpkg: could not remove {}: {}\n",
+                                copy.string(), error.message())
+                  : std::format("vcpkg: removed {} ({:.0f} MB): the "
+                                "libraries are in {}\n",
+                                copy.string(), static_cast<double>(bytes) / 1e6,
+                                plan.installed.string()));
+  }
+}
+
 std::vector<std::string> VcpkgStep::command(const Plan& plan, int jobs) const {
   std::vector<std::string> argv;
   if (through_native_) argv.emplace_back("native");
@@ -183,7 +240,9 @@ int VcpkgStep::run(const std::string& preset, const Presets::Env& env, int jobs,
     out << std::format("\nmaestro: {}\n", planned.error()) << std::flush;
     return 1;
   }
+  adopt(*planned, out);
   if (current(*planned)) {
+    drop_copies(*planned, env, out);
     out << "\n==> vcpkg: installed (the manifests, the presets, ports/ and "
            "triplets/ unchanged since)\n"
         << std::flush;
@@ -207,6 +266,7 @@ int VcpkgStep::run(const std::string& preset, const Presets::Env& env, int jobs,
   fs::create_directories(planned->installed, error);
   std::ofstream(stamp, std::ios::app).close();
   fs::last_write_time(stamp, fs::file_time_type::clock::now(), error);
+  drop_copies(*planned, env, out);
   return 0;
 }
 

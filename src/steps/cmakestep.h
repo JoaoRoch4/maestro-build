@@ -87,6 +87,18 @@ class CMakeStep : public MaestroBase {
 
  private:
   std::vector<std::string> native(std::vector<std::string> argv) const;
+  /**
+   * Whether the build dir was configured with the vcpkg_installed/ of its own
+   * that the preset no longer uses (VCPKG_INSTALLED_DIR). By the end of the
+   * cached path, never by comparing the two: a path written another way must
+   * not configure again on every build.
+   */
+  [[nodiscard]] bool libraries_moved() const;
+  /**
+   * After libraries_moved(): the CMake cache gone, whose *_DIR entries name
+   * the old folder, so the next configure finds the libraries again.
+   */
+  void unconfigure(std::ostream& out) const;
   /** Why the build dir starts over for its toolchain, if it does. */
   [[nodiscard]] std::optional<std::string> toolchain_changed() const;
   /**

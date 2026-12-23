@@ -136,6 +136,7 @@ add_library(maestro_core STATIC
   src/run/worker.cpp
   src/steps/apkoutput.cpp
   src/steps/cloudstep.cpp
+  src/steps/buildreasons.cpp
   src/steps/cmakestep.cpp
   src/steps/codeindexstep.cpp
   src/steps/gradlestep.cpp
@@ -276,6 +277,7 @@ if(MAESTRO_TESTS)
     tests/gtest_boost.cpp
     tests/gtest_checks.cpp
     tests/gtest_cloudstep.cpp
+    tests/gtest_buildreasons.cpp
     tests/gtest_cmakestep.cpp
     tests/gtest_devicesteps.cpp
     tests/gtest_freememory.cpp

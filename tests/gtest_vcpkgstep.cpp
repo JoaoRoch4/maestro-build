@@ -176,6 +176,54 @@ TEST_F(VcpkgStepTest, AFailedInstallLeavesNoStamp) {
   EXPECT_FALSE(fs::exists(plan.installed / VcpkgStep::kStamp));
 }
 
+// One folder for every preset of a triplet (the user, 2026-12-23: "ter um
+// vcpkg dentro de cada build … ocupa um espaço absurdo").
+TEST_F(VcpkgStepTest, OneFolderForEveryBuild) {
+  const auto preset = [&](std::string_view name, std::string_view installed) {
+    return std::format(
+        R"({{"name": "{0}", "binaryDir": "${{sourceDir}}/build/build-{0}",
+             "cacheVariables": {{
+               "CMAKE_TOOLCHAIN_FILE": "{1}/scripts/buildsystems/vcpkg.cmake",
+               "VCPKG_TARGET_TRIPLET": "arm64-android",
+               {2} "VCPKG_HOST_TRIPLET": "arm64-termux",
+               "VCPKG_OVERLAY_TRIPLETS": "${{sourceDir}}/triplets"}}}})",
+        name, vcpkg_.string(), installed);
+  };
+  constexpr std::string_view kShared =
+      R"("VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed/a",)";
+  write(project_ / "CMakePresets.json",
+        std::format(R"({{"version": 8, "configurePresets": [{}, {}, {}]}})",
+                    preset("one", kShared), preset("two", kShared),
+                    preset("ci", "")));
+  touch(project_ / "build/build-one/vcpkg_installed/lib/from-one");
+  touch(project_ / "build/build-two/vcpkg_installed/lib/from-two");
+  touch(project_ / "build/build-ci/vcpkg_installed/lib/from-ci");
+  const fs::path shared = project_ / "build/vcpkg_installed/a";
+  const Presets read = presets();
+  VcpkgStep step(runner_, project_, read, false, false);
+  const auto plan = step.plan("one", no_env).value();
+  EXPECT_EQ(plan.installed, shared);
+  EXPECT_TRUE(std::ranges::contains(step.command(plan, 2),
+                                    "--x-install-root=" + shared.string()));
+  // A failed install loses nothing: the other build's copy stays.
+  EXPECT_CALL(runner_, run(_)).WillOnce(Return(1)).WillOnce(Return(0));
+  std::ostringstream failed;
+  EXPECT_EQ(step.run("one", no_env, 2, failed), 1);
+  EXPECT_TRUE(fs::exists(shared / "lib/from-one"));  // Moved, not copied.
+  EXPECT_FALSE(fs::exists(project_ / "build/build-one/vcpkg_installed"));
+  EXPECT_TRUE(fs::exists(project_ / "build/build-two/vcpkg_installed"));
+  // A good one: only the copies of its presets go.
+  std::ostringstream out;
+  EXPECT_EQ(step.run("one", no_env, 2, out), 0);
+  EXPECT_FALSE(fs::exists(project_ / "build/build-two/vcpkg_installed"));
+  EXPECT_TRUE(fs::exists(project_ / "build/build-ci/vcpkg_installed"));
+  EXPECT_TRUE(out.str().contains("build-two/vcpkg_installed"));
+  // The other preset has nothing left to install.
+  std::ostringstream two;
+  EXPECT_EQ(step.run("two", no_env, 2, two), 0);
+  EXPECT_TRUE(two.str().contains("vcpkg: installed"));
+}
+
 TEST_F(VcpkgStepTest, NoManifestNothingToInstall) {
   fs::remove(project_ / "vcpkg.json");
   const Presets read = presets();

@@ -18,10 +18,15 @@ namespace maestro {
 /**
  * One preset's `vcpkg install`: the vcpkg of its toolchain, its triplets
  * (the project's overlays, Termux's ~/vcpkg-triplets, vcpkg's own), the
- * project's overlay ports, into <build dir>/vcpkg_installed. Skipped while
- * the stamp there is newer than every input (kInputs, and every file and
- * folder of kFolders: a list of named files missed a new port or patch
- * until 2026-11-14).
+ * project's overlay ports, into the preset's VCPKG_INSTALLED_DIR, or
+ * <build dir>/vcpkg_installed without one. Skipped while the stamp there is
+ * newer than every input (kInputs, and every file and folder of kFolders: a
+ * list of named files missed a new port or patch until 2026-11-14).
+ *
+ * A VCPKG_INSTALLED_DIR is one folder for every preset of a triplet (the
+ * user, 2026-12-23: "ter um vcpkg dentro de cada build … ocupa um espaço
+ * absurdo"): the copy a build dir still has moves there when there is none
+ * yet, and the others go once that folder is good.
  */
 class VcpkgStep : public MaestroBase {
  public:
@@ -31,7 +36,9 @@ class VcpkgStep : public MaestroBase {
   /** The folders whose every file and folder it depends on too. */
   static constexpr std::array<std::string_view, 2> kFolders = {"ports",
                                                                "triplets"};
-  /** In <build dir>/vcpkg_installed: when the last install ended well. */
+  /** The folder's name, and where it is without a VCPKG_INSTALLED_DIR. */
+  static constexpr std::string_view kInstalled = "vcpkg_installed";
+  /** In the installed folder: when the last install ended well. */
   static constexpr std::string_view kStamp = ".buildApk-installed";
   /** Termux's PATH for the commands it runs (common.py's TERMUX_PATH). */
   static constexpr std::string_view kTermuxPath =
@@ -46,7 +53,8 @@ class VcpkgStep : public MaestroBase {
     std::vector<std::filesystem::path> overlay_triplets;
     std::vector<std::filesystem::path> overlay_ports;
     std::map<std::string, std::string> environment; /**< The preset's. */
-    std::filesystem::path installed; /**< <build dir>/vcpkg_installed. */
+    std::filesystem::path installed; /**< VCPKG_INSTALLED_DIR, or own. */
+    std::filesystem::path own;       /**< <build dir>/vcpkg_installed. */
 
     bool operator==(const Plan&) const = default;
   };
@@ -71,6 +79,13 @@ class VcpkgStep : public MaestroBase {
   /** Whether plan's install is newer than every input. */
   bool current(const Plan& plan) const;
 
+  /**
+   * The build dirs' own copies that plan's shared folder replaces: those of
+   * the presets with the same VCPKG_INSTALLED_DIR, sorted. None without one.
+   */
+  std::vector<std::filesystem::path> copies(const Plan& plan,
+                                            const Presets::Env& env) const;
+
   /** The command that installs plan with jobs at once. */
   std::vector<std::string> command(const Plan& plan, int jobs) const;
 
@@ -83,6 +98,12 @@ class VcpkgStep : public MaestroBase {
           std::ostream& out);
 
  private:
+  /** plan's own copy moved to the shared folder, when that isn't there. */
+  static void adopt(const Plan& plan, std::ostream& out);
+  /** copies() removed, saying on out what that freed. */
+  void drop_copies(const Plan& plan, const Presets::Env& env,
+                   std::ostream& out) const;
+
   Runner& runner_;
   std::filesystem::path root_;
   const Presets& presets_;

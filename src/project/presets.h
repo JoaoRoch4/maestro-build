@@ -29,6 +29,9 @@ class Presets : public MaestroBase {
   [[nodiscard]] static std::expected<Presets, std::string> parse(
       std::string_view json, std::filesystem::path root);
 
+  /** Every configure preset's name, sorted. */
+  [[nodiscard]] std::vector<std::string> names() const;
+
   /** A configure preset with what it inherits, expanded. */
   struct Resolved {
     /** Its cache variables, each a string (a bool is "ON" or "OFF"). */

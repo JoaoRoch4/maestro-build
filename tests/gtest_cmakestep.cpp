@@ -340,11 +340,57 @@ TEST_F(CMakeStepTest, TheWholeTargetInOrder) {
       runner_,
       stream(Argv{"cmake", "--build", "--preset", "termux", "-j", "5"}, _))
       .WillOnce(says({}));
+  // What it will make and why, then how much ccache had.
+  EXPECT_CALL(runner_, capture(Argv{"ccache", "--print-stats"}))
+      .WillOnce(Return(answers("cache_miss\t1\n")))
+      .WillOnce(Return(answers("cache_miss\t3\n")));
+  EXPECT_CALL(runner_, capture(testing::Contains("sh")))
+      .WillOnce(Return(answers("ninja explain: output a.o older than most "
+                               "recent input ../../src/a.h (1 vs 2)\n")));
   std::ostringstream out;
   EXPECT_EQ(
       step(read, kTermux)
           .run(BuildRequest{.clean = false, .jobs = 5, .verbose = false}, out),
       0);
+  EXPECT_TRUE(out.str().contains("1 step(s): ../../src/a.h changed"));
+  EXPECT_TRUE(out.str().contains("0 of 2 compiles were kept"));
+}
+
+// The libraries went from <build dir>/vcpkg_installed to one folder for every
+// build: the cache, which names the old one, goes once. A cache with the new
+// folder stays, however its path is written.
+TEST_F(CMakeStepTest, ConfiguresAgainOnceWhenTheLibrariesMoved) {
+  write("CMakePresets.json", R"({"version": 8, "configurePresets": [
+    {"name": "termux", "binaryDir": "${sourceDir}/build/build-termux",
+     "cacheVariables": {
+       "VCPKG_INSTALLED_DIR": "${sourceDir}/build/vcpkg_installed/t"}}]})");
+  const Presets read = presets();
+  const Argv cmake = {"cmake", "--preset", "termux"};
+  const BuildRequest request{.clean = false, .jobs = 5, .verbose = false};
+  EXPECT_CALL(runner_, capture(_)).WillRepeatedly(Return(answers("", 1)));
+  EXPECT_CALL(
+      runner_,
+      stream(Argv{"cmake", "--build", "--preset", "termux", "-j", "5"}, _))
+      .WillRepeatedly(says({}));
+  write("build/build-termux/build.ninja", "");
+  write("build/build-termux/unitybuild/blocks.tsv", "x");
+  write("build/build-termux/CMakeFiles/a.o", "");
+  write("build/build-termux/CMakeCache.txt",
+        "VCPKG_INSTALLED_DIR:PATH=/a/build/build-termux/vcpkg_installed\n");
+  EXPECT_CALL(runner_, stream(cmake, _)).WillOnce(says({}));
+  std::ostringstream out;
+  EXPECT_EQ(step(read, kTermux).run(request, out), 0);
+  EXPECT_TRUE(out.str().contains("configured again, once"));
+  EXPECT_FALSE(exists("build/build-termux/CMakeFiles/a.o"));
+  EXPECT_TRUE(exists("build/build-termux/unitybuild/blocks.tsv"));
+  // As the new configure leaves it, its path through another link.
+  write("build/build-termux/CMakeCache.txt",
+        "VCPKG_INSTALLED_DIR:PATH=/link/build/vcpkg_installed/t\n");
+  write("build/build-termux/CMakeFiles/a.o", "");
+  std::ostringstream again;
+  EXPECT_EQ(step(read, kTermux).run(request, again), 0);
+  EXPECT_FALSE(again.str().contains("configured again, once"));
+  EXPECT_TRUE(exists("build/build-termux/CMakeFiles/a.o"));
 }
 
 TEST(ApkOutputAndGradle, TheApkStepsLogsAndTheSummary) {

@@ -5,6 +5,8 @@
 #include <PCH.h>
 
 #include "apkoutput.h"
+#include "buildlayout.h"
+#include "buildreasons.h"
 #include "compiler.h"
 #include "gradlestep.h"
 #include "jobs.h"
@@ -85,6 +87,29 @@ std::optional<std::string> CMakeStep::toolchain_changed() const {
       "{}/ was configured with the toolchain {}, and the preset now has {}: "
       "CMake keeps the old one on an existing cache",
       target_.build_dir, *old, toolchain);
+}
+
+bool CMakeStep::libraries_moved() const {
+  const std::optional<std::string> old = cached("VCPKG_INSTALLED_DIR");
+  if (!old || !old->ends_with(std::format("{}/{}", target_.build_dir,
+                                          VcpkgStep::kInstalled))) {
+    return false;
+  }
+  const auto variables =
+      presets_.cache_variables(target_.preset, Presets::process_env);
+  if (!variables) return false;
+  const auto now = variables->find("VCPKG_INSTALLED_DIR");
+  return now != variables->end() && !now->second.empty();
+}
+
+void CMakeStep::unconfigure(std::ostream& out) const {
+  out << std::format(
+      "\n{}/ is configured again, once: its libraries moved out of it\n",
+      target_.build_dir);
+  for (const std::string_view name : BuildLayout::kConfigured) {
+    std::error_code error;
+    fs::remove_all(root_ / target_.build_dir / name, error);
+  }
 }
 
 std::optional<std::string> CMakeStep::compiler_changed() const {
@@ -251,10 +276,16 @@ int CMakeStep::run(const BuildRequest& request, std::ostream& out) {
   if (vcpkg.run(target_.preset, Presets::process_env, free_jobs, out) != 0) {
     return 1;
   }
+  if (libraries_moved()) unconfigure(out);
   if (!configure(out)) return 1;
+  BuildReasons reasons(runner_, root_ / target_.build_dir, through_native_);
+  reasons.before(out);
   GradleStep gradle(runner_, root_, target_.build_dir, gradle_home_);
   if (target_.uses_gradle()) gradle.report(out, request.verbose);
-  if (!build(request.jobs.value_or(free_jobs), request.verbose, out)) return 1;
+  const bool built =
+      build(request.jobs.value_or(free_jobs), request.verbose, out);
+  reasons.after(out);
+  if (!built) return 1;
   if (request.verbose && target_.uses_gradle() &&
       !gradle.maven_tree(out, target_.preset)) {
     failed(out, "gradlew dependencies failed (see above)");

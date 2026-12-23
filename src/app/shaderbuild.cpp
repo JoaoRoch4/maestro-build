@@ -5,6 +5,7 @@
 #include <PCH.h>
 
 #include "options.h"
+#include "sourcetree.h"
 
 namespace maestro {
 
@@ -145,16 +146,6 @@ constexpr auto kInstalls = std::to_array<InstallRow>({
      "$VKC_SLANGC names one outside the PATH)"},
 });
 
-// A folder that holds no source of the project's own.
-bool foreign_folder(const fs::path& folder) {
-  static constexpr auto kForeign = std::to_array<std::string_view>(
-      {"build", "deps", "external", "libs", "logs", "node_modules", "spv",
-       "third_party", "vcpkg_installed"});
-  const std::string name = folder.filename().string();
-  return name.starts_with('.') || name.starts_with("build-") ||
-         std::ranges::contains(kForeign, name);
-}
-
 const StageRow* stage_named(const fs::path& extension) {
   const auto found =
       std::ranges::find(kStages, extension.string(), &StageRow::extension);
@@ -250,13 +241,6 @@ bool current(const fs::path& output, std::string_view stamp) {
   });
 }
 
-// A path as the user would type it: from here, when it is under here.
-std::string shown(const fs::path& path) {
-  std::error_code error;
-  const fs::path near = path.lexically_relative(fs::current_path(error));
-  return near.empty() || *near.begin() == ".." ? path.string() : near.string();
-}
-
 // What a compiler that went well still has to say: its warnings (glslang also
 // prints the file's name).
 std::string warnings_of(std::string_view text) {
@@ -276,24 +260,11 @@ ShaderBuild::ShaderBuild(Runner& runner, PhoneAccess access, std::ostream& out)
     : runner_(runner), access_(access), out_(out) {}
 
 std::vector<fs::path> ShaderBuild::sources(const fs::path& folder) {
-  std::vector<fs::path> found;
-  std::error_code error;
-  fs::recursive_directory_iterator entry(
-      folder, fs::directory_options::skip_permission_denied, error);
-  for (; !error && entry != fs::recursive_directory_iterator();
-       entry.increment(error)) {
-    std::error_code gone;
-    if (entry->is_directory(gone)) {
-      if (foreign_folder(entry->path())) entry.disable_recursion_pending();
-      continue;
-    }
-    if (entry->is_symlink(gone) || !entry->is_regular_file(gone)) continue;
-    if (std::ranges::contains(kLanguages, entry->path().extension().string(),
-                              &LanguageRow::extension)) {
-      found.push_back(entry->path());
-    }
-  }
-  std::ranges::sort(found);
+  std::vector<fs::path> found = own_files(folder);
+  std::erase_if(found, [](const fs::path& file) {
+    return !std::ranges::contains(kLanguages, file.extension().string(),
+                                  &LanguageRow::extension);
+  });
   return found;
 }
 
@@ -396,7 +367,8 @@ ShaderOutcome ShaderBuild::one(const fs::path& source, bool named, bool again) {
     warnings += warnings_of(ran->out);
   }
   std::ofstream(beside(output, ".cmd"), std::ios::binary) << stamp;
-  out_ << std::format("{} -> {}\n{}", shown(source), shown(output), warnings)
+  out_ << std::format("{} -> {}\n{}", shown_path(source), shown_path(output),
+                      warnings)
        << std::flush;
   return ShaderOutcome::kCompiled;
 }
@@ -404,7 +376,8 @@ ShaderOutcome ShaderBuild::one(const fs::path& source, bool named, bool again) {
 ShaderOutcome ShaderBuild::failed(const fs::path& source,
                                   std::string_view why) {
   while (why.ends_with('\n')) why.remove_suffix(1);
-  out_ << std::format("{}: failed: {}\n", shown(source), why) << std::flush;
+  out_ << std::format("{}: failed: {}\n", shown_path(source), why)
+       << std::flush;
   return ShaderOutcome::kFailed;
 }
 

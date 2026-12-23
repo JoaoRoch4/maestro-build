@@ -74,6 +74,13 @@ class Session : public Reporter {
   int run_one(const Libs& command);
   // shaders [-c] [path...]: GLSL, HLSL and Slang to SPIR-V (ShaderBuild).
   int run_one(const Shaders& command);
+  // sounds [-c] [path...]: .mp3, .wav... to Opus (SoundBuild).
+  int run_one(const Sounds& command);
+
+  // The paths of a line as typed, from the folder maestro was called in; none
+  // is the project.
+  std::expected<std::vector<std::filesystem::path>, std::string> source_paths(
+      const std::vector<std::string>& typed);
 
   int build(const std::vector<std::string>& args, bool repeated);
   // The newest run's log as it grows (tail -F), its lines painted on a

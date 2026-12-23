@@ -132,6 +132,17 @@ struct Shaders {
   bool operator==(const Shaders&) const = default;
 };
 
+/**
+ * The project's sounds to Opus (SoundBuild; the user, 2026-12-23: "Faz o
+ * marstro compilar os sons"): `sounds [-c] [path…]`, as shaders.
+ */
+struct Sounds {
+  std::vector<std::string> paths;
+  /** -c: even what is current. */
+  bool again = false;
+  bool operator==(const Sounds&) const = default;
+};
+
 /** What `doxy` does with the project's Doxygen HTML. */
 enum class DoxyAction {
   kOpen,  /**< open (the default): the host up, then the Firefox on it. */
@@ -151,8 +162,9 @@ struct Doxy {
   bool operator==(const Doxy&) const = default;
 };
 
-using Command = std::variant<ChangeProject, RepeatBuild, Build, Simple,
-                             RunTests, StepRun, Doxy, Zips, Libs, Shaders>;
+using Command =
+    std::variant<ChangeProject, RepeatBuild, Build, Simple, RunTests, StepRun,
+                 Doxy, Zips, Libs, Shaders, Sounds>;
 
 /**
  * The commands of one line, in order; each runs when the one before it

@@ -19,6 +19,9 @@ Bom trabalho.
 - Fazer o maestro compilar GLSL, HLSL e Slang (22 dez 2026: "Faz o maestro compilar glsl hlsl e slang").
   - *(IA, 22 dez 2026: é o `maestro shaders`, feito no branch `claude/intelligent-galileo-xh8cn8`; falta a prova nativa (`native maestro self test`) para entrar na `main`: `docs/handoff/2026-12-22-shaders.md`.)*
 
+- Fazer o maestro compilar os sons (23 dez 2026: "Faz o marstro compilar os sons").
+  - *(IA, 23 dez 2026: é o `maestro sounds`, que o `B` roda antes de compilar ("faz o maestro B chamar o maestro sounds e empacotar no app"), feito no branch `claude/nice-turing-eh470k`; falta a prova nativa (`native maestro self test`) para entrar na `main`.)*
+
 - Fazer o maestro alinhar o APK para 16 e 4 antes de assinar: `zipalign -P 16 4` (20 dez 2026: "faz o maestro alinhar o apk pra 16 4").
   - *(IA, 20 dez 2026: feito no branch `claude/zipalign-16k`; falta a prova nativa (`native maestro self test`) para entrar na `main`.)*
 

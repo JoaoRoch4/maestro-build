@@ -40,6 +40,7 @@
 #include "settings.h"
 #include "shaderbuild.h"
 #include "signstep.h"
+#include "soundbuild.h"
 #include "target.h"
 #include "testrun.h"
 #include "vcpkgstep.h"
@@ -298,7 +299,7 @@ int Session::run_one(const StepRun& command) {
       "[--port P] [--no-prompt] [--open] [--log] [--connect-only | "
       "--log-only] | boost [--browsers-on] | unboost | unfreeze | battery "
       "[--force] | free-memory [--browsers-on] | x11 <preset> [--preview] | "
-      "lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
+      "sounds | lint <preset> [--check] [--qml] [--ast] [--ir] [--asm] [--doc] "
       "[--only TEXT]... [--only-checks] [--jobs N] | pyright | cloud "
       "<preset>:<variant>...";
   if (command.name == "worker") return worker(command.args);
@@ -340,6 +341,12 @@ int Session::run_one(const StepRun& command) {
     const bool ok = LintStep::pyright(runner_, *project, std::cout);
     std::cout.flush();
     return ok ? 0 : 1;
+  }
+  if (command.name == "sounds") {
+    // Every build asks; a project without any hears nothing of it.
+    if (SoundBuild::sources(*project).empty()) return 0;
+    return SoundBuild(runner_, phone_access(host_.on_pc()), std::cout)
+        .run({*project}, false);
   }
   if (command.name == "battery" || command.name == "free-memory") {
     const std::string_view flag =
@@ -633,19 +640,32 @@ int Session::run_one(const Libs& command) {
   return LibraryBuild(runner_, phone_access(host_.on_pc()), out).run(*chosen);
 }
 
-int Session::run_one(const Shaders& command) {
+std::expected<std::vector<fs::path>, std::string> Session::source_paths(
+    const std::vector<std::string>& typed) {
   std::vector<fs::path> paths;
-  for (const std::string& path : command.paths) {
-    // As typed: from the folder maestro was called in.
+  for (const std::string& path : typed) {
     paths.push_back((start_ / path).lexically_normal());
   }
   if (paths.empty()) {
     auto project = enter_project();
-    if (!project) return fail(project.error());
+    if (!project) return std::unexpected(project.error());
     paths.push_back(*project);
   }
+  return paths;
+}
+
+int Session::run_one(const Shaders& command) {
+  const auto paths = source_paths(command.paths);
+  if (!paths) return fail(paths.error());
   return ShaderBuild(runner_, phone_access(host_.on_pc()), std::cout)
-      .run(paths, command.again);
+      .run(*paths, command.again);
+}
+
+int Session::run_one(const Sounds& command) {
+  const auto paths = source_paths(command.paths);
+  if (!paths) return fail(paths.error());
+  return SoundBuild(runner_, phone_access(host_.on_pc()), std::cout)
+      .run(*paths, command.again);
 }
 
 int Session::run_one(const Doxy& command) {

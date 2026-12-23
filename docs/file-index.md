@@ -152,6 +152,10 @@ The program: Maestro (main.cpp's instance), the command line (Commands, Options)
 - `src/app/session.h`
 - `src/app/shaderbuild.cpp`
 - `src/app/shaderbuild.h`
+- `src/app/soundbuild.cpp`
+- `src/app/soundbuild.h`
+- `src/app/sourcetree.cpp`
+- `src/app/sourcetree.h`
 - `src/app/testrun.cpp`
 - `src/app/testrun.h`
 
@@ -338,6 +342,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_phone.cpp`
 - `tests/gtest_selfbuild.cpp`
 - `tests/gtest_shaderbuild.cpp`
+- `tests/gtest_soundbuild.cpp`
 - `tests/gtest_signstep.cpp`
 - `tests/gtest_testrun.cpp`
 - `tests/gtest_vcpkgstep.cpp`

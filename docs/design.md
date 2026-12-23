@@ -119,6 +119,18 @@ O usuário: "Faz o maestro compilar glsl hlsl e slang". Um shader é o programa 
 - Roda do lado em que o maestro está, sem o `native`: o SPIR-V não depende da máquina. No Termux, com o PATH dele.
 - O `B` não chama os shaders, e eles não estão no menu nem no `maestro mcp`: o usuário não pediu.
 
+### `maestro sounds`: os sons do app em Opus (2026-12-23)
+
+O usuário: "Faz o marstro compilar os sons". O OwlView guarda os sons da interface como `.opus` dentro da `libsounds.a`, que o build do app já compila; o `maestro sounds [-c] [caminho…]` (`SoundBuild`, `src/app/soundbuild.h`) faz esses `.opus` a partir do áudio baixado.
+
+- **O que entra:** `.mp3`, `.wav`, `.flac`, `.m4a` e `.ogg` das pastas chamadas `sounds` do projeto lembrado (fora delas um `.mp3` pode ser de um teste, ou música), ou as pastas e os arquivos da linha. A saída é `<nome>.opus` ao lado.
+- **O que ele faz**, com o `ffmpeg` (um programa; o maestro não ganha biblioteca): corta o silêncio das duas pontas, amostra por amostra, para o som sair junto com o toque; deixa um ou dois canais a 48 kHz, em 96 kbit/s; tira as tags. A intensidade fica como está: é o app que nivela.
+- **Só o que mudou,** pela data; o `-c` refaz tudo. O mesmo som dá sempre os mesmos bytes, então refazer não aparece no git.
+- **Um que falha mantém o `.opus` antigo** (ele é do repositório do app, e o áudio original pode não estar lá), os outros seguem e o comando termina com 1. Dois sons com o mesmo nome (`click.mp3` e `click.wav`) são um erro.
+- Um som novo entra no app sozinho, mas só toca quando o código o chama (o endereço e a linha do `kSounds`): `docs/voltar.md` do OwlView.
+- **O `B` o roda antes de compilar** (o usuário, no mesmo dia: "faz o maestro B chamar o maestro sounds e empacotar no app"): o passo `maestro step sounds`, uma vez por execução, para todos os alvos. O CMake do OwlView põe na `libsounds.a` todo `.opus` da pasta. Um som que falha para o build antes de compilar; sem áudio nenhum na pasta, o passo não diz nada. O `-k` (só as verificações) e o `-g` (o APK da nuvem, feito do commit) não o rodam.
+- Ele não está no menu nem no `maestro mcp`, como o `shaders`.
+
 ### Projetos TypeScript e a aba Projects (2026-12-22)
 
 O usuário: "Faz o maestro compilar o ts do ibh e cria um menu de projetos ativos"; nas perguntas, "Aba Projects" e "build, check e deploy".

@@ -356,6 +356,41 @@ TEST_F(PhoneTest, InstallsByAdbAndSaysTheVersion) {
               HasSubstr("versionName=0.0.12\nlastUpdateTime=2026-12-05\n"));
 }
 
+// The access that -g doesn't grant (the user, 2026-12-24): what the APK asks
+// for, and only that.
+TEST_F(PhoneTest, SwitchesOnTheSpecialAccessTheAppAsksFor) {
+  const Adb through = adb(kContainer);
+  const std::string adb_s = "native env " + kPath + " adb -s s:1 ";
+  runner_.answers[adb_s + "install -r -g build/x.apk"] = {{0, "Success\n"}};
+  runner_.answers[adb_s + "shell dumpsys package com.app.debug"] = {
+      {0,
+       "  requested permissions:\n"
+       "    android.permission.MANAGE_EXTERNAL_STORAGE\n"
+       "    android.permission.MANAGE_MEDIA\n"}};
+  const std::string grants =
+      adb_s +
+      "shell for op in MANAGE_EXTERNAL_STORAGE MANAGE_MEDIA; do "
+      "appops set --uid com.app.debug $op allow; "
+      "appops set com.app.debug $op allow; "
+      "appops get com.app.debug $op | grep -q allow && echo on $op; done";
+  runner_.answers[grants] = {{0, "on MANAGE_EXTERNAL_STORAGE\n"}};
+  EXPECT_TRUE(phone(through, "s:1").install("build/x.apk"));
+  EXPECT_THAT(out_.str(),
+              HasSubstr("special access on: MANAGE_EXTERNAL_STORAGE\n"));
+  EXPECT_THAT(out_.str(), HasSubstr("didn't switch on MANAGE_MEDIA:"));
+  EXPECT_FALSE(runner_.ran_with("WRITE_SETTINGS"));
+}
+
+TEST_F(PhoneTest, AnAppWithoutSpecialAccessIsLeftAlone) {
+  const Adb through = adb(kContainer);
+  const std::string adb_s = "native env " + kPath + " adb -s s:1 ";
+  runner_.answers[adb_s + "install -r -g build/x.apk"] = {{0, "Success\n"}};
+  runner_.answers[adb_s + "shell dumpsys package com.app.debug"] = {
+      {0, "  versionName=0.0.12\n"}};
+  EXPECT_TRUE(phone(through, "s:1").install("build/x.apk"));
+  EXPECT_FALSE(runner_.ran_with("appops"));
+}
+
 TEST_F(PhoneTest, AnotherKeyIsNeverUninstalled) {
   const Adb through = adb(kContainer);
   runner_.answers["native env " + kPath + " adb -s s:1 install -r -g a.apk"] = {

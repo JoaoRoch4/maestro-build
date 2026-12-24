@@ -33,7 +33,7 @@ O boost fica para a última etapa (escolha do usuário, 2026-11-17: "deixe o boo
      - a bateria (`-f`), `-c`, o vcpkg (só quando as entradas dele mudaram), o configure (só quando os presets mudaram);
      - o build, com um job por 700 MB livres (de 2 a 4, ou `-j`) e uma nova tentativa no "Pointer tag … was truncated";
      - a assinatura (chave de release, ou a de debug com `-D`/`-X`), com o alinhamento antes: desde 2026-12-20 (o usuário: "faz o maestro alinhar o apk pra 16 4") o passo `sign` roda `zipalign -P 16 -f 4` (as bibliotecas nativas não comprimidas em páginas de 16 KB, que um Android 15 ou mais novo com páginas de 16 KB mapeia direto do APK; o resto a 4 bytes), o `apksigner` com `--alignment-preserved` e um `zipalign -c -P 16 4` no APK assinado, que reprova o passo se o alinhamento se perdeu;
-     - `install -r -g` pelo adb próprio (o rish como reserva), e abrir o app;
+     - `install -r -g` pelo adb próprio (o rish como reserva), os acessos especiais pelo `appops`, e abrir o app;
      - `-t`/`-p` com o `run-termux.sh`/`qml-preview.sh`;
    - também `-n`, `-r`, `-l`, `-L`, `-B`, `-T`, `-K`, `-P`, `-e`.
 2. **As verificações e o resto:** `-C`/`-k`/`-N`/`-o`/`-a`/`-i`/`-s`/`-d` (com o cache `lint/state.json`), `-g`, `-v`. `-E`/`-W` não se aplicam (compilam o próprio buildApk Python).

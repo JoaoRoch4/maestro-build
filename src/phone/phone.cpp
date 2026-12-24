@@ -605,9 +605,48 @@ bool Phone::install(const fs::path& apk) {
         out_ << trimmed(line) << '\n';
       }
     }
+    grant_special_access(dumpsys.out);
+  } else {
+    grant_special_access(Rish(runner_).run("dumpsys package " + package_));
   }
   out_ << std::flush;
   return true;
+}
+
+void Phone::grant_special_access(std::string_view package_dump) {
+  std::string asked;
+  for (const std::string_view access : kSpecialAccess) {
+    if (package_dump.contains(std::format("android.permission.{}", access))) {
+      asked += std::format(" {}", access);
+    }
+  }
+  if (asked.empty()) return;
+  // One shell for them all: rish takes seconds to start. The app's uid too,
+  // where Android's own Settings writes some of them, and which wins.
+  const std::string command = std::format(
+      "for op in{0}; do appops set --uid {1} $op allow; "
+      "appops set {1} $op allow; "
+      "appops get {1} $op | grep -q allow && echo on $op; done",
+      asked, package_);
+  const std::string answer =
+      serial_
+          ? quiet(runner_, 60, adb_.command(*serial_, {"shell", command})).out
+          : Rish(runner_).run(command);
+  std::string on;
+  std::string refused;
+  for (const std::string_view access : kSpecialAccess) {
+    if (!asked.contains(std::format(" {}", access))) continue;
+    std::string& list =
+        answer.contains(std::format("on {}", access)) ? on : refused;
+    list += std::format("{}{}", list.empty() ? "" : ", ", access);
+  }
+  if (!on.empty()) out_ << std::format("special access on: {}\n", on);
+  if (!refused.empty()) {
+    out_ << std::format(
+        "maestro: Android didn't switch on {}: Settings, Apps, Special "
+        "access\n",
+        refused);
+  }
 }
 
 bool Phone::open() {

@@ -224,6 +224,13 @@ class Phone : public MaestroBase {
       "Oplus",        "BufferQueue", "BufferPool",      "VRI[",
       "ViewRootImpl", "HWUI",        "ResourcesManager"};
 
+  /**
+   * The permissions Android keeps as app ops: switched on one by one in its
+   * Settings, or by the shell's appops.
+   */
+  static constexpr auto kSpecialAccess = std::to_array<std::string_view>(
+      {"MANAGE_EXTERNAL_STORAGE", "MANAGE_MEDIA", "WRITE_SETTINGS"});
+
   Phone(Runner& runner, PhoneAccess access, const Adb& adb,
         std::optional<std::string> serial, std::string package,
         std::string activity, std::ostream& out);
@@ -231,9 +238,9 @@ class Phone : public MaestroBase {
   /**
    * adb install -r -g (then the package's version and update time), or pm
    * install -r -g as the shell user through rish. -g grants the runtime
-   * permissions (2026-11-16). Never uninstalls an app signed with another
-   * key: that loses the playlists, positions and settings. False when it
-   * failed, said why.
+   * permissions (2026-11-16), grant_special_access() the rest. Never uninstalls
+   * an app signed with another key: that loses the playlists, positions and
+   * settings. False when it failed, said why.
    */
   bool install(const std::filesystem::path& apk);
   /** Starts the app; true when it started. */
@@ -245,6 +252,13 @@ class Phone : public MaestroBase {
   bool follow_log();
 
  private:
+  /**
+   * Switches on the app's kSpecialAccess, which -g doesn't touch (the user,
+   * 2026-12-24, asked whether maestro should after each install: "Sim"):
+   * only what the APK asks for, by dumpsys package's text. Says what is on
+   * and what Android refused; the install stands either way.
+   */
+  void grant_special_access(std::string_view package_dump);
   bool other_key(const std::vector<std::string>& lines);
   std::pair<int, std::vector<std::string>> stream(
       const std::vector<std::string>& argv);

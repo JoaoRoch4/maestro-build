@@ -40,8 +40,9 @@ The cloud: maestro.yml builds and tests maestro as a Linux program (preset fedor
 - `.github/vcpkg-commit`
 
 ## .github/apt/
-The Ubuntu packages maestro.yml installs (apt-install.sh).
+The Ubuntu packages maestro.yml and maestro-x64.yml, and maestro-termux.yml, install (apt-install.sh).
 
+- `.github/apt/maestro-termux.txt`
 - `.github/apt/maestro.txt`
 
 ## .github/vcpkg-downloads/

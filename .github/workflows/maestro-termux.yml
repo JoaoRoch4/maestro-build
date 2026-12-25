@@ -82,17 +82,16 @@ jobs:
       - name: LLVM's apt repository (clang 23)
         run: .github/llvm-apt.sh 23 --no-env
 
-      # maestro-x64.yml's list and cache: the same runner, the same packages.
       - name: Ubuntu packages' cache
         id: apt-cache
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/apt-debs
-          key: apt-maestro-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
+          key: apt-maestro-termux-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro-termux.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
 
-      - name: Ubuntu packages (.github/apt/maestro.txt)
+      - name: Ubuntu packages (.github/apt/maestro-termux.txt)
         run: |
-          .github/apt-install.sh .github/apt/maestro.txt "$RUNNER_TEMP/apt-debs"
+          .github/apt-install.sh .github/apt/maestro-termux.txt "$RUNNER_TEMP/apt-debs"
           du -sh "$RUNNER_TEMP/apt-debs"
 
       - name: Save the Ubuntu packages' cache
@@ -154,6 +153,13 @@ jobs:
       - name: Configure (preset termux-ndk-tests)
         id: configure
         run: cmake --preset termux-ndk-tests
+
+      # What vcpkg only names: its own logs of a library that failed.
+      - name: The failed libraries' logs
+        if: ${{ failure() && steps.configure.outcome == 'failure' }}
+        run: |
+          find "$VCPKG_ROOT/buildtrees" -maxdepth 2 \( -name '*-err.log' -o -name '*-out.log' \) \
+            -newer .github/vcpkg-commit -size +0 -print0 | xargs -0 -r tail -n 60
 
       # As maestro.yml: the archives of any other ABI go, and what is left is
       # saved under a key of the hashes, also after a failed configure.

@@ -163,3 +163,7 @@ Nunca desinstale o app num `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nunca use o ins
 - **Projeto compilado** (`src/project/project.h`): `$MAESTRO_PROJECT`, senão o lembrado em `$XDG_CONFIG_HOME/maestro/maestro.yaml` (gravado por `maestro change proj -C <pasta>`). O `find_project` pula a pasta do próprio maestro. Um projeto é de CMake (o OwlView, um APK) ou TypeScript (um `package.json` com o script `build`, o ImageBoardHelper: o `B` roda `npm run build`, `check` e `deploy`, `src/app/npmbuild.h`; 2026-12-22); a aba Projects troca o projeto (`docs/design.md`). O `.maestro.yaml` na raiz do projeto guarda os argumentos do último build. Configurações em YAML pelo reflect-cpp.
 - **Celular ou PC** (`Host::on_pc()`, `phone_access()`): no PC os presets `pc-*` rodam o worker ali mesmo, sem `native`, bateria nem boost. No celular, o shell do Android vem do adb, com o `rish` de reserva (`src/phone/phone.h`).
 - **Decisões e intenção:** `docs/design.md`. Leia antes de mudar comportamento e atualize-o ao decidir algo.
+
+## O MCP hello3d
+
+Uma cena 3D que o Claude controla numa sessão na nuvem e mostra por screenshots (`.mcp.json`, código de terceiros em `vendor/`). O fluxo, e o que fazer quando as ferramentas não aparecem: `scripts/hello3d.md`.

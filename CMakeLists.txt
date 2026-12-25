@@ -73,7 +73,13 @@ if(MAESTRO_TESTS)
 endif()
 
 # What only Termux needs (the termux preset sets it).
-option(MAESTRO_TERMUX "Building natively on Termux" OFF)
+option(MAESTRO_TERMUX "Building for Termux, natively or by the NDK" OFF)
+# The NDK's toolchain (the preset termux-ndk) asks for -fPIC in a library and
+# -fPIE in a program, and a PCH made with one doesn't serve the other. Without
+# it both are what Android's clang makes by itself, PIE, as on Termux.
+if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
+  set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+endif()
 
 # Every external header maestro uses or will (src/PCH.h: the standard library,
 # POSIX and vcpkg.json's libraries; the user, 2026-12-01), which every module
@@ -299,6 +305,11 @@ if(MAESTRO_TESTS)
   )
   target_link_libraries(maestro_gtests PRIVATE ${MAESTRO_TEST_LIBS}
                                                GTest::gmock_main)
+  # The "log" Catch2's package asks for there, when the NDK builds it: the
+  # NDK has no static one (tests/android_log.cpp).
+  if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
+    add_library(log STATIC tests/android_log.cpp)
+  endif()
   # The tests' own PCH: the same src/PCH.h, with both frameworks (Catch2, and
   # GoogleTest with gmock: MAESTRO_WITH_GTEST) under MAESTRO_PCH_TESTS, which
   # the program's targets never see. Built once, in maestro_tests, and reused
@@ -309,7 +320,11 @@ if(MAESTRO_TESTS)
     # Catch2 built for Termux's Android writes to logcat
     # (__android_log_write), and its CMake package doesn't link liblog;
     # Termux has no stub, the system has it.
-    if(MAESTRO_TERMUX)
+    if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
+      # The preset termux-ndk-tests: whole executables, bionic's libc in them,
+      # which any arm64 Linux runs without an Android around.
+      target_link_options(${_tests} PRIVATE -static)
+    elseif(MAESTRO_TERMUX)
       find_library(MAESTRO_ANDROID_LOG log PATHS /system/lib64 NO_DEFAULT_PATH
                    REQUIRED)
       target_link_libraries(${_tests} PRIVATE ${MAESTRO_ANDROID_LOG})

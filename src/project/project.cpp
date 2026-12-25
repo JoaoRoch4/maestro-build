@@ -4,6 +4,8 @@
 
 #include <PCH.h>
 
+#include "host.h"
+
 namespace maestro {
 
 namespace fs = std::filesystem;
@@ -18,7 +20,42 @@ fs::path config_file(const char* xdg_config_home, const char* home) {
   return base / "maestro" / "maestro.yaml";
 }
 
-fs::path maestro_source() { return fs::path(MAESTRO_SOURCE_DIR); }
+namespace {
+
+// The folders in folder, by name; none when it can't be read.
+std::vector<fs::path> folders_of(const fs::path& folder) {
+  std::vector<fs::path> folders;
+  std::error_code error;
+  for (const fs::directory_entry& entry :
+       fs::directory_iterator(folder, error)) {
+    if (entry.is_directory(error)) folders.push_back(entry.path());
+  }
+  std::ranges::sort(folders);
+  return folders;
+}
+
+}  // namespace
+
+fs::path checkout_of(const fs::path& built, const fs::path& containers) {
+  std::error_code error;
+  if (fs::is_directory(built, error)) return built;
+  for (const fs::path& distro : folders_of(containers)) {
+    std::vector<fs::path> homes = folders_of(distro / "rootfs" / "home");
+    homes.push_back(distro / "rootfs" / "root");
+    for (const fs::path& home : homes) {
+      const fs::path checkout = home / "projects" / "maestro-build";
+      if (fs::exists(checkout / "CMakePresets.json", error)) return checkout;
+    }
+  }
+  return built;
+}
+
+fs::path maestro_source() {
+  static const fs::path source = checkout_of(
+      MAESTRO_SOURCE_DIR, fs::path(Host::kTermuxPrefix) / "var" / "lib" /
+                              "proot-distro" / "containers");
+  return source;
+}
 
 namespace {
 

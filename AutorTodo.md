@@ -27,6 +27,9 @@ Bom trabalho.
 
 - O maestro aberto direto no container Fedora (sem o `native`) não compila o APK: o vcpkg para na detecção do compilador do triplet `arm64-termux`, porque o ambiente do container não tem `PREFIX`, e o CMake 4.5.2 do Termux lê `$PREFIX/include/android/api-level.h` (20 dez 2026: "faz a correção no maestro").
 
+- Terminar o workflow do maestro: o maestro do Termux feito na nuvem (25 dez 2026: "Termina o worflow do maestrro").
+  - *(IA, 25 dez 2026: é o `.github/workflows/maestro-termux.yml`, feito no branch `claude/nice-turing-eh470k`; falta instalar o executável dele no celular e ver o `native maestro` responder.)*
+
 - **!!!!** O maestro ainda não consegue fazer builds na nuvem, nem download, nem log detalhado.
   - *(IA, 6 dez 2026: o começo deste item, "Consertar a merda que agente fez com termux docker. Rodar a nuvem no ubuntu com cache e fazer um .elf", está feito e foi para o AutorDone.md. Falta o que está acima: é o `maestro bc` e o `maestro gh`, mais abaixo.)*
 

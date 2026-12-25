@@ -142,6 +142,33 @@ TEST_CASE("maestro's own tree is never the project it builds", "[project]") {
   CHECK(find_project(alone, alone).error().contains("maestro's own"));
 }
 
+TEST_CASE("a maestro built elsewhere finds the phone's checkout", "[project]") {
+  // The cloud's (maestro-termux.yml): its source folder is the runner's.
+  Scratch scratch("checkout");
+  const fs::path containers = scratch.root() / "containers";
+  const fs::path runner = scratch.root() / "runner";
+  // Neither here: what it was built from, for the message that names it.
+  CHECK(maestro::checkout_of(runner, containers) == runner);
+
+  const fs::path fedora = containers / "fedora" / "rootfs";
+  fs::create_directories(fedora / "home" / "ana" / "projects" / "OwlView");
+  CHECK(maestro::checkout_of(runner, containers) == runner);
+  const auto checkout = [](const fs::path& home) {
+    const fs::path folder = home / "projects" / "maestro-build";
+    fs::create_directories(folder);
+    std::ofstream(folder / "CMakePresets.json") << "{}\n";
+    return folder;
+  };
+  const fs::path root = checkout(fedora / "root");
+  CHECK(maestro::checkout_of(runner, containers) == root);
+  // A user's before root's.
+  const fs::path user = checkout(fedora / "home" / "joao");
+  CHECK(maestro::checkout_of(runner, containers) == user);
+  // Built here: its own folder, whatever else there is.
+  fs::create_directories(runner);
+  CHECK(maestro::checkout_of(runner, containers) == runner);
+}
+
 TEST_CASE("a project's kind: CMake presets, or npm with a build script",
           "[project]") {
   // The user, 2026-12-22: "Faz o maestro compilar o ts do ibh".

@@ -93,7 +93,7 @@ O usuário, 2026-12-25, depois de o maestro nativo sumir do celular: "Termina o 
 
 - **O que faz:** no Ubuntu x86_64, o preset `termux-ndk` compila com o NDK r30 do OwlView e o clang 23 dentro dele (`.github/ndk-llvm.sh`, cópia do de lá), para a API 36, com a libc++ estática: não depende dos pacotes do Termux. O triplet é o `triplets/arm64-termux-ndk.cmake`; o `arm64-termux` não muda.
 - **Os testes** (`termux-ndk-tests`) saem linkados com a libc do Android dentro (`-static`), e por isso rodam num segundo job, num runner arm64 comum, sem imagem de Android. Nada de termux-docker.
-- **O executável** (artifact `maestro-termux-aarch64`, só com os testes passando) não roda no runner: o `.github/termux-elf.sh` confere o que o carregador do Android exige (PIE, `linker64`, só bibliotecas do sistema, TLS alinhado a 64).
+- **O executável** (artifact `maestro-termux-aarch64`, 11 MB sem as informações de debug, só com os testes passando) não roda no runner: o `.github/termux-elf.sh` confere o que o carregador do Android exige (PIE, `linker64`, só bibliotecas do sistema, TLS alinhado a 64).
 - **Instalar, no Termux:** `gh run download <run> -R JoaoRoch4/maestro-build -n maestro-termux-aarch64 -D ~/.local/bin && chmod +x ~/.local/bin/maestro`. O `maestro self` dele acha o checkout do celular sozinho (`checkout_of()`) e compila o nativo por cima.
 - **Quando roda:** num push para a `main` que mexe no código, num PR que mexe nele, ou à mão. Caches próprios: `vcpkg-maestro-termux-ndk<NDK>-clang23-*` e `ccache-maestro-termux-ndk<NDK>-clang23-*`.
 

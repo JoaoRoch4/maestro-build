@@ -217,8 +217,12 @@ jobs:
       # What Android's loader asks of it, which no runner can start: only
       # libraries every Android has, and a TLS segment aligned to 64 bytes
       # (src/tls_align.cpp).
+      # Without its debug information: 11 MB to download on the phone, not 134.
+      # The functions' names stay, for a crash's stack.
       - name: What the executable needs
-        run: .github/termux-elf.sh build-termux-ndk/maestro
+        run: |
+          llvm-strip-23 --strip-debug build-termux-ndk/maestro
+          .github/termux-elf.sh build-termux-ndk/maestro
 
       - name: The executables, for the next job
         uses: actions/upload-artifact@v7

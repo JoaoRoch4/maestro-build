@@ -30,11 +30,13 @@ The project skill for TypeScript: maestro's src/ts and the build of a TypeScript
 - `.claude/skills/typescript/SKILL.md`
 
 ## .github/
-The cloud: maestro.yml builds and tests maestro as a Linux program (preset fedora, clang 23) on Ubuntu arm64 and keeps its executable; typescript.yml checks src/ts; llvm-apt.sh adds apt.llvm.org, apt-install.sh installs and caches the Ubuntu packages, prune-caches.sh keeps the caches small, vcpkg-commit is the phone's vcpkg.
+The cloud: maestro.yml builds and tests maestro as a Linux program (preset fedora, clang 23) on Ubuntu arm64 and keeps its executable; maestro-x64.yml the same on x86_64; maestro-termux.yml builds Termux's maestro by the Android NDK (ndk-llvm.sh puts clang 23 in it, termux-elf.sh checks the executable); typescript.yml checks src/ts; llvm-apt.sh adds apt.llvm.org, apt-install.sh installs and caches the Ubuntu packages, prune-caches.sh keeps the caches small, vcpkg-commit is the phone's vcpkg.
 
 - `.github/apt-install.sh`
 - `.github/llvm-apt.sh`
+- `.github/ndk-llvm.sh`
 - `.github/prune-caches.sh`
+- `.github/termux-elf.sh`
 - `.github/vcpkg-commit`
 
 ## .github/apt/
@@ -49,10 +51,12 @@ A patch vcpkg's fmt needs, and why.
 - `.github/vcpkg-downloads/fmt-backport-4813.patch`
 
 ## .github/workflows/
-The workflows: maestro (the Linux build and its .elf), typescript, and Claude's review and mentions.
+The workflows: maestro and maestro-x64 (the Linux builds and their .elf), maestro-termux (Termux's, by the NDK), typescript, and Claude's review and mentions.
 
 - `.github/workflows/claude-code-review.yml`
 - `.github/workflows/claude.yml`
+- `.github/workflows/maestro-termux.yml`
+- `.github/workflows/maestro-x64.yml`
 - `.github/workflows/maestro.yml`
 - `.github/workflows/typescript.yml`
 
@@ -361,6 +365,7 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/gtest_testrun.cpp`
 - `tests/gtest_vcpkgstep.cpp`
 - `tests/gtest_worker.cpp`
+- `tests/android_log.cpp`
 - `tests/test_attributes.cpp`
 - `tests/test_buildcleanup.cpp`
 - `tests/test_buildlayout.cpp`
@@ -390,8 +395,9 @@ Two programs: maestro_tests (Catch2, test_*.cpp, the logic) and maestro_gtests (
 - `tests/test_welcomepage.cpp`
 
 ## triplets/
-vcpkg's arm64-termux triplet and its toolchain (byte for byte the phone's ~/vcpkg-triplets and OwlView's triplets/).
+vcpkg's arm64-termux triplet and its toolchain (byte for byte the phone's ~/vcpkg-triplets and OwlView's triplets/), and arm64-termux-ndk, the cloud's build of Termux's maestro.
 
+- `triplets/arm64-termux-ndk.cmake`
 - `triplets/arm64-termux.cmake`
 - `triplets/termux-toolchain.cmake`
 

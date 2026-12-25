@@ -22,9 +22,20 @@ std::filesystem::path config_file(const char* xdg_config_home,
 
 /**
  * The folder maestro was built from (`MAESTRO_SOURCE_DIR`, CMake's source
- * folder): maestro-build itself.
+ * folder): maestro-build itself. For a maestro built in the cloud
+ * (maestro-termux.yml), whose folder isn't on this machine, the phone's own
+ * checkout (checkout_of()), which `maestro self` then builds.
  */
 std::filesystem::path maestro_source();
+
+/**
+ * built, while it is a folder here; else the first maestro-build in the
+ * projects/ of a container of Termux's (`<containers>/<distro>/rootfs/`, then
+ * `root/` or `home/<user>/`), by name; built again without one.
+ */
+[[nodiscard]] std::filesystem::path checkout_of(
+    const std::filesystem::path& built,
+    const std::filesystem::path& containers);
 
 /**
  * This program's own path (/proc/self/exe), or "maestro" without one: the

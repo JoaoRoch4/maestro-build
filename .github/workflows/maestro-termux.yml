@@ -1,0 +1,264 @@
+name: maestro-termux
+
+# Termux's own maestro, built away from the phone (the user, 2026-12-25:
+# "Termina o worflow do maestrro", and of the choices "Maestro do Termux na
+# nuvem"): the phone had lost its native one, and maestro.yml's executable is
+# glibc's, which only the proot runs. An Android program, as `maestro self`
+# makes on the phone, by the Android NDK r30 (OwlView's) with clang 23 in it
+# (.github/ndk-llvm.sh): the preset termux-ndk, for the phone's API level, 36,
+# and with its C++ library inside, so nothing of Termux's packages is needed.
+# On the phone, in Termux:
+#   gh run download <run> -R JoaoRoch4/maestro-build -n maestro-termux-aarch64 -D ~/.local/bin && chmod +x ~/.local/bin/maestro
+# From then on `maestro self` builds the phone's own, from its checkout.
+#
+# The NDK's libc++ is 21, Termux's: the errors only it gives, which
+# maestro.yml's libstdc++ lets through, show here too. What this doesn't
+# prove: Termux's own headers and packages, and the phone's libraries by
+# vcpkg's arm64-termux triplet. That one is still native maestro self test.
+#
+# The NDK's compiler only runs on x86_64, and what it makes only on ARM. So
+# two jobs: the tests are linked whole, bionic's libc too, which any arm64
+# Linux runs, no Android around it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      # src/ts has typescript.yml: it runs on Node, not in maestro.
+      - '!src/ts/**'
+      - 'tests/**'
+      - 'cmake/**'
+      - 'ports/**'
+      - 'triplets/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'vcpkg-configuration.json'
+      - '.github/**'
+  # Its first runs, before it reaches main (workflow_dispatch only sees
+  # main's workflows): a pull request that changes it.
+  pull_request:
+    paths:
+      - '.github/workflows/maestro-termux.yml'
+      - '.github/ndk-llvm.sh'
+      - 'triplets/arm64-termux-ndk.cmake'
+
+concurrency:
+  group: maestro-termux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write  # Pruning the old caches.
+
+env:
+  NDK_VERSION: 30.0.16248370
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # The first run builds every vcpkg library (OpenSSL, curl, libgit2…).
+    timeout-minutes: 120
+    env:
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/vcpkg-archives,readwrite'
+      VCPKG_DISABLE_METRICS: '1'
+      # This job's own caches; the NDK and the clang in their name.
+      VCPKG_CACHE: vcpkg-maestro-termux-ndk30.0.16248370-clang23-
+      CCACHE_CACHE: ccache-maestro-termux-ndk30.0.16248370-clang23-
+    steps:
+      - uses: actions/checkout@v7
+
+      # The image's name and version, with the machine: the .deb files of
+      # one image don't fit another.
+      - name: The runner's image
+        id: image
+        run: |
+          os=${ImageOS:-$(. /etc/os-release && echo "$ID$VERSION_ID")}
+          echo "id=$os-${ImageVersion:-none}-$(uname -m)" >> "$GITHUB_OUTPUT"
+
+      # --no-env: CC and CXX would be the ports' host compiler, and theirs is
+      # the NDK's.
+      - name: LLVM's apt repository (clang 23)
+        run: .github/llvm-apt.sh 23 --no-env
+
+      # maestro-x64.yml's list and cache: the same runner, the same packages.
+      - name: Ubuntu packages' cache
+        id: apt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/apt-debs
+          key: apt-maestro-${{ steps.image.outputs.id }}-${{ hashFiles('.github/apt/maestro.txt', '.github/apt-install.sh', '.github/llvm-apt.sh') }}
+
+      - name: Ubuntu packages (.github/apt/maestro.txt)
+        run: |
+          .github/apt-install.sh .github/apt/maestro.txt "$RUNNER_TEMP/apt-debs"
+          du -sh "$RUNNER_TEMP/apt-debs"
+
+      - name: Save the Ubuntu packages' cache
+        if: ${{ !cancelled() && steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/apt-debs
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+
+      # Google's, by the runner's own sdkmanager: under a minute, so no cache.
+      - name: Android NDK r30, with clang 23 in it
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          .github/ndk-llvm.sh "$ANDROID_HOME/ndk/$NDK_VERSION" /usr/lib/llvm-23
+          grep -m 1 'define _LIBCPP_VERSION ' "$ANDROID_HOME/ndk/$NDK_VERSION"/toolchains/llvm/prebuilt/*/sysroot/usr/include/c++/v1/__config
+
+      # No CCACHE_NOHASHDIR: maestro.yml says why. The compiler is the NDK's
+      # wrapper script, the same bytes for any clang behind it: named by its
+      # version.
+      - name: ccache's settings
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_COMPILERCHECK=string:ndk-$NDK_VERSION-$(clang-23 --version | head -n 1)"
+            echo "CCACHE_MAXSIZE=1G"
+          } >> "$GITHUB_ENV"
+
+      - name: ccache's cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ env.CCACHE_CACHE }}${{ github.run_id }}
+          restore-keys: ${{ env.CCACHE_CACHE }}
+
+      # At the phone's commit, which is also vcpkg-configuration.json's
+      # baseline.
+      - name: vcpkg
+        run: |
+          vcpkg_root="$HOME/.local/share/vcpkg"
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg "$vcpkg_root"
+          git -C "$vcpkg_root" checkout -q "$(cat .github/vcpkg-commit)"
+          "$vcpkg_root/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$vcpkg_root" >> "$GITHUB_ENV"
+          mkdir -p vcpkg-archives "$vcpkg_root/downloads"
+          # Downloads GitHub refuses the runners (.github/vcpkg-downloads/README.md).
+          cp .github/vcpkg-downloads/*.patch "$vcpkg_root/downloads/"
+
+      # The newest archives any run saved (never this key itself: the save
+      # after the configure names them by their libraries' ABI hashes).
+      - name: vcpkg's binary cache
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-archives
+          key: ${{ env.VCPKG_CACHE }}newest
+          restore-keys: ${{ env.VCPKG_CACHE }}
+
+      - name: Configure (preset termux-ndk-tests)
+        id: configure
+        run: cmake --preset termux-ndk-tests
+
+      # As maestro.yml: the archives of any other ABI go, and what is left is
+      # saved under a key of the hashes, also after a failed configure.
+      - name: The libraries' ABI hashes
+        id: abi
+        if: ${{ !cancelled() }}
+        run: |
+          status=build-termux-ndk-tests/vcpkg_installed/vcpkg/status
+          [ -f "$status" ] || { echo "no vcpkg status: nothing to save"; exit 0; }
+          abis="$(sed -n 's/^Abi: //p' "$status" | sort -u)"
+          test -n "$abis"
+          find vcpkg-archives -name '*.zip' -print0 | while IFS= read -r -d '' zip; do
+            grep -qxF "$(basename "$zip" .zip)" <<< "$abis" || rm -- "$zip"
+          done
+          du -sh vcpkg-archives
+          echo "key=$VCPKG_CACHE$(sha256sum <<< "$abis" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Save vcpkg's binary cache
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-archives
+          key: ${{ steps.abi.outputs.key }}
+
+      - name: Prune the old vcpkg archives
+        if: ${{ !cancelled() && steps.abi.outputs.key != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/prune-caches.sh "$VCPKG_CACHE" "${{ steps.abi.outputs.key }}"
+
+      # The tests' build, then the program's own, as maestro.yml.
+      - name: Build
+        timeout-minutes: 45
+        run: |
+          ccache --zero-stats
+          cmake --build --preset termux-ndk-tests -j 4
+          cmake --preset termux-ndk
+          cmake --build --preset termux-ndk -j 4
+          ccache --show-stats
+
+      # Also after a failed build: what compiled is kept.
+      - name: Save ccache's cache
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ env.CCACHE_CACHE }}${{ github.run_id }}
+
+      - name: Prune the old ccaches
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/prune-caches.sh "$CCACHE_CACHE" "$CCACHE_CACHE${{ github.run_id }}"
+
+      # What Android's loader asks of it, which no runner can start: only
+      # libraries every Android has, and a TLS segment aligned to 64 bytes
+      # (src/tls_align.cpp).
+      - name: What the executable needs
+        run: .github/termux-elf.sh build-termux-ndk/maestro
+
+      - name: The executables, for the next job
+        uses: actions/upload-artifact@v7
+        with:
+          name: termux-ndk-build
+          path: |
+            build-termux-ndk/maestro
+            build-termux-ndk-tests/maestro_tests
+            build-termux-ndk-tests/maestro_gtests
+          if-no-files-found: error
+          retention-days: 1
+
+  tests:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      # The tests read some of the sources, by the build's own path, which is
+      # this runner's too.
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: termux-ndk-build
+
+      # bionic's system() and popen() run Android's shell, by its place.
+      - name: Android's shell is this one
+        run: |
+          sudo mkdir -p /system/bin
+          sudo ln -s /bin/sh /system/bin/sh
+
+      - name: Tests (Catch2)
+        run: |
+          chmod +x build-termux-ndk-tests/maestro_tests
+          build-termux-ndk-tests/maestro_tests --order rand --rng-seed time
+
+      - name: Tests (GoogleTest)
+        if: ${{ !cancelled() }}
+        run: |
+          chmod +x build-termux-ndk-tests/maestro_gtests
+          build-termux-ndk-tests/maestro_gtests --gtest_brief=1
+
+      # Only when the tests passed. The zip drops the execute bit.
+      - name: Termux's maestro (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: maestro-termux-aarch64
+          path: build-termux-ndk/maestro
+          if-no-files-found: error

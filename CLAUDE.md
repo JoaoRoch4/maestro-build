@@ -12,7 +12,7 @@ Fale português com o usuário. Código, comentários e documentação do códig
 
 Cada uma existe porque já custou caro. Na sessão de 2026-12-05 um agente passou horas montando a nuvem num `termux-docker`, deixou a `main` vermelha e o usuário encerrou: "mais atrapalhou do que ajudou".
 
-1. **Onde se compila de verdade:** no **Termux nativo** do celular (clang 23 do `~/llvm-23` + **libc++** do Termux, preset `termux`), pelo `native` (`native sh -c "…"`). O workflow `maestro.yml` compila o maestro como programa Linux (preset `fedora`, glibc e libstdc++, no Ubuntu arm64) e prova esse build e o `.elf` do proot. Um build no proot ou na nuvem, com a libstdc++, **não prova** que compila no celular. O proot Fedora serve para editar, ler e rodar o menu.
+1. **Onde se compila de verdade:** no **Termux nativo** do celular (clang 23 do `~/llvm-23` + **libc++** do Termux, preset `termux`), pelo `native` (`native sh -c "…"`). O workflow `maestro.yml` compila o maestro como programa Linux (preset `fedora`, glibc e libstdc++, no Ubuntu arm64) e prova esse build e o `.elf` do proot. O `maestro-termux.yml` (2026-12-25) faz o do Termux pelo NDK, com a mesma libc++ 21: pega os erros que só ela dá, mas não os headers e pacotes do Termux nem o triplet `arm64-termux`. Um build no proot, com a libstdc++, **não prova** que compila no celular. O proot Fedora serve para editar, ler e rodar o menu.
 2. **Nada de plataforma de build nova sem perguntar.** Nenhum container, imagem, runner, preset, toolchain, triplet ou LLVM novo, nem troca de onde a nuvem roda. O usuário, 2026-12-05: "esquece termux docker"; em 2026-12-06 ele saiu de vez ("deleta tudo relacioado a termux docker"), e a nuvem foi para o Ubuntu arm64 ("refaz na nova").
 3. **Nada de dependência nova sem perguntar:** porta do vcpkg, pacote do Termux, pacote npm, ferramenta. Tirar uma também se pergunta.
 4. **Travou, pare e pergunte.** Se a correção pede mexer em algo fora do que foi pedido (o workflow, o triplet, o compilador, outro repositório), ou se a segunda tentativa falhou, explique o que viu numa mensagem curta e pergunte. Não abra um desvio por conta própria.
@@ -61,7 +61,7 @@ native maestro self        # só o programa e o install, sem testes
 - clang 23 do `~/llvm-23` (o LLVM 23.1.7 do `JoaoRoch4/termux-llvm`, execução 47572426402, desde 2026-12-06; o OwlView passou para ele no mesmo dia, e o `~/llvm-22` fica ao lado), libc++ 21 do Termux (`_LIBCPP_VERSION` 210000), vcpkg com o triplet `arm64-termux` de `triplets/` (cópia byte a byte do `~/vcpkg-triplets` do celular e do `triplets/` do OwlView: mude os três juntos; qualquer mudança no arquivo muda o hash ABI de todo port e recompila tudo: no celular, mais de 3 horas, o usuário, 2026-12-06).
 - O `triplets/termux-toolchain.cmake` compila as bibliotecas para a API 36 (Android 16 do celular) com o `~/llvm-23` (desde 2026-12-05, o usuário: "nao esquece do vcpkg"; antes, o clang 21 do Termux), pelo caminho completo; onde ele não existe, com o clang do Termux.
 - Um port que precise de ajuste para o Termux é ajustado no triplet, com `if(PORT STREQUAL "<port>")` e as três cópias juntas (a libgit2 desde 2026-12-06; o usuário tirou a regra que mandava isso para um overlay: "pode tirar a regra"), ou ganha um overlay em `ports/` (com o `VCPKG_OVERLAY_PORTS` de volta no preset) quando o ajuste não cabe em opções. No Termux a `libm.so` e a `liblog.so` só existem em `/system/lib64`, que o `find_library` do CMake não procura.
-- **Trocar o LLVM** é trocar, num commit só, o `~/llvm-<major>` do celular, o caminho do compilador no preset `termux` e o clang da nuvem (o argumento do `.github/llvm-apt.sh` no `maestro.yml`, o pacote em `.github/apt/maestro.txt`, o `clang++-<major>` do configure e o `clang<major>` das chaves dos caches, nos três lugares da regra 6). Só com o pedido do usuário.
+- **Trocar o LLVM** é trocar, num commit só, o `~/llvm-<major>` do celular, o caminho do compilador no preset `termux` e o clang da nuvem (o argumento do `.github/llvm-apt.sh` no `maestro.yml`, o pacote em `.github/apt/maestro.txt`, o `clang++-<major>` do configure e o `clang<major>` das chaves dos caches, nos três lugares da regra 6; e o mesmo no `maestro-x64.yml` e no `maestro-termux.yml`). Só com o pedido do usuário.
 
 ### Erros que só a libc++ dá
 
@@ -86,6 +86,16 @@ Ao usar algo recente da biblioteca padrão (C++23, `<chrono>`, `<format>`, `<ran
   - **Sem `CCACHE_NOHASHDIR`:** com o `CCACHE_BASEDIR`, o comando do PCH é o mesmo na `build-fedora` e na `build-fedora-tests`; sem a pasta no hash, uma recebeu o PCH da outra, que aponta para os arquivos dela (execução 47677810105).
   - O GitHub apaga um cache que ninguém restaurou em 7 dias.
   - Cache salvo na `main` vale para todo branch; o de um branch não vale para a `main`.
+
+### O maestro do Termux pela nuvem (`.github/workflows/maestro-termux.yml`)
+
+O usuário, 2026-12-25, depois de o maestro nativo sumir do celular: "Termina o worflow do maestrro" e, das opções, "Maestro do Termux na nuvem".
+
+- **O que faz:** no Ubuntu x86_64, o preset `termux-ndk` compila com o NDK r30 do OwlView e o clang 23 dentro dele (`.github/ndk-llvm.sh`, cópia do de lá), para a API 36, com a libc++ estática: não depende dos pacotes do Termux. O triplet é o `triplets/arm64-termux-ndk.cmake`; o `arm64-termux` não muda.
+- **Os testes** (`termux-ndk-tests`) saem linkados com a libc do Android dentro (`-static`), e por isso rodam num segundo job, num runner arm64 comum, sem imagem de Android. Nada de termux-docker.
+- **O executável** (artifact `maestro-termux-aarch64`, só com os testes passando) não roda no runner: o `.github/termux-elf.sh` confere o que o carregador do Android exige (PIE, `linker64`, só bibliotecas do sistema, TLS alinhado a 64).
+- **Instalar, no Termux:** `gh run download <run> -R JoaoRoch4/maestro-build -n maestro-termux-aarch64 -D ~/.local/bin && chmod +x ~/.local/bin/maestro`. O `maestro self` dele acha o checkout do celular sozinho (`checkout_of()`) e compila o nativo por cima.
+- **Quando roda:** num push para a `main` que mexe no código, num PR que mexe nele, ou à mão. Caches próprios: `vcpkg-maestro-termux-ndk<NDK>-clang23-*` e `ccache-maestro-termux-ndk<NDK>-clang23-*`.
 
 ### Sessões na nuvem (Claude na web)
 

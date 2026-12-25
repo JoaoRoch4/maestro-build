@@ -309,7 +309,13 @@ if(MAESTRO_TESTS)
     # Catch2 built for Termux's Android writes to logcat
     # (__android_log_write), and its CMake package doesn't link liblog;
     # Termux has no stub, the system has it.
-    if(MAESTRO_TERMUX)
+    if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
+      # The preset termux-ndk-tests: whole executables, bionic's libc in them,
+      # which any arm64 Linux runs without an Android around. The NDK has no
+      # liblog.a, so the one function comes from here.
+      target_sources(${_tests} PRIVATE tests/android_log.cpp)
+      target_link_options(${_tests} PRIVATE -static)
+    elseif(MAESTRO_TERMUX)
       find_library(MAESTRO_ANDROID_LOG log PATHS /system/lib64 NO_DEFAULT_PATH
                    REQUIRED)
       target_link_libraries(${_tests} PRIVATE ${MAESTRO_ANDROID_LOG})

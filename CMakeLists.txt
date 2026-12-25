@@ -73,7 +73,13 @@ if(MAESTRO_TESTS)
 endif()
 
 # What only Termux needs (the termux preset sets it).
-option(MAESTRO_TERMUX "Building natively on Termux" OFF)
+option(MAESTRO_TERMUX "Building for Termux, natively or by the NDK" OFF)
+# The NDK's toolchain (the preset termux-ndk) asks for -fPIC in a library and
+# -fPIE in a program, and a PCH made with one doesn't serve the other. Without
+# it both are what Android's clang makes by itself, PIE, as on Termux.
+if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
+  set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
+endif()
 
 # Every external header maestro uses or will (src/PCH.h: the standard library,
 # POSIX and vcpkg.json's libraries; the user, 2026-12-01), which every module

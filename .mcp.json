@@ -26,6 +26,11 @@
       "args": [
         "mcp"
       ]
+    },
+    "hello3d": {
+      "type": "stdio",
+      "command": "bash",
+      "args": ["scripts/hello3d-mcp.sh"]
     }
   }
 }

@@ -7,6 +7,7 @@ Rules and commands: `CLAUDE.md`; intent and decisions: `docs/design.md`.
 The root: build files (CMake, presets, vcpkg), the rules for agents (CLAUDE.md) and the author's list (AutorTodo.md, first of all, and what of it is done, AutorDone.md), the agents' (Todo.md) and what they finished (done.md).
 
 - `.clang-format`
+- `.claude/settings.json`
 - `.clangd`
 - `.gitignore`
 - `.mcp.json`
@@ -113,6 +114,16 @@ The overlay port of owl-stl's owl package (JoaoRoch4/owl-stl), with its feature 
 
 - `ports/owl/portfile.cmake`
 - `ports/owl/vcpkg.json`
+
+## scripts/
+The hello3d MCP (`.mcp.json`): its command, the headless Chrome that photographs its page, its test client and the flow (hello3d.md).
+
+- `scripts/hello3d-client.mjs`
+- `scripts/hello3d-mcp.sh`
+- `scripts/hello3d.md`
+- `scripts/package-lock.json`
+- `scripts/package.json`
+- `scripts/view.mjs`
 
 ## src/
 The C++ sources, one .h/.cpp pair per class, in folders by role (each folder an include directory, cmake/sourcedirs.cmake; header names unique across them). main.cpp has one Maestro and one call; PCH.h is the one external header; tls_align.cpp aligns Bionic's TLS.
@@ -383,3 +394,71 @@ vcpkg's arm64-termux triplet and its toolchain (byte for byte the phone's ~/vcpk
 
 - `triplets/arm64-termux.cmake`
 - `triplets/termux-toolchain.cmake`
+
+## vendor/
+The hello3d MCP's third-party sources (README.md: from where, which commits, what changed).
+
+- `vendor/README.md`
+- `vendor/hello3dmcp-frontend/.gitignore`
+- `vendor/hello3dmcp-frontend/README.md`
+- `vendor/hello3dmcp-frontend/docs/3d-app-notes/camera-centric-coordinates.md`
+- `vendor/hello3dmcp-frontend/docs/3d-app-notes/color-models-reference.md`
+- `vendor/hello3dmcp-frontend/docs/setup-guides/netlify-setup.md`
+- `vendor/hello3dmcp-frontend/hello3dmcp-frontend-hello3dllm.code-workspace`
+- `vendor/hello3dmcp-frontend/index.html`
+- `vendor/hello3dmcp-frontend/package-lock.json`
+- `vendor/hello3dmcp-frontend/package.json`
+- `vendor/hello3dmcp-frontend/public/models/gltf/LeePerrySmith/LeePerrySmith.glb`
+- `vendor/hello3dmcp-frontend/public/vite.svg`
+- `vendor/hello3dmcp-frontend/src/Application.js`
+- `vendor/hello3dmcp-frontend/src/AreaLight.js`
+- `vendor/hello3dmcp-frontend/src/CameraController.js`
+- `vendor/hello3dmcp-frontend/src/InteractionModeManager.js`
+- `vendor/hello3dmcp-frontend/src/Model.js`
+- `vendor/hello3dmcp-frontend/src/RayPicker.js`
+- `vendor/hello3dmcp-frontend/src/RotationController.js`
+- `vendor/hello3dmcp-frontend/src/SceneManager.js`
+- `vendor/hello3dmcp-frontend/src/WebSocketClient.js`
+- `vendor/hello3dmcp-frontend/src/constants.js`
+- `vendor/hello3dmcp-frontend/src/main.js`
+- `vendor/hello3dmcp-frontend/src/style.scss`
+- `vendor/hello3dmcp-frontend/src/utils/color/color.js`
+- `vendor/hello3dmcp-frontend/src/utils/coordinates/CoordinateSystem.js`
+- `vendor/hello3dmcp-frontend/vite.config.js`
+- `vendor/hello3dmcp-server/.env`
+- `vendor/hello3dmcp-server/.env.example`
+- `vendor/hello3dmcp-server/.gitignore`
+- `vendor/hello3dmcp-server/README.md`
+- `vendor/hello3dmcp-server/build-mcpb.js`
+- `vendor/hello3dmcp-server/docs/RAG-explanation.md`
+- `vendor/hello3dmcp-server/docs/from-single-user-to-multi-user.md`
+- `vendor/hello3dmcp-server/docs/high-level-command-language-notes.md`
+- `vendor/hello3dmcp-server/docs/llm_api_audit.md`
+- `vendor/hello3dmcp-server/docs/manifest-json-usage.md`
+- `vendor/hello3dmcp-server/docs/mcp-inspector-screenshot.png`
+- `vendor/hello3dmcp-server/docs/mcp-notes/bidirectional-communication-flow.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/bidirectional-communication-testing.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/claude-state-memory.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/context-vs-query-decision.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/mcp-server-deployment.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/mcp-server-vs-web-server.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/tool-routing-explanation.md`
+- `vendor/hello3dmcp-server/docs/mcp-notes/toward-bidirectional-communication.md`
+- `vendor/hello3dmcp-server/docs/mcp-package-implementation-plan.md`
+- `vendor/hello3dmcp-server/docs/regarding-llm-aware-apps.md`
+- `vendor/hello3dmcp-server/docs/setup-guides/chatgpt-setup.md`
+- `vendor/hello3dmcp-server/docs/setup-guides/claude-desktop-setup.md`
+- `vendor/hello3dmcp-server/docs/setup-guides/hosting-issues.md`
+- `vendor/hello3dmcp-server/docs/setup-guides/netlify-setup.md`
+- `vendor/hello3dmcp-server/docs/state-manipulation.md`
+- `vendor/hello3dmcp-server/docs/version-sync-cheat-sheet.md`
+- `vendor/hello3dmcp-server/docs/zod-schemas.md`
+- `vendor/hello3dmcp-server/esbuild.config.js`
+- `vendor/hello3dmcp-server/hello3d-mcp-server-with-hello3dllm.code-workspace`
+- `vendor/hello3dmcp-server/hello3d-mcp-server-with-igvweb-mcp.code-workspace`
+- `vendor/hello3dmcp-server/manifest.json`
+- `vendor/hello3dmcp-server/package-lock.json`
+- `vendor/hello3dmcp-server/package.json`
+- `vendor/hello3dmcp-server/scripts/sync-version.js`
+- `vendor/hello3dmcp-server/server.js`
+- `vendor/hello3dmcp-server/src/utils/color/color.js`

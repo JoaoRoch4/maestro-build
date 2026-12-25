@@ -17,5 +17,6 @@ set(VCPKG_BUILD_TYPE release)
 # find_library gives, it names this machine's NDK, and its shared libdl, which
 # the tests' static executables can't take.
 if(PORT STREQUAL "libgit2")
-  list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -DOPENSSL_DL_LIBRARY:STRING=dl)
+  # The search is the one pkg-config makes for libssh2's own libraries.
+  list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -Dpkgcfg_lib_LIBSSH2_dl:STRING=dl)
 endif()

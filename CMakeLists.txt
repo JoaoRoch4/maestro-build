@@ -305,6 +305,11 @@ if(MAESTRO_TESTS)
   )
   target_link_libraries(maestro_gtests PRIVATE ${MAESTRO_TEST_LIBS}
                                                GTest::gmock_main)
+  # The "log" Catch2's package asks for there, when the NDK builds it: the
+  # NDK has no static one (tests/android_log.cpp).
+  if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
+    add_library(log STATIC tests/android_log.cpp)
+  endif()
   # The tests' own PCH: the same src/PCH.h, with both frameworks (Catch2, and
   # GoogleTest with gmock: MAESTRO_WITH_GTEST) under MAESTRO_PCH_TESTS, which
   # the program's targets never see. Built once, in maestro_tests, and reused
@@ -317,9 +322,7 @@ if(MAESTRO_TESTS)
     # Termux has no stub, the system has it.
     if(MAESTRO_TERMUX AND CMAKE_CROSSCOMPILING)
       # The preset termux-ndk-tests: whole executables, bionic's libc in them,
-      # which any arm64 Linux runs without an Android around. The NDK has no
-      # liblog.a, so the one function comes from here.
-      target_sources(${_tests} PRIVATE tests/android_log.cpp)
+      # which any arm64 Linux runs without an Android around.
       target_link_options(${_tests} PRIVATE -static)
     elseif(MAESTRO_TERMUX)
       find_library(MAESTRO_ANDROID_LOG log PATHS /system/lib64 NO_DEFAULT_PATH

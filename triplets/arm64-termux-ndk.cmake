@@ -13,3 +13,9 @@ set(VCPKG_CMAKE_SYSTEM_VERSION 36)
 set(VCPKG_MAKE_BUILD_TRIPLET "--host=aarch64-linux-android")
 set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DANDROID_ABI=arm64-v8a)
 set(VCPKG_BUILD_TYPE release)
+# libgit2's package keeps what it linked: with the whole path vcpkg's
+# find_library gives, it names this machine's NDK, and its shared libdl, which
+# the tests' static executables can't take.
+if(PORT STREQUAL "libgit2")
+  list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -DOPENSSL_DL_LIBRARY:STRING=dl)
+endif()

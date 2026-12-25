@@ -92,7 +92,8 @@
             "displayName": "its tests, in a build of their own, each executable whole (bionic's libc too), so any arm64 Linux runs them",
             "binaryDir": "${sourceDir}/build-termux-ndk-tests",
             "cacheVariables": {
-                "MAESTRO_TESTS": "ON"
+                "MAESTRO_TESTS": "ON",
+                "OPENSSL_DL_LIBRARY": "dl"
             }
         }
     ],

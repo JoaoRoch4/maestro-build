@@ -36,6 +36,14 @@ with the same compiler afterwards.
   ./build.py --no-tests    # only maestro and its install
   ./build.py --pm apk      # another package manager than the one detected
   ./build.py --ide         # only configure, the link and the workspace (no build)
+  ./build.py --cloud       # GitHub Actions builds it, this machine only installs it
+
+--cloud (the user, 2026-12-26: "Adiciona a comp no gh no .py do maestro") needs
+only gh, logged in: no compiler, no vcpkg. It takes the branch checked out here
+as GitHub has it, finds the run that builds that commit or starts one, follows
+it, downloads this system's executable (the CLOUD table) into build-cloud/ and
+installs it once it opens here. Stopped halfway, the same line goes on with the
+same run.
 
 In the proot's Fedora, `./build.py` builds the Linux program (preset fedora)
 inside proot, which is slow; the phone's own maestro is the Termux one:
@@ -49,6 +57,7 @@ for it, even when the folder is the proot's).
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
 import re
@@ -56,6 +65,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
@@ -391,13 +401,11 @@ def clang_version(path: Path) -> int:
     return int(match.group(1)) if match else 0
 
 
-def preset_compiler(preset: str) -> Path | None:
-    """The CMAKE_CXX_COMPILER the preset names, with $env{HOME} expanded."""
-    import json
-
+def preset_path(preset: str, variable: str) -> Path | None:
+    """A path the preset's cacheVariables name, with $env{HOME} expanded."""
     presets = json.loads((SOURCE / "CMakePresets.json").read_text())["configurePresets"]
     entry = next((p for p in presets if p["name"] == preset), None)
-    value = entry and entry.get("cacheVariables", {}).get("CMAKE_CXX_COMPILER")
+    value = entry and entry.get("cacheVariables", {}).get(variable)
     return Path(value.replace("$env{HOME}", str(Path.home()))) if value else None
 
 
@@ -424,7 +432,7 @@ def find_clang(manager: Manager, chosen: str | None) -> Path | None:
         shutil.which(f"clang++-{LLVM}"),
         str(TERMUX_HOME / f"llvm-{LLVM}/bin/clang++"),
         str(Path.home() / f"llvm-{LLVM}/bin/clang++"),
-        str(preset_compiler(manager.preset) or ""),
+        str(preset_path(manager.preset, "CMAKE_CXX_COMPILER") or ""),
     ]
     for candidate in named:
         if candidate and Path(candidate).is_file() and clang_version(Path(candidate)):
@@ -516,13 +524,18 @@ def cmake_version() -> tuple[int, ...]:
     return tuple(int(g) for g in match.groups()) if match else ()
 
 
-def triplet() -> str:
-    """vcpkg's <arch>-linux for this machine (arm64-linux on the phone's proot)."""
+def arch() -> str:
+    """This machine's processor, by vcpkg's name (arm64 on the phone)."""
     arches = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
     machine = platform.machine().lower()
     if machine not in arches:
         sys.exit(f"build.py: no vcpkg triplet known for '{machine}'")
-    return f"{arches[machine]}-linux"
+    return arches[machine]
+
+
+def triplet() -> str:
+    """vcpkg's <arch>-linux for this machine (arm64-linux on the phone's proot)."""
+    return f"{arch()}-linux"
 
 
 def binary_dir(preset: str) -> Path:
@@ -665,8 +678,6 @@ def ide(ctx: Ctx, manager: Manager, cxx: Path) -> None:
     clangd in VS Code gets the folder by its arguments. A workspace someone
     edited is kept beside as maestro.code-workspace.bak before it changes.
     """
-    import json
-
     step("editor: compile_commands.json and maestro.code-workspace")
     db = database(manager, ctx)
     clangd = find_clangd(cxx)
@@ -688,6 +699,197 @@ def ide(ctx: Ctx, manager: Manager, cxx: Path) -> None:
     file.write_text(text)
 
 
+# ---------------------------------------------------------------------------
+# --cloud: GitHub Actions builds, this machine installs
+
+
+@dataclass(frozen=True)
+class CloudBuild:
+    """A workflow that builds and tests maestro, and its executable's artifact.
+
+    Each uploads the executable only when every test passed (rule 5 again).
+    """
+
+    workflow: str
+    artifact: str
+
+
+TERMUX_ARM64 = CloudBuild("maestro-termux.yml", "maestro-termux-aarch64")
+LINUX_ARM64 = CloudBuild("maestro.yml", "maestro-linux-aarch64")
+LINUX_X64 = CloudBuild("maestro-x64.yml", "maestro-linux-x86_64")
+
+# By package manager and processor. Not Alpine's: the cloud's Linux program is
+# glibc's, which musl doesn't open.
+CLOUD = {
+    ("pkg", "arm64"): TERMUX_ARM64,
+    ("apt", "arm64"): LINUX_ARM64,
+    ("dnf", "arm64"): LINUX_ARM64,
+    ("apt", "x64"): LINUX_X64,
+    ("dnf", "x64"): LINUX_X64,
+}
+
+CLOUD_POLL = 20
+"""Seconds between two looks at a run."""
+
+CLOUD_MISSES = 15
+"""Looks in a row that may fail (5 minutes without network) before giving up."""
+
+
+def gh(*args: str) -> str | None:
+    """A gh command's output, in the repository; None, its error shown, if it fails."""
+    done = subprocess.run(["gh", *args], cwd=SOURCE, capture_output=True, text=True, check=False)
+    if done.returncode == 0:
+        return done.stdout
+    print(f"gh {shlex.join(args)}: {done.stderr.strip()}", file=sys.stderr, flush=True)
+    return None
+
+
+def cloud_commit() -> tuple[str, str]:
+    """The branch the cloud builds and its commit there: this checkout's branch.
+
+    The cloud only has what was pushed, so what differs here is said.
+    """
+    here = ["git", "-C", SOURCE]
+    branch = output([*here, "branch", "--show-current"]).strip() or "main"
+    remote = output([*here, "ls-remote", "origin", f"refs/heads/{branch}"]).split()
+    if not remote:
+        sys.exit(f"build.py: GitHub has no branch '{branch}' (or no network): push it first")
+    local = output([*here, "rev-parse", "HEAD"]).strip()
+    if local != remote[0]:
+        print(f"note: here is {local[:7]}, GitHub's {branch} is {remote[0][:7]}: the cloud builds GitHub's")
+    if output([*here, "status", "--porcelain", "--untracked-files=no"]).strip():
+        print("note: the changes not committed here are not in the cloud's build")
+    return branch, remote[0]
+
+
+def cloud_runs(build: CloudBuild, commit: str) -> list[dict[str, str | int]]:
+    """The workflow's runs of a commit, the newest first.
+
+    Not a pull request's: that one builds the branch merged with main.
+    """
+    listed = gh("run", "list", "--workflow", build.workflow, "--commit", commit,
+                "--json", "databaseId,status,conclusion,event")
+    if listed is None:
+        sys.exit("build.py: the cloud's runs couldn't be read (gh auth login?)")
+    return [run for run in json.loads(listed) if run["event"] != "pull_request"]
+
+
+def has_artifact(build: CloudBuild, run: str) -> bool:
+    """The run's executable is still there (GitHub drops it after 90 days)."""
+    names = gh("api", f"repos/{{owner}}/{{repo}}/actions/runs/{run}/artifacts",
+               "--jq", ".artifacts[] | select(.expired | not) | .name")
+    return build.artifact in (names or "").splitlines()
+
+
+def find_run(build: CloudBuild, commit: str) -> str | None:
+    """The run to take the executable from: a good one, else one still going."""
+    runs = cloud_runs(build, commit)
+    for run in runs:
+        if run["conclusion"] == "success" and has_artifact(build, str(run["databaseId"])):
+            return str(run["databaseId"])
+    return next((str(run["databaseId"]) for run in runs if run["status"] != "completed"), None)
+
+
+def start_run(build: CloudBuild, branch: str, commit: str) -> str:
+    """Starts the workflow on the branch and waits for its run to be listed."""
+    before = {run["databaseId"] for run in cloud_runs(build, commit)}
+    print(f"$ gh workflow run {build.workflow} --ref {branch}", flush=True)
+    if gh("workflow", "run", build.workflow, "--ref", branch) is None:
+        sys.exit("build.py: the cloud's build didn't start")
+    for _ in range(20):
+        time.sleep(3)
+        for run in cloud_runs(build, commit):
+            if run["databaseId"] not in before:
+                return str(run["databaseId"])
+    sys.exit("build.py: started, but its run isn't listed yet: the same line again follows it")
+
+
+def follow_run(run: str) -> None:
+    """Prints each step of the run as it begins; a run that fails ends the script."""
+    shown: list[str] = []
+    misses = 0
+    while True:
+        seen = gh("run", "view", run, "--json", "status,conclusion,jobs")
+        misses = 0 if seen else misses + 1
+        if misses >= CLOUD_MISSES:
+            sys.exit("build.py: GitHub doesn't answer; the build goes on there, the same line again follows it")
+        view = json.loads(seen) if seen else {"status": "", "jobs": []}
+        steps = [(job["name"], s) for job in view["jobs"] for s in job["steps"]]
+        for line in [f"{job}: {s['name']}" for job, s in steps if s["status"] == "in_progress"]:
+            if line not in shown:
+                shown.append(line)
+                print(f"{time.strftime('%H:%M:%S')} {line}", flush=True)
+        if view["status"] == "completed":
+            if view["conclusion"] == "success":
+                return
+            failed = [f"{job}: {s['name']}" for job, s in steps if s["conclusion"] == "failure"]
+            sys.exit(f"build.py: the cloud's build ended {view['conclusion']}"
+                     f" ({', '.join(failed) or 'no step failed'}); its log: gh run view {run} --log-failed")
+        time.sleep(CLOUD_POLL)
+
+
+def opens(program: Path) -> bool:
+    """The program starts on this system (its loader and libraries are here)."""
+    try:
+        return subprocess.run([program, "help"], stdout=subprocess.DEVNULL, check=False).returncode == 0
+    except OSError as error:
+        print(error, file=sys.stderr)
+        return False
+
+
+def install_program(program: Path, target: Path) -> None:
+    """Puts the program in the preset's bin; the one there stays beside it as .old.
+
+    By renames, as maestro self does: a running executable can't be written
+    over ("Text file busy"), but its name can move.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = target.with_name(target.name + ".new")
+    shutil.copy2(program, fresh)
+    if target.exists():
+        target.replace(target.with_name(target.name + ".old"))
+    fresh.replace(target)
+
+
+def cloud(ctx: Ctx, manager: Manager) -> None:
+    """The whole of --cloud: the run, its executable, the install."""
+    build = CLOUD.get((manager.name, arch()))
+    if not build:
+        sys.exit(f"build.py: the cloud makes no maestro for {manager.system} on {arch()}")
+    if not shutil.which("gh"):
+        sys.exit("build.py: --cloud needs gh (GitHub's CLI), then: gh auth login")
+    folder = SOURCE / "build-cloud"
+    program = folder / "maestro"
+    prefix = preset_path(manager.preset, "CMAKE_INSTALL_PREFIX") or Path.home() / ".local"
+    target = prefix / "bin/maestro"
+
+    step(f"cloud: {build.workflow}")
+    branch, commit = cloud_commit()
+    print(f"{branch} = {commit[:7]}")
+    run = find_run(build, commit)
+    if ctx.args.dry_run:
+        print(f"run {run}" if run else f"$ gh workflow run {build.workflow} --ref {branch}")
+        print(f"$ gh run download {run or '<run>'} -n {build.artifact} -D {folder}")
+        if not ctx.args.no_install:
+            print(f"install {program} as {target}")
+        return
+    run = run or start_run(build, branch, commit)
+    print(f"run {run}: gh run view {run} --web", flush=True)
+    follow_run(run)
+
+    step(f"cloud: {build.artifact}")
+    program.unlink(missing_ok=True)
+    if gh("run", "download", run, "-n", build.artifact, "-D", str(folder)) is None:
+        sys.exit("build.py: the executable wasn't downloaded")
+    # The artifact's zip drops the execute bit.
+    program.chmod(0o755)
+    if not opens(program):
+        sys.exit(f"build.py: {program} doesn't open here: nothing installed")
+    if not ctx.args.no_install:
+        install_program(program, target)
+    print(f"maestro: {program if ctx.args.no_install else target}")
+
+
 def rawhide_note() -> str:
     """", rawhide" on Fedora Rawhide (its VERSION_ID is a number, 46)."""
     version = os_release().get("REDHAT_SUPPORT_PRODUCT_VERSION", "")
@@ -698,6 +900,7 @@ def report(manager: Manager, cxx: Path | None) -> None:
     """--list: what was found and what a run would do."""
     cmake = cmake_version()
     root = manager.vcpkg_root
+    in_cloud = CLOUD.get((manager.name, arch()))
     rows = [
         ("system", f"{manager.system} ({manager.name})"),
         ("release", os_release().get("PRETTY_NAME", "Termux") + rawhide_note()),
@@ -708,6 +911,7 @@ def report(manager: Manager, cxx: Path | None) -> None:
         ("vcpkg", f"{root} ({'ready' if (root / 'vcpkg').exists() else 'cloned' if root.exists() else 'missing'})"),
         ("triplet", triplet() if manager.linux_triplet else "the preset's (arm64-termux)"),
         ("folders", ", ".join(binary_dir(p).name for p in (f"{manager.preset}-tests", manager.preset))),
+        ("--cloud", f"{in_cloud.workflow} ({in_cloud.artifact})" if in_cloud else "none for this system"),
     ]
     for name, value in rows:
         print(f"{name:>9}: {value}")
@@ -716,7 +920,7 @@ def report(manager: Manager, cxx: Path | None) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Installs what maestro needs and builds it (apt, apk, dnf or Termux's pkg).",
-        epilog="Examples: ./build.py | ./build.py --list | ./build.py --no-tests -j 4",
+        epilog="Examples: ./build.py | ./build.py --list | ./build.py --no-tests -j 4 | ./build.py --cloud",
     )
     parser.add_argument("--pm", choices=sorted(MANAGERS), help="the package manager (default: detected)")
     parser.add_argument("--list", action="store_true", help="show what was found and stop")
@@ -727,15 +931,23 @@ def main() -> None:
     parser.add_argument("--reconfigure", action="store_true", help="configure the folders again")
     parser.add_argument("--ide", action="store_true",
                         help="only configure, then compile_commands.json and maestro.code-workspace")
+    parser.add_argument("--cloud", action="store_true",
+                        help="GitHub Actions builds and tests it; download and install the result (needs gh)")
     parser.add_argument("--no-ide", action="store_true", help="skip compile_commands.json and the workspace")
     parser.add_argument("--cxx", help="the clang++ to build with (default: clang 23, else the newest)")
     # Three jobs: Android's lmkd kills Termux when a build eats the memory
     # (the home CLAUDE.md: "build with -j 3").
     parser.add_argument("-j", "--jobs", type=int, default=3, help="parallel jobs (default: 3)")
     args = parser.parse_args()
+    if args.cloud and (args.no_tests or args.ide or args.reconfigure or args.cxx):
+        parser.error("--cloud is the workflow's own build, tests included: "
+                     "not with --no-tests, --ide, --reconfigure or --cxx")
 
     manager = MANAGERS[args.pm or detect()]
     ctx = Ctx(args)
+    if args.cloud and not args.list:
+        cloud(ctx, manager)
+        return
     if manager.needs_root and os.geteuid() != 0:
         if not shutil.which("sudo"):
             sys.exit(f"build.py: {manager.name} needs root, and there is no sudo")

@@ -2,6 +2,23 @@ AutorDone
 
 As tarefas do `AutorTodo.md` que foram concluídas, e os pedidos do autor numa sessão que já saíram prontos. A IA escreve cada uma contando a solução, do jeito que o autor pediu no `AutorTodo.md`: explicando o que foi feito, para ensinar. O mais novo em cima. O que os agentes fizeram por conta própria fica no `done.md`.
 
+## 26 dez 2026
+
+### O build.py compila no GitHub
+
+Pedido: "Adiciona a comp no gh no .py do maestro".
+
+`./build.py --cloud` faz o GitHub compilar e testar o maestro, e a sua máquina só baixa e instala o resultado. No celular, do Termux: `python3 build.py --cloud`. Ela não precisa de compilador nem do vcpkg, só do `gh` logado.
+
+Como funciona:
+
+1. Pergunta ao GitHub em que commit está o branch deste checkout. A nuvem só conhece o que recebeu push, então o script avisa se o que está aqui é diferente.
+2. Procura uma execução daquele commit que já deu certo, ou que ainda está rodando. Só dispara outra se não houver nenhuma: assim, repetir o comando não compila de novo, e um comando interrompido continua de onde estava.
+3. Mostra cada etapa quando ela começa. Se a nuvem falhar, diz qual etapa falhou e o comando que mostra o log.
+4. Baixa o executável do seu sistema e roda `maestro help` com ele. Só instala se ele abrir, e o de antes fica ao lado como `maestro.old`.
+
+A troca é por mudança de nome, não por cópia em cima: o Linux recusa escrever num executável que está rodando ("Text file busy"), mas deixa mudar o nome dele.
+
 ## 22 dez 2026
 
 ### O Build do menu só volta para a janela do build

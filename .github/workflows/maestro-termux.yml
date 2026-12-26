@@ -239,6 +239,10 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
+    env:
+      # Android's libc++ takes /data/local/tmp when this isn't set, which only
+      # a phone has (174 tests stopped there, run 51796207215).
+      TMPDIR: /tmp
     steps:
       # The tests read some of the sources, by the build's own path, which is
       # this runner's too.
